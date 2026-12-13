@@ -852,10 +852,18 @@ async fn run_request(
     };
     if let Some(active) = link {
         if !pair && active.device.address() == band.address && active.alive().await {
+            // Probe with a tiny encrypted command (0x01/0x03) because battery
+            // reads can reply in cleartext even after the band dropped HiChain auth.
             let session_ok = !matches!(
                 timeout(
                     Duration::from_secs(6),
-                    read_authenticated_battery(&mut active.channel, &active.key),
+                    exchange_decrypted(
+                        &mut active.channel,
+                        &active.key,
+                        1,
+                        0x03,
+                        &[0x81, 0x05, 0x02, 0x01, 0x01, 0x03, 0x01, 0x08],
+                    ),
                 )
                 .await,
                 Ok(Err(err)) if is_session_rejected(&err)
@@ -1478,6 +1486,9 @@ async fn execute_task(
                 warnings.push(message);
             }
             if let Err(err) = set_time_on_channel(channel, key).await {
+                if is_session_rejected(&err) {
+                    return Err(err);
+                }
                 warnings.push(tr_format!(
                     "Could not sync time. {err:#}",
                     "Saat eşitlenemedi. {err:#}"
@@ -1487,10 +1498,15 @@ async fn execute_task(
             if let Some(weather) = weather {
                 match send_weather_on_channel(channel, key, &weather, None).await {
                     Ok(()) => weather_synced = true,
-                    Err(err) => warnings.push(tr_format!(
-                        "Could not sync weather. {err:#}",
-                        "Hava durumu eşitlenemedi. {err:#}"
-                    )),
+                    Err(err) => {
+                        if is_session_rejected(&err) {
+                            return Err(err);
+                        }
+                        warnings.push(tr_format!(
+                            "Could not sync weather. {err:#}",
+                            "Hava durumu eşitlenemedi. {err:#}"
+                        ));
+                    }
                 }
             }
             // Store each finished group before awaiting the next Bluetooth request.
@@ -1770,6 +1786,9 @@ async fn fitness_query(
     if let Some(plain) = decrypt_service_frame(key, &reply, 7, command)? {
         return Ok(plain);
     }
+    if is_session_rejected_frame(&reply, 7, command) {
+        return Err(SessionRejected.into());
+    }
     if let Some(code) =
         packet_tag(&reply, 7, command, 0x7f).filter(|code| (1..=4).contains(&code.len()))
     {
@@ -1938,8 +1957,15 @@ async fn exchange_decrypted(
     let reply = channel
         .exchange(command, encrypted_packet(key, service, command, data)?, 10)
         .await?;
-    Ok(decrypt_service_frame(key, &reply, service, command)?
-        .unwrap_or_else(|| Zeroizing::new(reply[6..reply.len() - 2].to_vec())))
+    if let Some(plain) = decrypt_service_frame(key, &reply, service, command)? {
+        return Ok(plain);
+    }
+    if is_session_rejected_frame(&reply, service, command)
+        && (service != MUSIC_SERVICE || command != MUSIC_INFO)
+    {
+        return Err(SessionRejected.into());
+    }
+    Ok(Zeroizing::new(reply[6..reply.len() - 2].to_vec()))
 }
 
 async fn supported_commands(
@@ -3341,6 +3367,7 @@ fn weather_forecast_payload(
     basic: u32,
     extended: u32,
     sun_rise_set: bool,
+    moon_phase: bool,
 ) -> Result<Vec<u8>> {
     let timestamp = |epoch: i64| {
         u32::try_from(epoch).map(u32::to_be_bytes).context(tr!(
@@ -3378,6 +3405,15 @@ fn weather_forecast_payload(
             if let Some(sunset) = forecast.sunset {
                 hichain::tlv(&mut item, 0x17, &timestamp(sunset)?);
             }
+            if let Some(moonrise) = forecast.moonrise {
+                hichain::tlv(&mut item, 0x1a, &timestamp(moonrise)?);
+            }
+            if let Some(moonset) = forecast.moonset {
+                hichain::tlv(&mut item, 0x1b, &timestamp(moonset)?);
+            }
+        }
+        if moon_phase && let Some(phase @ 1..=8) = forecast.moon_phase {
+            hichain::tlv(&mut item, 0x1e, &[phase]);
         }
         hichain::tlv(&mut days, 0x91, &item);
     }
@@ -3433,7 +3469,7 @@ async fn send_weather_on_channel(
     } else {
         0
     };
-    let sun_rise_set = if commands.contains(&0x0a) {
+    let sun_moon_bitmap = if commands.contains(&0x0a) {
         exchange_weather(channel, key, 0x0a, &[1, 0])
             .await
             .ok()
@@ -3442,10 +3478,12 @@ async fn send_weather_on_channel(
                     .ok()
                     .and_then(|fields| find_tlv(&fields, 0x01).and_then(be_uint))
             })
-            .is_some_and(|bitmap| bitmap & 0x01 != 0)
+            .unwrap_or(0)
     } else {
-        false
+        0
     };
+    let sun_rise_set = sun_moon_bitmap & 0x01 != 0;
+    let moon_phase = sun_moon_bitmap & 0x02 != 0;
     let payload = weather_payload(weather, basic, extended, updated_at)?;
     ensure!(
         !payload.is_empty(),
@@ -3472,7 +3510,8 @@ async fn send_weather_on_channel(
                 "Bileklik saatlik ve günlük tahmin komutunu bildirmedi."
             )
         );
-        let forecast = weather_forecast_payload(weather, basic, extended, sun_rise_set)?;
+        let forecast =
+            weather_forecast_payload(weather, basic, extended, sun_rise_set, moon_phase)?;
         let reply = exchange_weather(channel, key, 0x08, &forecast)
             .await
             .context(tr!(
@@ -3509,6 +3548,9 @@ async fn exchange_weather(
             };
             if received != command && received != 0x04 {
                 continue;
+            }
+            if received == command && is_session_rejected_frame(&frame, SVC_WEATHER, command) {
+                return Err(SessionRejected.into());
             }
             let plain = decrypt_service_frame(key, &frame, SVC_WEATHER, received)?
                 .unwrap_or_else(|| Zeroizing::new(frame[6..frame.len() - 2].to_vec()));
@@ -4592,10 +4634,10 @@ mod tests {
             "location":"Deneme", "current_c":2, "condition":"snow",
             "observed_at":"2026-12-12T10:00:00+03:00",
             "hourly":[{"timestamp":1760000400,"temperature_c":-2,"condition":"snow"}],
-            "daily":[{"timestamp":1760083200,"low_c":-4,"high_c":5,"condition":"cloudy","sunrise":1760068800,"sunset":1760108400}]
+            "daily":[{"timestamp":1760083200,"low_c":-4,"high_c":5,"condition":"cloudy","sunrise":1760068800,"sunset":1760108400,"moonrise":1760050000,"moonset":1760090000,"moon_phase":5}]
         }"#,
         )?;
-        let payload = weather_forecast_payload(&weather, 0x28, 0x04, true)?;
+        let payload = weather_forecast_payload(&weather, 0x28, 0x04, true, true)?;
         let fields = fitness::fields(&payload)?;
         let hours = fitness::fields(find_tlv(&fields, 0x81).context("Saat listesi eksik.")?)?;
         let hour = fitness::fields(find_tlv(&hours, 0x82).context("Saat tahmini eksik.")?)?;
@@ -4610,6 +4652,9 @@ mod tests {
         assert_eq!(find_tlv(&day, 0x15), Some([252].as_slice()));
         assert_eq!(find_tlv(&day, 0x16).and_then(be_uint), Some(1760068800));
         assert_eq!(find_tlv(&day, 0x17).and_then(be_uint), Some(1760108400));
+        assert_eq!(find_tlv(&day, 0x1a).and_then(be_uint), Some(1760050000));
+        assert_eq!(find_tlv(&day, 0x1b).and_then(be_uint), Some(1760090000));
+        assert_eq!(find_tlv(&day, 0x1e), Some([5].as_slice()));
         Ok(())
     }
 
@@ -5065,6 +5110,25 @@ mod tests {
                     features.watchface_upload,
                     features.live_heart_rate
                 );
+                Ok(())
+            })
+    }
+
+    #[test]
+    #[ignore = "requires a Band 10 with a saved HiChain key"]
+    fn paired_band_emotions() -> Result<()> {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(async {
+                let mut paired = discover().await?.into_iter().filter(|band| band.paired);
+                let band = paired.next().context("Eşleşmiş Band 10 görünmüyor.")?;
+                ensure!(
+                    paired.next().is_none(),
+                    "Birden fazla eşleşmiş Band 10 bulundu."
+                );
+                let records = sync(band, SyncKind::Emotions).await?;
+                println!("Okunan duygu durumu kaydı sayısı: {}", records.len());
                 Ok(())
             })
     }

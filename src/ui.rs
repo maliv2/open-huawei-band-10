@@ -1904,24 +1904,36 @@ impl WeatherPanel {
                 (Some(low), Some(high)) => format!(" · {low}–{high} °C"),
                 _ => String::new(),
             };
-            let sun = match observation
-                .daily
-                .first()
-                .and_then(|today| today.sunrise.zip(today.sunset))
-            {
-                Some((rise, set)) => {
+            let sun_moon = match observation.daily.first() {
+                Some(today) => {
                     let offset = *observation.observed_at.offset();
                     let fmt = |epoch: i64| {
                         DateTime::from_timestamp(epoch, 0)
                             .map(|t| t.with_timezone(&offset).format("%H:%M").to_string())
                             .unwrap_or_else(|| "--:--".into())
                     };
-                    tr_format!(
-                        " · Sunrise {} · Sunset {}",
-                        " · Gündoğumu {} · Günbatımı {}",
-                        fmt(rise),
-                        fmt(set)
-                    )
+                    let mut parts = Vec::new();
+                    if let Some((rise, set)) = today.sunrise.zip(today.sunset) {
+                        parts.push(tr_format!(
+                            "Sunrise {} · Sunset {}",
+                            "Gündoğumu {} · Günbatımı {}",
+                            fmt(rise),
+                            fmt(set)
+                        ));
+                    }
+                    if let Some((mrise, mset)) = today.moonrise.zip(today.moonset) {
+                        parts.push(tr_format!(
+                            "Moonrise {} · Moonset {}",
+                            "Aydoğumu {} · Aybatımı {}",
+                            fmt(mrise),
+                            fmt(mset)
+                        ));
+                    }
+                    if parts.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · {}", parts.join(" · "))
+                    }
                 }
                 None => String::new(),
             };
@@ -1931,7 +1943,7 @@ impl WeatherPanel {
                 tr!("Local data", "Yerel veri")
             };
             self.summary.set_text(&format!(
-                "{} · {} °C · {}{range}{sun} · {source} · {}",
+                "{} · {} °C · {}{range}{sun_moon} · {source} · {}",
                 observation.location,
                 observation.current_c,
                 observation.condition.label(),

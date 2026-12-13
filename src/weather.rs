@@ -42,6 +42,12 @@ pub struct DailyForecast {
     pub sunrise: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sunset: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moonrise: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moonset: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moon_phase: Option<u8>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -292,6 +298,9 @@ impl Forecast {
                     .copied()
                     .flatten()
                     .filter(|&t| t > 0);
+                let (moonrise, moonset) =
+                    moon_rise_set(day_start, location.latitude, location.longitude);
+                let moon_phase = Some(moon_phase_code(day_start + 43_200));
                 daily.push(DailyForecast {
                     timestamp,
                     low_c: celsius(low)?,
@@ -299,6 +308,9 @@ impl Forecast {
                     condition: code.map_or(Condition::Unknown, Condition::from_wmo),
                     sunrise,
                     sunset,
+                    moonrise,
+                    moonset,
+                    moon_phase,
                 });
             }
         }
@@ -480,6 +492,76 @@ pub fn load(path: &Path) -> Result<Option<Observation>> {
     Ok(Some(weather))
 }
 
+/// Returns Huawei's 1..=8 moon phase code matching Gadgetbridge's `Weather.degreesToMoonPhase`.
+fn moon_phase_code(unix_secs: i64) -> u8 {
+    const NEW_MOON_EPOCH: f64 = 947_182_440.0; // 2000-01-06 18:14:00 UTC
+    const SYNODIC_MONTH_SECS: f64 = 29.530_588_67 * 86_400.0;
+    let cycle = ((unix_secs as f64 - NEW_MOON_EPOCH) / SYNODIC_MONTH_SECS).rem_euclid(1.0);
+    let deg = (cycle * 360.0).round() as i32;
+    const LEEWAY: i32 = 6;
+    if deg >= 360 - LEEWAY || deg <= LEEWAY {
+        1 // New moon
+    } else if deg < 90 - LEEWAY {
+        2 // Waxing crescent
+    } else if deg <= 90 + LEEWAY {
+        3 // First quarter
+    } else if deg < 180 - LEEWAY {
+        4 // Waxing gibbous
+    } else if deg <= 180 + LEEWAY {
+        5 // Full moon
+    } else if deg < 270 - LEEWAY {
+        6 // Waning gibbous
+    } else if deg <= 270 + LEEWAY {
+        7 // Third quarter
+    } else {
+        8 // Waning crescent
+    }
+}
+
+/// Low-precision lunar altitude (degrees) above the horizon at `(lat_deg, lon_deg)`.
+fn moon_altitude_deg(unix_secs: f64, lat_deg: f64, lon_deg: f64) -> f64 {
+    let d = unix_secs / 86_400.0 - 10_957.5; // days since J2000.0
+    let rad = std::f64::consts::PI / 180.0;
+    let l = (218.316 + 13.176_396 * d).rem_euclid(360.0) * rad;
+    let m = (134.963 + 13.064_993 * d).rem_euclid(360.0) * rad;
+    let f = (93.272 + 13.229_350 * d).rem_euclid(360.0) * rad;
+    let lon_ecl = l + (6.289 * rad) * m.sin();
+    let lat_ecl = (5.128 * rad) * f.sin();
+    let eps = (23.4397 - 0.000_000_4 * d) * rad;
+    let ra = (lon_ecl.sin() * eps.cos() - lat_ecl.tan() * eps.sin()).atan2(lon_ecl.cos());
+    let dec = (lat_ecl.sin() * eps.cos() + lat_ecl.cos() * eps.sin() * lon_ecl.sin()).asin();
+    let gmst = (280.460_618_37 + 360.985_647_366_29 * d).rem_euclid(360.0);
+    let lst = (gmst + lon_deg).rem_euclid(360.0) * rad;
+    let ha = lst - ra;
+    let lat = lat_deg * rad;
+    let sin_alt = lat.sin() * dec.sin() + lat.cos() * dec.cos() * ha.cos();
+    sin_alt.clamp(-1.0, 1.0).asin() / rad
+}
+
+/// Estimates moonrise and moonset Unix timestamps within `[day_start, day_start + 86400)`.
+fn moon_rise_set(day_start: i64, lat_deg: f64, lon_deg: f64) -> (Option<i64>, Option<i64>) {
+    const STEP: i64 = 900; // 15-minute intervals
+    const HORIZON: f64 = 0.125; // apparent lunar center altitude at rise/set (~0.125 deg)
+    let mut rise = None;
+    let mut set = None;
+    let mut prev_t = day_start;
+    let mut prev_alt = moon_altitude_deg(prev_t as f64, lat_deg, lon_deg) - HORIZON;
+    for k in 1..=96 {
+        let t = day_start + k * STEP;
+        let alt = moon_altitude_deg(t as f64, lat_deg, lon_deg) - HORIZON;
+        if prev_alt < 0.0 && alt >= 0.0 && rise.is_none() {
+            let frac = -prev_alt / (alt - prev_alt);
+            rise = Some(prev_t + (frac * STEP as f64).round() as i64);
+        } else if prev_alt >= 0.0 && alt < 0.0 && set.is_none() {
+            let frac = prev_alt / (prev_alt - alt);
+            set = Some(prev_t + (frac * STEP as f64).round() as i64);
+        }
+        prev_t = t;
+        prev_alt = alt;
+    }
+    (rise, set)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -529,6 +611,24 @@ mod tests {
         assert!(matches!(observation.daily[1].condition, Condition::Rain));
         assert_eq!(observation.daily[0].sunrise, Some(1759982400));
         assert_eq!(observation.daily[0].sunset, Some(1760022000));
+        assert!(matches!(observation.daily[0].moon_phase, Some(1..=8)));
         Ok(())
+    }
+
+    #[test]
+    fn moon_phase_and_rise_set_are_astronomically_plausible() {
+        // 2000-01-06 18:14 UTC is a known New Moon (code 1); ~14.77 days later is Full Moon (code 5).
+        assert_eq!(moon_phase_code(947_182_440), 1);
+        assert_eq!(moon_phase_code(947_182_440 + 1_275_720), 5);
+        // Mid-latitude day (Istanbul) should yield valid moonrise/moonset within the 24h window.
+        let day_start = 1_765_573_200i64; // 2025-12-13 00:00 +03:00
+        let (rise, set) = moon_rise_set(day_start, 41.01, 28.97);
+        assert!(rise.is_some() || set.is_some());
+        if let Some(r) = rise {
+            assert!((day_start..day_start + 86_400).contains(&r));
+        }
+        if let Some(s) = set {
+            assert!((day_start..day_start + 86_400).contains(&s));
+        }
     }
 }
