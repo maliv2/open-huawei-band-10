@@ -17,6 +17,7 @@ fn main() -> gtk::glib::ExitCode {
     // Charts and native controls work with Cairo, which avoids loading a GPU driver.
     let _ = gtk::glib::setenv("GSK_RENDERER", "cairo", false);
     let app = adw::Application::builder()
+        .flags(gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .application_id("dev.huawei_band_linux.App")
         .build();
     let quit = gtk::gio::SimpleAction::new("quit", None);
@@ -30,17 +31,27 @@ fn main() -> gtk::glib::ExitCode {
     app.set_accels_for_action("app.quit", &["<Primary>q"]);
     app.connect_startup(|_| band::start_worker());
     app.connect_shutdown(|_| band::stop_worker());
-    app.connect_activate(|app| {
-        if let Some(window) = app.active_window() {
-            window.present();
-        } else {
-            ui::build(app);
-        }
+    let ui = std::rc::Rc::new(std::cell::OnceCell::new());
+    let activated = ui.clone();
+    app.connect_activate(move |app| {
+        ui::activate(activated.get_or_init(|| ui::build(app)), false, None);
     });
+    app.connect_command_line(move |app, line| {
+        let args = line.arguments();
+        let bar = args.get(1).is_some_and(|arg| arg == "bar");
+        let ui = ui.get_or_init(|| ui::build(app));
+        ui::activate(ui, bar, args.get(2).and_then(|arg| arg.to_str()));
+        gtk::glib::ExitCode::SUCCESS
+    });
+    app.connect_shutdown(|_| ui::cleanup_bar());
     let result = app.run();
     if RESTART.load(std::sync::atomic::Ordering::Relaxed) {
         use std::os::unix::process::CommandExt;
-        let error = std::process::Command::new("/proc/self/exe").exec();
+        let mut command = std::process::Command::new("/proc/self/exe");
+        if RESTART_BAR.load(std::sync::atomic::Ordering::Relaxed) {
+            command.args(["bar", "open"]);
+        }
+        let error = command.exec();
         eprintln!(
             "{} {error}",
             tr!(
@@ -53,4 +64,5 @@ fn main() -> gtk::glib::ExitCode {
     result
 }
 
+static RESTART_BAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static RESTART: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

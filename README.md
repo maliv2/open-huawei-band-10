@@ -35,6 +35,16 @@ For Debian or Ubuntu, use a release with the required GTK and libadwaita version
 
 The band can reject an encrypted HiChain session while Bluetooth stays connected. The app checks once after 35 seconds and before reusing the session. If the band rejects it, the next request renews the session using the saved key. On a band previously paired to Huawei Health, the phone icon may stay gray; activating a factory-reset Band 10 directly from this app turns the connection icon blue.
 
+## Omarchy top bar
+
+On Omarchy with Quickshell, quit any running copy with Ctrl+Q and run `./omarchy/install.sh` from this checkout. It installs the release binary in `~/.local/bin` and adds the widget before the clock. The widget starts the app in the background and uses the existing auto-sync preference. Closing the window hides it. Ctrl+Q quits the app.
+
+- Click the heart or brain to measure heart rate or stress. Click again to stop or cancel a queued request.
+- Click the droplet, footprint or flame to sync activity including recorded SpO₂, steps and active calories. Click the moon to sync sleep and TruSleep.
+- Hover for the date, units and exact counts. Right-click to open the app. Steps and calories are daily totals. Other values use the latest available day in the last seven days. A dash means no record.
+
+The running app shares only a compact summary and operation status in a user-only file under `$XDG_RUNTIME_DIR`. The bar is visible to anyone viewing your screen. Remove the widget in Omarchy bar settings and quit the app to stop background use.
+
 ## Before a factory reset
 
 On **Band**, choose **Save band settings** and wait for verification. This syncs the band and creates an encrypted `Band-*.bandvault` in the app data folder. Keep the original system keyring. For a portable copy of health history, use the separate password-protected backup on **Archive**.

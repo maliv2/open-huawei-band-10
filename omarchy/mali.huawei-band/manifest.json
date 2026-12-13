@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "mali.huawei-band",
+  "name": "Huawei Band",
+  "version": "1.0.0",
+  "author": "mali",
+  "description": "Local Band 10 readings and measurement controls",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Huawei Band",
+    "description": "Activity, sleep, heart rate, stress and blood oxygen",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "centerBegin"
+  }
+}

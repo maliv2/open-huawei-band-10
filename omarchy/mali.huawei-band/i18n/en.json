@@ -1,0 +1,9 @@
+{
+  "heart": "Heart rate · bpm", "stress": "Stress · 1–99", "oxygen": "Blood oxygen · SpO₂",
+  "sleep": "Sleep · h:mm", "steps": "Steps", "calories": "Active energy · kcal",
+  "goal": "Goal %1", "measure": "Click to measure", "sync": "Click to sync records",
+  "stop": "Measuring… Click to stop", "waiting": "Queued · Click to cancel",
+  "syncing": "Syncing…", "failed": "No new result", "success": "Done",
+  "open": "Right-click to open Huawei Band", "offline": "Band disconnected",
+  "missing": "No record", "busy": "Another reading is queued"
+}

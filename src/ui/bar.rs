@@ -1,0 +1,250 @@
+// Omarchy reads a small, private snapshot. Only the GTK process talks to BlueZ.
+use super::*;
+use serde_json::{Value, json};
+use std::{io::Write, time::Instant};
+
+#[derive(Default)]
+pub(super) struct Bar {
+    enabled: Cell<bool>,
+    pub heart: RefCell<glib::WeakRef<gtk::Button>>,
+    pub stress: RefCell<glib::WeakRef<gtk::Button>>,
+    readings: RefCell<Value>,
+    pending: Cell<Option<(&'static str, Instant)>>,
+    active: Cell<Option<&'static str>>,
+    result: Cell<Option<(&'static str, bool, Instant)>>,
+    previous: RefCell<Value>,
+}
+
+fn path() -> PathBuf {
+    glib::user_runtime_dir().join("huawei-band-linux-bar.json")
+}
+
+pub(super) fn readings(
+    rows: &[archive::Record],
+    today: chrono::NaiveDate,
+    summary: &history::TodaySummary,
+) -> Value {
+    let mut data = json!({
+        "day": today.to_string(), "steps": summary.steps, "goal": summary.step_goal,
+        "calories": summary.calories.map(f64::round)
+    });
+    let mut sleep = 0;
+    let mut sleep_day = None;
+    // normalize_sleep returns newest first and splits intervals at local midnight.
+    for row in rows {
+        if !row.source.starts_with("HUAWEI Band 10 (") {
+            continue;
+        }
+        let Some(time) = Local.timestamp_opt(row.start, 0).single() else {
+            continue;
+        };
+        let day = time.date_naive();
+        if (today - day).num_days() >= 7 {
+            break;
+        }
+        if day > today {
+            continue;
+        }
+        if history::asleep(row) && row.end > row.start && *sleep_day.get_or_insert(day) == day {
+            sleep += row.end - row.start;
+        }
+        let (key, max) = match row.kind.as_str() {
+            "HKQuantityTypeIdentifierHeartRate" => ("heart", 250),
+            "HKQuantityTypeIdentifierOxygenSaturation" => ("oxygen", 100),
+            crate::fitness::BAND_STRESS_KIND => ("stress", 99),
+            _ => continue,
+        };
+        if data[key].is_null()
+            && let Ok(value) = row.value.parse::<u8>()
+            && (1..=max).contains(&value)
+        {
+            data[key] = json!([value, time.format("%Y-%m-%d %H:%M").to_string()]);
+        }
+    }
+    if let Some(day) = sleep_day {
+        data["sleep"] = json!([sleep / 60, day.to_string()]);
+    }
+    data
+}
+
+impl Bar {
+    pub fn reset_target(&self) {
+        self.heart.take();
+        self.stress.take();
+        self.pending.take();
+        self.result.take();
+    }
+
+    pub fn update(&self, data: Value) {
+        self.readings.replace(data);
+        self.publish();
+    }
+
+    fn publish(&self) {
+        if !self.enabled.get() {
+            return;
+        }
+        let result = self
+            .result
+            .get()
+            .filter(|(_, _, at)| at.elapsed() < Duration::from_secs(8));
+        let data = json!({
+            "values": *self.readings.borrow(), "connected": band::connected(),
+            "waiting": self.pending.get().map(|p| p.0), "active": self.active.get(),
+            "success": result.filter(|r| r.1).map(|r| r.0),
+            "failed": result.filter(|r| !r.1).map(|r| r.0)
+        });
+        if *self.previous.borrow() == data {
+            return;
+        }
+        let write = || -> Result<()> {
+            let mut file = tempfile::NamedTempFile::new_in(glib::user_runtime_dir())?;
+            file.write_all(&serde_json::to_vec(&data)?)?;
+            file.persist(path())?;
+            Ok(())
+        };
+        if write().is_ok() {
+            self.previous.replace(data);
+        }
+    }
+
+    pub fn start(&self, key: &'static str) {
+        self.active.set(Some(key));
+        self.result.set(None);
+        self.publish();
+    }
+
+    pub fn finish(&self, success: bool) {
+        if let Some(key) = self.active.take() {
+            self.result.set(Some((key, success, Instant::now())));
+            self.publish();
+        }
+    }
+
+    pub fn tick(&self, ui: &Rc<Ui>) {
+        if !self.enabled.get() {
+            return;
+        }
+        self.publish();
+        let Some((key, since)) = self.pending.get() else {
+            return;
+        };
+        if since.elapsed() > Duration::from_secs(90) {
+            self.pending.take();
+            self.result.set(Some((key, false, Instant::now())));
+            self.publish();
+            return;
+        }
+        if ui.device_busy.get()
+            || ui.busy.get()
+            || ui.scan_busy.get()
+            || ui.pending_weather_location.borrow().is_some()
+            || ui.pending_sync.get().is_some()
+        {
+            return;
+        }
+        self.pending.take();
+        if ui.sync_target.borrow().is_none() || ui.archive.borrow().is_none() {
+            self.result.set(Some((key, false, Instant::now())));
+            self.publish();
+            return;
+        }
+        match key {
+            "heart" | "stress" => {
+                let button = if key == "heart" {
+                    &self.heart
+                } else {
+                    &self.stress
+                };
+                if let Some(button) = button.borrow().upgrade() {
+                    button.emit_clicked();
+                } else {
+                    self.result.set(Some((key, false, Instant::now())));
+                    self.publish();
+                }
+            }
+            _ => {
+                self.start(key);
+                request_sync(
+                    ui,
+                    if key == "sleep" {
+                        SyncRequest::SleepStages
+                    } else {
+                        SyncRequest::Health(band::SyncKind::Activity, tr!("Activity", "Aktivite"))
+                    },
+                );
+            }
+        }
+    }
+}
+
+pub(super) fn command(ui: &Rc<Ui>, key: Option<&str>) {
+    let bar = &ui.bar;
+    ui.window.set_hide_on_close(true);
+    bar.enabled.set(true);
+    let keys = ["heart", "stress", "oxygen", "sleep", "steps", "calories"];
+    if let Some(metric) = keys.into_iter().find(|&k| Some(k) == key) {
+        if bar.active.get() == Some(metric) && matches!(metric, "heart" | "stress") {
+            let button = if metric == "heart" {
+                &bar.heart
+            } else {
+                &bar.stress
+            };
+            if let Some(button) = button.borrow().upgrade() {
+                button.emit_clicked();
+            }
+        } else if bar.pending.get().is_some_and(|p| p.0 == metric) {
+            bar.pending.take();
+        } else if bar.pending.get().is_none() && bar.active.get() != Some(metric) {
+            bar.result.set(None);
+            bar.pending.set(Some((metric, Instant::now())));
+        }
+    }
+    bar.tick(ui);
+}
+
+pub(super) fn cleanup() {
+    let _ = std::fs::remove_file(path());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn show_recent_band_samples_without_carrying_daily_totals_forward() {
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        let at = day
+            .and_hms_opt(12, 0, 0)
+            .unwrap()
+            .and_local_timezone(Local)
+            .unwrap()
+            .timestamp();
+        let row = |kind: &str, value: &str, age: i64| archive::Record {
+            source: "HUAWEI Band 10 (fixture)".into(),
+            start: at - age,
+            end: at - age + 600,
+            kind: kind.into(),
+            unit: "count".into(),
+            value: value.into(),
+        };
+        let mut rows = vec![
+            row("HKQuantityTypeIdentifierHeartRate", "<b>72</b>", 0),
+            row("HKQuantityTypeIdentifierHeartRate", "72", 60),
+            row("HKQuantityTypeIdentifierHeartRate", "55", 120),
+            row("HKQuantityTypeIdentifierStepCount", "2000", 86400),
+            row("HKQuantityTypeIdentifierOxygenSaturation", "98", 86400),
+            row(crate::fitness::BAND_STRESS_KIND, "24", 8 * 86400),
+            row(crate::fitness::BAND_SLEEP_KIND, "6", 86400),
+            row(crate::fitness::BAND_TRUSLEEP_KIND, "2", 86400),
+        ];
+        history::normalize_sleep(&mut rows, at - 10 * 86400, at + 1);
+        let values = readings(&rows, day, &history::today_summary(&rows, day, Some(8000)));
+        assert_eq!(values["heart"][0], 72);
+        assert_eq!(values["oxygen"][0], 98);
+        assert_eq!(values["sleep"][0], 10);
+        assert_eq!(values["goal"], 8000);
+        assert!(values["steps"].is_null() && values["stress"].is_null());
+        assert!(!values.to_string().contains("fixture"));
+    }
+}

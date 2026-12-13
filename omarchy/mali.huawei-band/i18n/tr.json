@@ -1,0 +1,9 @@
+{
+  "heart": "Nabız · atım/dk", "stress": "Stres · 1–99", "oxygen": "Kan oksijeni · SpO₂",
+  "sleep": "Uyku · saat:dakika", "steps": "Adım", "calories": "Aktif kalori · kcal",
+  "goal": "Hedef %1", "measure": "Ölçmek için tıkla", "sync": "Kayıtları eşitlemek için tıkla",
+  "stop": "Ölçülüyor… Durdurmak için tıkla", "waiting": "Sırada · İptal etmek için tıkla",
+  "syncing": "Eşitleniyor…", "failed": "Yeni sonuç alınamadı", "success": "Tamamlandı",
+  "open": "Sağ tıkla Huawei Band’i aç", "offline": "Bileklik bağlı değil",
+  "missing": "Kayıt yok", "busy": "Sırada başka bir işlem var"
+}

@@ -1,3 +1,4 @@
+mod bar;
 mod chart;
 mod recovery;
 use crate::{archive, band, history, secrets, settings, weather};
@@ -36,10 +37,12 @@ struct BandSync {
 #[derive(Clone, Copy)]
 enum SyncRequest {
     All,
+    SleepStages,
     Health(band::SyncKind, &'static str),
 }
 
-struct Ui {
+pub(crate) struct Ui {
+    bar: bar::Bar,
     window: adw::ApplicationWindow,
     status: gtk::Label,
     spinner: gtk::Spinner,
@@ -302,6 +305,7 @@ fn show_settings(ui: &Rc<Ui>) {
         match i18n::save(turkish) {
             Ok(()) => {
                 if let Some(app) = ui.window.application() {
+                    crate::RESTART_BAR.store(ui.window.hides_on_close(), Ordering::Relaxed);
                     crate::RESTART.store(true, Ordering::Relaxed);
                     app.quit();
                 }
@@ -505,7 +509,20 @@ fn update_status_pill(label: &gtk::Label, text_val: &str, state: u8) {
     }
 }
 
-pub fn build(app: &adw::Application) {
+pub fn activate(ui: &Rc<Ui>, background: bool, metric: Option<&str>) {
+    if background {
+        bar::command(ui, metric);
+    }
+    if !background || metric == Some("open") {
+        ui.window.present();
+    }
+}
+
+pub fn cleanup_bar() {
+    bar::cleanup();
+}
+
+pub fn build(app: &adw::Application) -> Rc<Ui> {
     let loaded_settings = settings::load();
     loaded_settings.theme.apply();
     load_css();
@@ -632,6 +649,7 @@ pub fn build(app: &adw::Application) {
     workouts_page.append(&workouts);
 
     let ui = Rc::new(Ui {
+        bar: bar::Bar::default(),
         window,
         status,
         spinner,
@@ -764,11 +782,17 @@ pub fn build(app: &adw::Application) {
 
     let weak = Rc::downgrade(&ui);
     let mut retry_at = std::time::Instant::now() + Duration::from_secs(30);
+    let mut day = Local::now().date_naive();
     let mut last_auto_sync = std::time::Instant::now();
     glib::timeout_add_local(Duration::from_secs(2), move || {
         let Some(ui) = weak.upgrade() else {
             return glib::ControlFlow::Break;
         };
+        ui.bar.tick(&ui);
+        if !ui.busy.get() && day != Local::now().date_naive() {
+            day = Local::now().date_naive();
+            refresh(&ui);
+        }
         let active_busy = ui.busy.get() || ui.device_busy.get();
         ui.spinner.set_visible(active_busy);
         ui.spinner.set_spinning(active_busy);
@@ -986,9 +1010,9 @@ pub fn build(app: &adw::Application) {
             refresh(&ui);
         }
     });
-    ui.window.present();
     unlock(&ui);
     scan(&ui);
+    ui
 }
 
 fn threaded<T, F, G>(ui: &Rc<Ui>, job: F, on_success: G)
@@ -1317,6 +1341,7 @@ fn scan(ui: &Rc<Ui>) {
     if let Some(retry) = ui.scan_retry.take() {
         retry.remove();
     }
+    ui.bar.reset_target();
     ui.sync_target.replace(None);
     clear(&ui.watchfaces);
     ui.watchfaces.append(&text(tr!(
@@ -2027,6 +2052,8 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     }
     container.append(&quick_card);
 
+    ui.bar.heart.take();
+    ui.bar.stress.take();
     if features.live_heart_rate {
         let live_card = section_card();
         render_live_heart_rate(ui, band, &live_card);
@@ -2393,6 +2420,7 @@ fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) 
     readout.set_hexpand(true);
     row.append(&readout);
     let start = gtk::Button::with_label(tr!("Measure heart rate", "Nabzı ölç"));
+    ui.bar.heart.replace(start.downgrade());
     row.append(&start);
     container.append(&row);
 
@@ -2413,6 +2441,7 @@ fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) 
             ));
             return;
         }
+        ui.bar.start("heart");
         let stop = Arc::new(AtomicBool::new(false));
         let progress = Arc::new(Mutex::new(band::HeartProgress::default()));
         active.replace(Some(stop.clone()));
@@ -2480,6 +2509,10 @@ fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) 
                 Ok(outcome)
             })
             .await;
+            ui.bar.finish(matches!(
+                &response,
+                Ok(Ok(band::HeartOutcome::Measured { .. }))
+            ));
             refresh_timer.remove();
             active.replace(None);
             ui.device_busy.set(false);
@@ -2566,6 +2599,7 @@ fn render_live_stress(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box, cali
     readout.set_hexpand(true);
     row.append(&readout);
     let start = gtk::Button::with_label(tr!("Measure stress", "Stres ölç"));
+    ui.bar.stress.replace(start.downgrade());
     row.append(&start);
     container.append(&row);
 
@@ -2586,6 +2620,7 @@ fn render_live_stress(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box, cali
             ));
             return;
         }
+        ui.bar.start("stress");
         let stop = Arc::new(AtomicBool::new(false));
         let progress = Arc::new(Mutex::new(band::HeartProgress::default()));
         active.replace(Some(stop.clone()));
@@ -2654,6 +2689,10 @@ fn render_live_stress(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box, cali
                 Ok(outcome)
             })
             .await;
+            ui.bar.finish(matches!(
+                &response,
+                Ok(Ok(band::StressOutcome::Measured { .. }))
+            ));
             refresh_timer.remove();
             active.replace(None);
             ui.device_busy.set(false);
@@ -4606,6 +4645,9 @@ fn render_profile_settings(
 }
 
 fn select_sync_target(ui: &Rc<Ui>, target: BandSync) {
+    if ui.sync_target.borrow().is_some() {
+        ui.bar.reset_target();
+    }
     ui.sync_target.replace(Some(target));
     ui.set_sync_sensitive(true);
     request_sync(ui, SyncRequest::All);
@@ -4669,6 +4711,7 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                 "Bileklik eşitleniyor. Sağlık verileri, saat, alarmlar ve kadranlar okunuyor…"
             )
         }
+        SyncRequest::SleepStages => tr!("Syncing sleep…", "Uyku eşitleniyor…"),
         SyncRequest::Health(_, label) => label,
     };
     target.result.set_text(progress);
@@ -4719,6 +4762,23 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                                 "Kopma uyarısı yenilenemedi. {err:#}"
                             ));
                         }
+                    }
+                    all
+                }
+                SyncRequest::SleepStages => {
+                    let basic = runtime.block_on(band::sync(band.clone(), band::SyncKind::Sleep));
+                    let detailed = runtime.block_on(band::sync(band, band::SyncKind::TruSleep));
+                    let mut all = band::SyncAllResult::default();
+                    match (basic, detailed) {
+                        (Ok(mut rows), Ok(extra)) => {
+                            rows.extend(extra);
+                            all.records = rows;
+                        }
+                        (Ok(rows), Err(error)) | (Err(error), Ok(rows)) => {
+                            all.records = rows;
+                            all.warnings.push(error.to_string());
+                        }
+                        (Err(error), Err(_)) => return Err(error),
                     }
                     all
                 }
@@ -4774,6 +4834,7 @@ fn start_pending_sync(ui: &Rc<Ui>) {
         ui.device_busy.set(false);
         ui.busy.set(false);
         ui.set_sync_sensitive(true);
+        ui.bar.finish(matches!(&response, Ok(Ok(_))));
         let message = match response {
             Ok(Ok((message, features))) => {
                 if let Some(features) = features
@@ -4971,9 +5032,18 @@ fn refresh(ui: &Rc<Ui>) {
             let goal = archive::preference(&db, "profile.step_goal")?.and_then(|s| s.parse().ok());
             let summary = crate::history::today_summary(&rows, now.date_naive(), goal);
             let total: i64 = db.query_row("SELECT count(*) FROM records", [], |r| r.get(0))?;
-            Ok((rows, total, summary))
+            let values = if days == Some(1) {
+                let recent = end - 8 * 86400;
+                let mut samples = archive::records(&db, recent, end)?;
+                history::normalize_sleep(&mut samples, recent, end);
+                bar::readings(&samples, now.date_naive(), &summary)
+            } else {
+                bar::readings(&rows, now.date_naive(), &summary)
+            };
+            Ok((rows, total, summary, values))
         },
-        move |ui, (rows, total, summary)| {
+        move |ui, (rows, total, summary, values)| {
+            ui.bar.update(values);
             let expected = [1, 7, 30, 365].get(ui.history.selected() as usize).copied();
             if expected != days {
                 refresh(ui);

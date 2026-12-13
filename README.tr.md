@@ -22,6 +22,16 @@ Rust 1.99.1 veya daha yeni bir sürüm zaten etkinse doğrudan `cargo run --rele
 
 Debian ve Ubuntu'da geliştirme için güncel Rust, bir C derleyicisi, `pkg-config`, `libgtk-4-dev` (GTK 4.10+), `libadwaita-1-dev` (1.5+), `libdbus-1-dev` ve `libssl-dev` kullan. Çalışma sırasında `bluez` ve `libsecret-tools` gerekir. Fedora'da karşılıkları `gtk4-devel`, `libadwaita-devel`, `dbus-devel` ve `openssl-devel` paketleridir. Sistem anahtarlığı için `secret-tool` komutunu sağlayan libsecret paketini yükle.
 
+## Omarchy üst çubuğu
+
+Quickshell kullanan Omarchy’de açık uygulamayı Ctrl+Q ile kapatıp proje dizininde `./omarchy/install.sh` çalıştır. Betik uygulamayı `~/.local/bin` altına kurar ve simgeleri saatin soluna ekler. Eklenti uygulamayı arka planda başlatır ve mevcut otomatik eşitleme ayarını kullanır. Pencereyi kapatınca uygulama gizlenir. Ctrl+Q ile uygulamadan çıkabilirsin.
+
+- Kalbe tıklayınca nabız, beyin simgesine tıklayınca stres ölçülür. Tekrar tıklayarak durdurabilir veya sıradaki isteği iptal edebilirsin.
+- Damla, ayak izi ve alev simgeleri kayıtlı SpO₂, adım ve aktif kalori verilerini eşitler. Ay simgesi uyku ve TruSleep kayıtlarını eşitler.
+- Üzerine gelince tarih, birim ve tam değer görünür. Sağ tık uygulamayı açar. Adım ve kalori bugünün toplamıdır. Diğer değerler son yedi gün içinde kayıt bulunan en güncel güne aittir. Çizgi, kayıt bulunmadığını gösterir.
+
+Uygulama çalışırken yalnızca kısa bir özet ve işlem durumu `$XDG_RUNTIME_DIR` altında kullanıcıya özel bir dosyada paylaşılır. Ekranı görebilen kişiler çubuktaki değerleri okuyabilir. Arka planda çalışmayı sonlandırmak için Omarchy çubuğu ayarlarından eklentiyi kaldırıp uygulamadan çık.
+
 ## Arşiv ve yedekler
 
 1. **Arşiv** sayfasında iPhone Sağlık uygulamasından aldığın dışa aktarımın içindeki `export.xml` dosyasını seç. Uygulama kaynak adı veya cihaz bilgisinde Huawei geçen kayıtları alır. Aynı arşivi tekrar aktarmak eş kayıtları çoğaltmaz.
