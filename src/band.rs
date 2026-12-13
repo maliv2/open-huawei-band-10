@@ -3372,10 +3372,15 @@ fn weather_payload(
     if extended & 0x04 != 0 {
         hichain::tlv(&mut conditions, 0x02, &[weather.condition.huawei_icon()]);
     }
-    if basic & 0x02 != 0 && (weather.wind_kmh.is_some() || weather.wind_deg.is_some()) {
-        let speed = weather.wind_kmh.map_or(0, wind_beaufort);
-        let dir = weather.wind_deg.map_or(0, wind_direction_code);
-        let wind = (u16::from(dir) << 8) | u16::from(speed);
+    let wind_word =
+        if basic & 0x02 != 0 && (weather.wind_kmh.is_some() || weather.wind_deg.is_some()) {
+            let speed = weather.wind_kmh.map_or(0, wind_beaufort);
+            let dir = weather.wind_deg.map_or(0, wind_direction_code);
+            Some((u16::from(dir) << 8) | u16::from(speed))
+        } else {
+            None
+        };
+    if let Some(wind) = wind_word {
         hichain::tlv(&mut conditions, 0x03, &wind.to_be_bytes());
     }
     if !conditions.is_empty() {
@@ -3389,6 +3394,14 @@ fn weather_payload(
         hichain::tlv(&mut range, 0x07, &high.to_be_bytes());
         hichain::tlv(&mut payload, 0x85, &range);
     }
+    if let Some(wind) = wind_word {
+        hichain::tlv(&mut payload, 0x03, &wind.to_be_bytes());
+    }
+    if basic & 0x04 != 0
+        && let Some(pm25) = weather.pm25
+    {
+        hichain::tlv(&mut payload, 0x04, &pm25.to_be_bytes());
+    }
     if basic & 0x10 != 0 {
         hichain::tlv(&mut payload, 0x08, weather.location.as_bytes());
     }
@@ -3397,6 +3410,11 @@ fn weather_payload(
     }
     if basic & 0x40 != 0 {
         hichain::tlv(&mut payload, 0x0a, &[0]);
+    }
+    if basic & 0x80 != 0
+        && let Some(aqi) = weather.aqi
+    {
+        hichain::tlv(&mut payload, 0x0b, &aqi.to_be_bytes());
     }
     if extended & 0x01 != 0 {
         let timestamp = u32::try_from(
@@ -4681,6 +4699,18 @@ mod tests {
             find_tlv(&fitness::fields(&payload)?, 0x0c).and_then(be_uint),
             Some(update as u32)
         );
+        let rich: weather::Observation = serde_json::from_str(
+            r#"{
+            "location":"Deneme", "current_c":18, "low_c":12, "high_c":22,
+            "condition":"clear", "observed_at":"2026-12-12T10:00:00+03:00",
+            "wind_kmh":20, "wind_deg":90, "pm25":14, "aqi":32
+        }"#,
+        )?;
+        let rich_payload = weather_payload(&rich, 0xff, 0x07, false, false, None)?;
+        let rich_fields = fitness::fields(&rich_payload)?;
+        assert_eq!(find_tlv(&rich_fields, 0x03).and_then(be_uint), Some(0x0204));
+        assert_eq!(find_tlv(&rich_fields, 0x04).and_then(be_uint), Some(14));
+        assert_eq!(find_tlv(&rich_fields, 0x0b).and_then(be_uint), Some(32));
         Ok(())
     }
 

@@ -5,6 +5,7 @@ use std::{fs, io::Read, path::Path, process::Command};
 
 const GEOCODING_URL: &str = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_URL: &str = "https://api.open-meteo.com/v1/forecast";
+const AIR_QUALITY_URL: &str = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const MAX_RESPONSE: usize = 64 * 1024;
 // Some firmware acknowledges a new city before replacing the displayed forecast.
 pub const CITY_SEND_DELAYS: [u64; 3] = [0, 2, 5];
@@ -29,6 +30,10 @@ pub struct Observation {
     pub wind_deg: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uv_index: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pm25: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aqi: Option<u16>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hourly: Vec<HourlyForecast>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -395,9 +400,48 @@ impl Forecast {
             wind_kmh,
             wind_deg,
             uv_index: current_uv,
+            pm25: None,
+            aqi: None,
             hourly,
             daily,
         })
+    }
+}
+
+#[derive(Deserialize)]
+struct AirQuality {
+    current: AirQualityCurrent,
+}
+
+#[derive(Deserialize)]
+struct AirQualityCurrent {
+    #[serde(default)]
+    pm2_5: Option<f64>,
+    #[serde(default)]
+    european_aqi: Option<f64>,
+}
+
+fn fetch_air_quality(location: &Location) -> (Option<u16>, Option<u16>) {
+    let response: Result<AirQuality> = get_json(
+        AIR_QUALITY_URL,
+        &[
+            ("latitude", &location.latitude.to_string()),
+            ("longitude", &location.longitude.to_string()),
+            ("current", "pm2_5,european_aqi"),
+            ("timezone", "auto"),
+            ("timeformat", "unixtime"),
+        ],
+    );
+    match response {
+        Ok(aq) => {
+            let to_u16 = |value: Option<f64>| {
+                value
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .map(|v| v.round().clamp(0.0, 999.0) as u16)
+            };
+            (to_u16(aq.current.pm2_5), to_u16(aq.current.european_aqi))
+        }
+        Err(_) => (None, None),
     }
 }
 
@@ -424,7 +468,11 @@ pub fn forecast(location: &Location) -> Result<Observation> {
             ("timeformat", "unixtime"),
         ],
     )?;
-    response.observation(location)
+    let mut observation = response.observation(location)?;
+    let (pm25, aqi) = fetch_air_quality(location);
+    observation.pm25 = pm25;
+    observation.aqi = aqi;
+    Ok(observation)
 }
 
 fn get_json<T: serde::de::DeserializeOwned>(url: &str, params: &[(&str, &str)]) -> Result<T> {
