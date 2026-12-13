@@ -413,9 +413,158 @@ pub(super) fn controls(ui: &Rc<Ui>, target: &BandSync) {
             });
         },
     );
+    let activate_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let weak = Rc::downgrade(ui);
+    let b = target.band.clone();
+    let status = feedback.clone();
+    button(
+        &activate_row,
+        tr!(
+            "Activate after factory reset",
+            "Sıfırlama sonrası etkinleştir"
+        ),
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                prompt_activate(ui, b.clone(), status.clone());
+            }
+        },
+    );
     target.features.append(&row);
-    target.features.append(&text(tr!("Includes synced history and last confirmed settings. Encrypted with this computer’s keyring.","Eşitlenmiş geçmiş ve son onaylı ayarlar bu bilgisayarın anahtarlığıyla şifrelenir.")));
+    target.features.append(&activate_row);
+    target.features.append(&text(tr!(
+        "Includes synced history and last confirmed settings. Encrypted with this computer’s keyring. Use Activate after factory reset when the band is on the QR setup screen.",
+        "Eşitlenmiş geçmiş ve son onaylı ayarlar bu bilgisayarın anahtarlığıyla şifrelenir. Bileklik QR kurulum ekranındayken Sıfırlama sonrası etkinleştir düğmesini kullan."
+    )));
     target.features.append(&feedback);
+}
+
+pub(super) fn prompt_activate(ui: Rc<Ui>, band: Band, feedback: gtk::Label) {
+    if ui.busy.get() || ui.device_busy.get() {
+        feedback.set_text(tr!(
+            "Wait for the current operation to finish.",
+            "Devam eden işlemin bitmesini bekle."
+        ));
+        return;
+    }
+    let dialog = adw::AlertDialog::new(
+        Some(tr!(
+            "Activate band after factory reset",
+            "Sıfırlama sonrası bilekliği etkinleştir"
+        )),
+        Some(tr!(
+            "Use this only when the band is on the QR setup screen after a factory reset and already paired in Linux Bluetooth settings. It creates a new HiChain key, sets the clock, sends the account-free declaration (no account switch), and sends a one-time acceptance of Huawei’s three device statements (user license, device information management, and software update service).",
+            "Bunu yalnızca fabrika sıfırlaması sonrası bileklik QR kurulum ekranındayken ve Linux Bluetooth ayarlarından eşleştirildikten sonra kullan. Yeni HiChain anahtarı oluşturur, saati ayarlar, hesapsız kurulum bildirimini gönderir (hesap değişikliği yapmaz) ve Huawei’nin üç cihaz beyanının (kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti) kabulünü bir kez bildirir."
+        )),
+    );
+    dialog.add_responses(&[
+        ("cancel", tr!("Cancel", "Vazgeç")),
+        (
+            "fresh",
+            tr!("Activate from scratch", "Sıfırdan etkinleştir"),
+        ),
+        (
+            "restore",
+            tr!(
+                "Activate & restore backup…",
+                "Etkinleştir ve yedekten geri yükle…"
+            ),
+        ),
+    ]);
+    dialog.set_response_appearance("fresh", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let window = ui.window.clone();
+    dialog.connect_response(None, move |_, response| match response {
+        "fresh" => run_activate(ui.clone(), band.clone(), feedback.clone(), None),
+        "restore" => {
+            let picker = gtk::FileDialog::new();
+            picker.set_initial_folder(Some(&gio::File::for_path(
+                glib::user_data_dir().join("huawei-band-linux"),
+            )));
+            let parent = ui.window.clone();
+            let (ui, band, feedback) = (ui.clone(), band.clone(), feedback.clone());
+            picker.open(Some(&parent), gio::Cancellable::NONE, move |file| {
+                if let Some(path) = file.ok().and_then(|f| f.path()) {
+                    run_activate(ui, band, feedback, Some(path));
+                }
+            });
+        }
+        _ => {}
+    });
+    dialog.present(Some(&window));
+}
+
+fn run_activate(ui: Rc<Ui>, b: Band, feedback: gtk::Label, backup: Option<PathBuf>) {
+    if ui.busy.get() || ui.device_busy.replace(true) {
+        feedback.set_text(tr!(
+            "Wait for the current operation to finish.",
+            "Devam eden işlemin bitmesini bekle."
+        ));
+        return;
+    }
+    let has_backup = backup.is_some();
+    feedback.set_text(if has_backup {
+        tr!(
+            "Activating band and restoring backup… Confirm the prompts on your band.",
+            "Bileklik etkinleştiriliyor ve yedek geri yükleniyor… Bileklik ekranındaki onayları kabul et."
+        )
+    } else {
+        tr!(
+            "Activating band… Confirm the prompts on your band.",
+            "Bileklik etkinleştiriliyor… Bileklik ekranındaki onayları kabul et."
+        )
+    });
+    glib::spawn_future_local(async move {
+        let outcome = gio::spawn_blocking(move || -> Result<String> {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            let status =
+                runtime.block_on(band::activate_after_reset(b.clone(), true, true, None))?;
+            let battery = status
+                .battery
+                .map(|v| tr_format!("{v}%", "%{v}"))
+                .unwrap_or_else(|| tr!("unavailable", "okunamadı").into());
+            let mut summary = tr_format!(
+                "Band activated (Battery {battery}).",
+                "Bileklik etkinleştirildi (Pil {battery})."
+            );
+            if let Some(path) = backup {
+                let restored = runtime.block_on(restore(b, path))?;
+                summary.push('\n');
+                summary.push_str(&restored);
+            }
+            Ok(summary)
+        })
+        .await;
+        ui.device_busy.set(false);
+        let (ok, message) = match outcome {
+            Ok(Ok(msg)) => (true, msg),
+            Ok(Err(err)) => (
+                false,
+                tr_format!(
+                    "Activation incomplete. {err:#}",
+                    "Etkinleştirme tamamlanamadı. {err:#}"
+                ),
+            ),
+            Err(_) => (
+                false,
+                tr!("Activation stopped.", "Etkinleştirme durdu.").into(),
+            ),
+        };
+        feedback.set_text(&message);
+        ui.status.set_text(&message);
+        if ok {
+            let dialog = adw::AlertDialog::new(
+                Some(tr!("Band activated", "Bileklik etkinleştirildi")),
+                Some(&message),
+            );
+            dialog.add_response("ok", tr!("Close", "Kapat"));
+            dialog.present(Some(&ui.window));
+            scan(&ui);
+        }
+        schedule_pending_work(&ui);
+    });
 }
 
 fn run(ui: Rc<Ui>, b: Band, feedback: gtk::Label, source: Option<PathBuf>) {

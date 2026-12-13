@@ -2,6 +2,65 @@ use super::*;
 use std::sync::OnceLock;
 use tokio::sync::{mpsc, oneshot};
 
+#[derive(Clone, Copy)]
+struct FirstSetup {
+    accept_agreements: bool,
+    locale: Option<&'static str>,
+}
+
+fn product_info_tags() -> Vec<u8> {
+    let mut tags = Vec::new();
+    for tag in [1, 2, 7, 10, 17, 18, 22, 26, 29, 30, 31, 32, 33, 34, 35] {
+        hichain::tlv(&mut tags, tag, &[]);
+    }
+    tags
+}
+
+fn service_list_payload() -> Vec<u8> {
+    let mut services = Vec::new();
+    hichain::tlv(
+        &mut services,
+        1,
+        &[
+            2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+            26, 27, 29, 32, 34, 35, 36, 37, 38, 39, 42, 43, 45, 46, 48, 50, 51, 52, 53,
+        ],
+    );
+    services
+}
+
+fn accept_agreement_payload(timestamp_ms: i64) -> Vec<u8> {
+    let ts = timestamp_ms.to_string();
+    let mut list = Vec::new();
+    for name in [
+        "software_update_service_statement",
+        "device_information_management",
+        "user_license_agreement",
+    ] {
+        let mut entry = Vec::new();
+        hichain::tlv(&mut entry, 0x03, name.as_bytes());
+        hichain::tlv(&mut entry, 0x04, &[0x01]);
+        hichain::tlv(&mut entry, 0x05, b"20230508-20230508-0-0");
+        hichain::tlv(&mut entry, 0x06, ts.as_bytes());
+        hichain::tlv(&mut list, 0x82, &entry);
+    }
+    let mut root = Vec::new();
+    hichain::tlv(&mut root, 0x81, &list);
+    root
+}
+
+fn confirm_agreement(reply: &[u8]) -> Result<()> {
+    let fields = fitness::fields(reply)?;
+    ensure!(
+        find_tlv(&fields, 0x7f).and_then(be_uint) == Some(100_000),
+        tr!(
+            "The band did not confirm the device setup statements.",
+            "Bileklik cihaz kurulum beyanlarını onaylamadı."
+        )
+    );
+    Ok(())
+}
+
 fn reverse_capabilities_payload() -> Vec<u8> {
     let mut payload = Vec::new();
     hichain::tlv(&mut payload, 0x01, &[0xFD, 0xF7, 0x33, 0xFA, 0x29, 0x37]);
@@ -42,7 +101,14 @@ async fn initialize(
     key: &[u8],
     device_name: &str,
     offline: bool,
+    setup: Option<FirstSetup>,
 ) -> Result<()> {
+    if setup.is_some() {
+        let _ = exchange_decrypted(channel, key, 1, 7, &product_info_tags()).await?;
+        set_time_on_channel(channel, key).await?;
+        let _ = read_authenticated_battery(channel, key).await?;
+        let _ = exchange_decrypted(channel, key, 1, 2, &service_list_payload()).await?;
+    }
     let commands = supported_commands(channel, key, 1, &[0x31, 0x35, 0x37]).await;
     let ext = if commands.contains(&0x37) {
         exchange_decrypted(channel, key, 1, 0x37, &[1, 0])
@@ -63,6 +129,13 @@ async fn initialize(
         let _ =
             exchange_decrypted(channel, key, 1, 0x31, &[1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0]).await;
     }
+    if setup.is_some_and(|s| s.accept_agreements)
+        && supported_commands(channel, key, 1, &[0x30]).await == [0x30]
+    {
+        let payload = accept_agreement_payload(chrono::Utc::now().timestamp_millis());
+        let reply = exchange_decrypted(channel, key, 1, 0x30, &payload).await?;
+        confirm_agreement(&reply)?;
+    }
     if let Some(ext) = ext {
         if extended_capability(&ext, 182) {
             let payload = reverse_capabilities_payload();
@@ -82,6 +155,11 @@ async fn initialize(
     }
     if commands.contains(&0x35) {
         let _ = exchange_decrypted(channel, key, 1, 0x35, &[1, 1, 1]).await;
+    }
+    if let Some(locale) = setup.and_then(|s| s.locale)
+        && supported_commands(channel, key, 0x0c, &[1]).await == [1]
+    {
+        let _ = exchange_decrypted(channel, key, 0x0c, 1, &language_payload(locale, false)).await;
     }
     Ok(())
 }
@@ -129,6 +207,16 @@ impl Link {
         )
     }
     pub async fn execute(&mut self, task: SessionTask) -> Result<Status> {
+        let setup = match task {
+            SessionTask::PairAfterReset {
+                accept_agreements,
+                locale,
+            } => Some(FirstSetup {
+                accept_agreements,
+                locale,
+            }),
+            _ => None,
+        };
         // Stop an alert before optional capability queries on a fresh link.
         if !self.initialized && !matches!(task, SessionTask::StopAlert) {
             initialize(
@@ -136,6 +224,7 @@ impl Link {
                 &self.key,
                 &self.device_name,
                 self.offline,
+                setup,
             )
             .await?;
             self.initialized = true;
@@ -429,6 +518,50 @@ mod tests {
         assert_eq!(find_tlv(&setup, 0x01), Some(&[0x01][..]));
         assert_eq!(find_tlv(&setup, 0x02), Some(&b"Band Test"[..]));
         assert_eq!(find_tlv(&setup, 0x03), Some(&[0x00][..]));
+        Ok(())
+    }
+
+    #[test]
+    fn first_setup_payloads_and_agreement_confirmation_match_protocol() -> Result<()> {
+        let tag_bytes = product_info_tags();
+        let tags = fitness::fields(&tag_bytes)?;
+        assert_eq!(tags.len(), 15);
+        assert_eq!(tags.first().map(|(tag, _)| *tag), Some(1));
+        assert_eq!(tags.last().map(|(tag, _)| *tag), Some(35));
+
+        let service_bytes = service_list_payload();
+        let services = fitness::fields(&service_bytes)?;
+        assert_eq!(find_tlv(&services, 1).map(|v| v.len()), Some(43));
+
+        let agreement_bytes = accept_agreement_payload(1_700_000_000_000);
+        let agreement = fitness::fields(&agreement_bytes)?;
+        let list = find_tlv(&agreement, 0x81).context("missing agreement list")?;
+        let entries = fitness::fields(list)?;
+        assert_eq!(entries.len(), 3);
+        let names: Vec<_> = entries
+            .iter()
+            .map(|(tag, value)| {
+                assert_eq!(*tag, 0x82);
+                let item = fitness::fields(value).unwrap();
+                assert_eq!(find_tlv(&item, 0x04), Some(&[0x01][..]));
+                assert_eq!(find_tlv(&item, 0x05), Some(&b"20230508-20230508-0-0"[..]));
+                assert_eq!(find_tlv(&item, 0x06), Some(&b"1700000000000"[..]));
+                std::str::from_utf8(find_tlv(&item, 0x03).unwrap())
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "software_update_service_statement",
+                "device_information_management",
+                "user_license_agreement",
+            ]
+        );
+        assert!(confirm_agreement(&[0x7f, 4, 0, 1, 0x86, 0xa0]).is_ok());
+        assert!(confirm_agreement(&[0x7f, 4, 0, 1, 0x86, 0xa4]).is_err());
+        assert!(confirm_agreement(&[]).is_err());
         Ok(())
     }
 

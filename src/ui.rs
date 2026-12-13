@@ -841,17 +841,13 @@ fn scan(ui: &Rc<Ui>) {
                                 let (band, result, waiting) =
                                     (band.clone(), result.clone(), waiting.clone());
                                 let pair_ui = pair_ui.clone();
-                                dialog.connect_response(None, move |_, response| {
-                                    if matches!(response, "pair" | "fresh") {
+                                dialog.connect_response(None, move |_, response| match response {
+                                    "pair" => {
                                         band_action(
                                             band.clone(),
                                             result.clone(),
                                             waiting.clone(),
-                                            if response == "fresh" {
-                                                BandAction::AfterReset
-                                            } else {
-                                                BandAction::Pair
-                                            },
+                                            BandAction::Pair,
                                             {
                                                 let pair_ui = pair_ui.clone();
                                                 move || {
@@ -862,6 +858,16 @@ fn scan(ui: &Rc<Ui>) {
                                             },
                                         );
                                     }
+                                    "fresh" => {
+                                        if let Some(ui) = pair_ui.upgrade() {
+                                            recovery::prompt_activate(
+                                                ui,
+                                                band.clone(),
+                                                result.clone(),
+                                            );
+                                        }
+                                    }
+                                    _ => {}
                                 });
                                 dialog.present(Some(&window));
                             },
@@ -934,7 +940,6 @@ fn retry_scan(ui: &Rc<Ui>) {
 enum BandAction {
     Inspect,
     Pair,
-    AfterReset,
 }
 
 fn band_action(
@@ -966,7 +971,6 @@ fn band_action(
             match action {
                 BandAction::Inspect => runtime.block_on(band::inspect(band)),
                 BandAction::Pair => runtime.block_on(band::pair(band, false)),
-                BandAction::AfterReset => runtime.block_on(band::pair(band, true)),
             }
         })
         .await;

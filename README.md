@@ -33,13 +33,13 @@ For Debian or Ubuntu, use a release with the required GTK and libadwaita version
 3. **Review your data.** Open **Today** for steps, goal progress, recent readings and sleep. **Health** shows trends and individual values. Gaps mean no samples were recorded. Band and Apple Health steps are shown separately.
 4. **Refresh as needed.** Use **Sync all** for a full refresh. **Sync selected** retries one category without updating time or weather. A partial sync keeps completed categories.
 
-The band can reject an encrypted HiChain session while Bluetooth stays connected. The app checks once after 35 seconds and before reusing the session. If the band rejects it, the next request renews the session using the saved key. The phone icon on the band may stay gray.
+The band can reject an encrypted HiChain session while Bluetooth stays connected. The app checks once after 35 seconds and before reusing the session. If the band rejects it, the next request renews the session using the saved key. On a band previously paired to Huawei Health, the phone icon may stay gray; activating a factory-reset Band 10 directly from this app turns the connection icon blue.
 
 ## Before a factory reset
 
 On **Band**, choose **Save band settings** and wait for verification. This syncs the band and creates an encrypted `Band-*.bandvault` in the app data folder. Keep the original system keyring. For a portable copy of health history, use the separate password-protected backup on **Archive**.
 
-After a factory reset, pair in Linux, then choose **Start HiChain pairing → Pair after factory reset**. This option skips the previous key and requests a new pairing. For this pairing, the app tells supported bands on each connection that no Huawei account is used. Use it only after resetting the band. The app never confirms an account switch or a reset. Use **Import band settings** to apply supported preferences, the profile and goal, missing event alarms and the selected face if still installed. Settings come from the last confirmed values in this app. Alarms and the face selection are read from the band. Custom face files, unrecorded preferences and unsynced data cannot be recovered. Use **Archive → Restore history from local band backup** to merge the saved records into the computer’s archive.
+After a factory reset (once you select the language on the band and reach the QR setup screen), pair the band in Linux Bluetooth settings, then open **Band → Activate after factory reset** (or **Start HiChain pairing → Pair after factory reset**). This skips the previous key, requests a new HiChain pairing, sets the clock, sends the initial device/service queries, declares account-free setup (the app never confirms an account switch), and—with your explicit confirmation—sends a one-time acceptance of Huawei’s three device statements so the band leaves the QR screen and shows a blue connection icon. You can either **Activate from scratch** or choose **Activate & restore backup…** to immediately apply a saved `Band-*.bandvault` (supported preferences, profile, step goal, missing event alarms and the selected watch face if still installed). You can also run **Import band settings** separately at any time. Settings come from the last confirmed values in this app; alarms and the face selection are read from the band. Custom face files, unrecorded preferences and unsynced data cannot be recovered. Use **Archive → Restore history from local band backup** to merge the saved records into the computer’s archive.
 
 ## Features and device testing
 
@@ -47,7 +47,7 @@ The following results are from a Band 10 on Linux. Available commands depend on 
 
 | Feature | Status |
 | --- | --- |
-| Pairing, reconnection, battery, steps, calories, distance, heart rate, resting heart rate, SpO₂ and basic sleep | Tested on hardware |
+| Pairing, post-reset activation (blue connection icon), reconnection, battery, steps, calories, distance, heart rate, resting heart rate, SpO₂ and basic sleep | Tested on hardware |
 | Find my band, manual notifications, daily step goal and weather updates | Tested on hardware |
 | TruSleep, stress, emotions, HRV, workouts, alarms, measurement settings, heart rate zones and installed watch faces | Implemented with device-dependent support |
 | Live heart rate | Experimental. On tested Band 10 firmware the band can end the stream with `0x0001E84A`; the app falls back to a recorded sample from the past 30 minutes. |

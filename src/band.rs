@@ -330,6 +330,15 @@ pub async fn inspect(band: Band) -> Result<Status> {
 }
 
 pub async fn pair(band: Band, fresh: bool) -> Result<Status> {
+    activate_after_reset(band, fresh, false, None).await
+}
+
+pub async fn activate_after_reset(
+    band: Band,
+    fresh: bool,
+    accept_agreements: bool,
+    locale: Option<&'static str>,
+) -> Result<Status> {
     ensure!(
         band.paired,
         tr!(
@@ -341,7 +350,10 @@ pub async fn pair(band: Band, fresh: bool) -> Result<Status> {
         band,
         true,
         if fresh {
-            SessionTask::PairAfterReset
+            SessionTask::PairAfterReset {
+                accept_agreements,
+                locale,
+            }
         } else {
             SessionTask::Battery
         },
@@ -573,7 +585,10 @@ type SyncReportSlot = std::sync::Arc<std::sync::Mutex<Option<SyncAllResult>>>;
 
 enum SessionTask {
     Battery,
-    PairAfterReset,
+    PairAfterReset {
+        accept_agreements: bool,
+        locale: Option<&'static str>,
+    },
     Health(SyncWindow),
     All {
         end: u32,
@@ -878,7 +893,7 @@ async fn run_request(
         connection::close(link).await;
     }
     let account = format!("hichain:{}", band.address);
-    let stored = if band.paired && !matches!(task, SessionTask::PairAfterReset) {
+    let stored = if band.paired && !matches!(task, SessionTask::PairAfterReset { .. }) {
         secrets::lookup(&account).ok().flatten()
     } else {
         None
@@ -936,7 +951,7 @@ async fn run_request(
             if authenticate {
                 let (channel,key,client) = authenticate_channel(writer, reader, &account, stored, pair).await?;
                 let purpose = format!("local-mode:{}",band.address);
-                let fresh = matches!(task,SessionTask::PairAfterReset);
+                let fresh = matches!(task, SessionTask::PairAfterReset { .. });
                 let offline = fresh || secrets::lookup(&purpose)?.is_some_and(|v|v.as_str()==client);
                 let active = link.insert(connection::Link {
                     offline,
@@ -1648,7 +1663,7 @@ async fn execute_task(
             send_weather_on_channel(channel, key, &observation, Some(updated_at)).await?;
             return Ok((None, None, Vec::new()));
         }
-        SessionTask::Battery | SessionTask::PairAfterReset => {}
+        SessionTask::Battery | SessionTask::PairAfterReset { .. } => {}
     }
     let (battery, detail) = read_authenticated_battery(channel, key).await?;
     Ok((battery, detail, Vec::new()))
