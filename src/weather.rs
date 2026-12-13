@@ -19,6 +19,16 @@ pub struct Observation {
     pub high_c: Option<i8>,
     pub condition: Condition,
     pub observed_at: DateTime<FixedOffset>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feels_like_c: Option<i8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub humidity_pct: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wind_kmh: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wind_deg: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uv_index: Option<u8>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hourly: Vec<HourlyForecast>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -30,6 +40,10 @@ pub struct HourlyForecast {
     pub timestamp: i64,
     pub temperature_c: i8,
     pub condition: Condition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precip_pct: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uv_index: Option<u8>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -194,6 +208,14 @@ struct Current {
     time: i64,
     temperature_2m: f64,
     weather_code: u8,
+    #[serde(default)]
+    apparent_temperature: Option<f64>,
+    #[serde(default)]
+    relative_humidity_2m: Option<f64>,
+    #[serde(default)]
+    wind_speed_10m: Option<f64>,
+    #[serde(default)]
+    wind_direction_10m: Option<f64>,
 }
 
 #[derive(Default, Deserialize)]
@@ -201,6 +223,10 @@ struct Hourly {
     time: Vec<i64>,
     temperature_2m: Vec<Option<f64>>,
     weather_code: Vec<Option<u8>>,
+    #[serde(default)]
+    precipitation_probability: Vec<Option<f64>>,
+    #[serde(default)]
+    uv_index: Vec<Option<f64>>,
 }
 
 #[derive(Deserialize)]
@@ -247,20 +273,43 @@ impl Forecast {
         let start_hour =
             self.current.time - i64::from(observed_at.minute() * 60 + observed_at.second());
         let mut hourly = Vec::new();
-        for ((timestamp, temperature), code) in self
+        let mut current_uv = None;
+        for (index, ((timestamp, temperature), code)) in self
             .hourly
             .time
             .into_iter()
             .zip(self.hourly.temperature_2m)
             .zip(self.hourly.weather_code)
-            .filter(|((timestamp, _), _)| *timestamp >= start_hour)
+            .enumerate()
+            .filter(|(_, ((timestamp, _), _))| *timestamp >= start_hour)
             .take(HOURLY_COUNT)
         {
             if let Some(temperature) = temperature {
+                let precip_pct = self
+                    .hourly
+                    .precipitation_probability
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .map(|v| v.round().clamp(0.0, 100.0) as u8);
+                let uv_index = self
+                    .hourly
+                    .uv_index
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .map(|v| v.round().clamp(0.0, 20.0) as u8);
+                if current_uv.is_none() {
+                    current_uv = uv_index;
+                }
                 hourly.push(HourlyForecast {
                     timestamp,
                     temperature_c: celsius(temperature)?,
                     condition: code.map_or(Condition::Unknown, Condition::from_wmo),
+                    precip_pct,
+                    uv_index,
                 });
             }
         }
@@ -314,6 +363,26 @@ impl Forecast {
                 });
             }
         }
+        let feels_like_c = self
+            .current
+            .apparent_temperature
+            .filter(|v| v.is_finite())
+            .and_then(|v| celsius(v).ok());
+        let humidity_pct = self
+            .current
+            .relative_humidity_2m
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map(|v| v.round().clamp(0.0, 100.0) as u8);
+        let wind_kmh = self
+            .current
+            .wind_speed_10m
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map(|v| v.round().clamp(0.0, 500.0) as u16);
+        let wind_deg = self
+            .current
+            .wind_direction_10m
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map(|v| (v.round() as u16).min(360));
         Ok(Observation {
             location: location.name.clone(),
             current_c: celsius(self.current.temperature_2m)?,
@@ -321,6 +390,11 @@ impl Forecast {
             high_c,
             condition: Condition::from_wmo(self.current.weather_code),
             observed_at,
+            feels_like_c,
+            humidity_pct,
+            wind_kmh,
+            wind_deg,
+            uv_index: current_uv,
             hourly,
             daily,
         })
@@ -333,8 +407,14 @@ pub fn forecast(location: &Location) -> Result<Observation> {
         &[
             ("latitude", &location.latitude.to_string()),
             ("longitude", &location.longitude.to_string()),
-            ("current", "temperature_2m,weather_code"),
-            ("hourly", "temperature_2m,weather_code"),
+            (
+                "current",
+                "temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m",
+            ),
+            (
+                "hourly",
+                "temperature_2m,weather_code,precipitation_probability,uv_index",
+            ),
             (
                 "daily",
                 "temperature_2m_min,temperature_2m_max,weather_code,sunrise,sunset",

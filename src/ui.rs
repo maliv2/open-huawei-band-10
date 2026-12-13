@@ -1937,13 +1937,31 @@ impl WeatherPanel {
                 }
                 None => String::new(),
             };
+            let mut extras = Vec::new();
+            if let Some(feel) = observation.feels_like_c {
+                extras.push(tr_format!("Feels {feel} °C", "Hissedilen {feel} °C"));
+            }
+            if let Some(hum) = observation.humidity_pct {
+                extras.push(tr_format!("Humidity {hum}%", "Nem %{hum}"));
+            }
+            if let Some(wind) = observation.wind_kmh {
+                extras.push(tr_format!("Wind {wind} km/h", "Rüzgâr {wind} km/sa"));
+            }
+            if let Some(uv) = observation.uv_index {
+                extras.push(format!("UV {uv}"));
+            }
+            let extra_text = if extras.is_empty() {
+                String::new()
+            } else {
+                format!(" · {}", extras.join(" · "))
+            };
             let source = if location.is_some() {
                 "Open-Meteo"
             } else {
                 tr!("Local data", "Yerel veri")
             };
             self.summary.set_text(&format!(
-                "{} · {} °C · {}{range}{sun_moon} · {source} · {}",
+                "{} · {} °C · {}{range}{extra_text}{sun_moon} · {source} · {}",
                 observation.location,
                 observation.current_c,
                 observation.condition.label(),

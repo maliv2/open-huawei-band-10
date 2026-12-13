@@ -3320,16 +3320,42 @@ async fn set_time_on_channel(channel: &mut Channel, key: &[u8]) -> Result<()> {
     Ok(())
 }
 
+fn wind_beaufort(kmh: u16) -> u8 {
+    const LIMITS: [u16; 12] = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+    LIMITS
+        .iter()
+        .position(|&limit| kmh < limit)
+        .map_or(12, |idx| idx as u8)
+}
+
+fn wind_direction_code(degrees: u16) -> u8 {
+    if degrees > 360 {
+        return 0;
+    }
+    let val = ((f64::from(degrees) / 45.0 + 0.5) as u8) % 8;
+    if val == 0 { 8 } else { val }
+}
+
 fn weather_payload(
     weather: &weather::Observation,
     basic: u32,
     extended: u32,
+    uv_supported: bool,
+    extended_hourly: bool,
     updated_at: Option<i64>,
 ) -> Result<Vec<u8>> {
     let mut payload = Vec::new();
+    let mut conditions = Vec::new();
     if extended & 0x04 != 0 {
-        let mut conditions = Vec::new();
         hichain::tlv(&mut conditions, 0x02, &[weather.condition.huawei_icon()]);
+    }
+    if basic & 0x02 != 0 && (weather.wind_kmh.is_some() || weather.wind_deg.is_some()) {
+        let speed = weather.wind_kmh.map_or(0, wind_beaufort);
+        let dir = weather.wind_deg.map_or(0, wind_direction_code);
+        let wind = (u16::from(dir) << 8) | u16::from(speed);
+        hichain::tlv(&mut conditions, 0x03, &wind.to_be_bytes());
+    }
+    if !conditions.is_empty() {
         hichain::tlv(&mut payload, 0x81, &conditions);
     }
     if basic & 0x08 != 0
@@ -3359,6 +3385,23 @@ fn weather_payload(
         ))?;
         hichain::tlv(&mut payload, 0x0c, &timestamp.to_be_bytes());
     }
+    if extended & 0x02 != 0 {
+        hichain::tlv(&mut payload, 0x0e, b"Open-Meteo");
+    }
+    if uv_supported && let Some(uv) = weather.uv_index {
+        hichain::tlv(&mut payload, 0x0f, &[uv]);
+    }
+    if extended_hourly {
+        if let Some(hum) = weather.humidity_pct {
+            hichain::tlv(&mut payload, 0x10, &[hum]);
+        }
+        if let Some(kmh) = weather.wind_kmh {
+            hichain::tlv(&mut payload, 0x11, &i32::from(kmh).to_be_bytes());
+        }
+        if let Some(feel) = weather.feels_like_c {
+            hichain::tlv(&mut payload, 0x12, &i32::from(feel).to_be_bytes());
+        }
+    }
     Ok(payload)
 }
 
@@ -3368,6 +3411,7 @@ fn weather_forecast_payload(
     extended: u32,
     sun_rise_set: bool,
     moon_phase: bool,
+    extended_hourly: bool,
 ) -> Result<Vec<u8>> {
     let timestamp = |epoch: i64| {
         u32::try_from(epoch).map(u32::to_be_bytes).context(tr!(
@@ -3384,6 +3428,14 @@ fn weather_forecast_payload(
         }
         if basic & 0x28 != 0 {
             hichain::tlv(&mut item, 0x05, &forecast.temperature_c.to_be_bytes());
+        }
+        if extended_hourly {
+            if let Some(pop) = forecast.precip_pct {
+                hichain::tlv(&mut item, 0x06, &[pop]);
+            }
+            if let Some(uv) = forecast.uv_index {
+                hichain::tlv(&mut item, 0x07, &[uv]);
+            }
         }
         hichain::tlv(&mut hours, 0x82, &item);
     }
@@ -3484,7 +3536,23 @@ async fn send_weather_on_channel(
     };
     let sun_rise_set = sun_moon_bitmap & 0x01 != 0;
     let moon_phase = sun_moon_bitmap & 0x02 != 0;
-    let payload = weather_payload(weather, basic, extended, updated_at)?;
+    let expand = exchange_decrypted(channel, key, 1, 0x37, &[1, 0])
+        .await
+        .ok();
+    let uv_supported = expand
+        .as_deref()
+        .is_some_and(|reply| extended_capability(reply, 0x2f));
+    let extended_hourly = expand
+        .as_deref()
+        .is_some_and(|reply| extended_capability(reply, 0xc0));
+    let payload = weather_payload(
+        weather,
+        basic,
+        extended,
+        uv_supported,
+        extended_hourly,
+        updated_at,
+    )?;
     ensure!(
         !payload.is_empty(),
         tr!(
@@ -3510,8 +3578,14 @@ async fn send_weather_on_channel(
                 "Bileklik saatlik ve günlük tahmin komutunu bildirmedi."
             )
         );
-        let forecast =
-            weather_forecast_payload(weather, basic, extended, sun_rise_set, moon_phase)?;
+        let forecast = weather_forecast_payload(
+            weather,
+            basic,
+            extended,
+            sun_rise_set,
+            moon_phase,
+            extended_hourly,
+        )?;
         let reply = exchange_weather(channel, key, 0x08, &forecast)
             .await
             .context(tr!(
@@ -4542,7 +4616,7 @@ mod tests {
             "condition":"snow", "observed_at":"2026-12-12T10:00:00+03:00"
         }"#,
         )?;
-        let payload = weather_payload(&weather, 0x78, 0x05, None)?;
+        let payload = weather_payload(&weather, 0x78, 0x05, false, false, None)?;
         let fields = fitness::fields(&payload)?;
         assert_eq!(find_tlv(&fields, 0x09), Some([254].as_slice()));
         assert_eq!(
@@ -4556,9 +4630,12 @@ mod tests {
             find_tlv(&fields, 0x0c).and_then(be_uint),
             Some(weather.observed_at.timestamp() as u32)
         );
-        assert_eq!(weather_payload(&weather, 0x20, 0, None)?, [9, 1, 254]);
+        assert_eq!(
+            weather_payload(&weather, 0x20, 0, false, false, None)?,
+            [9, 1, 254]
+        );
         let update = weather.observed_at.timestamp() + 10;
-        let payload = weather_payload(&weather, 0x78, 0x05, Some(update))?;
+        let payload = weather_payload(&weather, 0x78, 0x05, false, false, Some(update))?;
         assert_eq!(
             find_tlv(&fitness::fields(&payload)?, 0x0c).and_then(be_uint),
             Some(update as u32)
@@ -4633,17 +4710,19 @@ mod tests {
             r#"{
             "location":"Deneme", "current_c":2, "condition":"snow",
             "observed_at":"2026-12-12T10:00:00+03:00",
-            "hourly":[{"timestamp":1760000400,"temperature_c":-2,"condition":"snow"}],
+            "hourly":[{"timestamp":1760000400,"temperature_c":-2,"condition":"snow","precip_pct":45,"uv_index":3}],
             "daily":[{"timestamp":1760083200,"low_c":-4,"high_c":5,"condition":"cloudy","sunrise":1760068800,"sunset":1760108400,"moonrise":1760050000,"moonset":1760090000,"moon_phase":5}]
         }"#,
         )?;
-        let payload = weather_forecast_payload(&weather, 0x28, 0x04, true, true)?;
+        let payload = weather_forecast_payload(&weather, 0x28, 0x04, true, true, true)?;
         let fields = fitness::fields(&payload)?;
         let hours = fitness::fields(find_tlv(&fields, 0x81).context("Saat listesi eksik.")?)?;
         let hour = fitness::fields(find_tlv(&hours, 0x82).context("Saat tahmini eksik.")?)?;
         assert_eq!(find_tlv(&hour, 0x03).and_then(be_uint), Some(1760000400));
         assert_eq!(find_tlv(&hour, 0x04), Some([0x0f].as_slice()));
         assert_eq!(find_tlv(&hour, 0x05), Some([254].as_slice()));
+        assert_eq!(find_tlv(&hour, 0x06), Some([45].as_slice()));
+        assert_eq!(find_tlv(&hour, 0x07), Some([3].as_slice()));
         let days = fitness::fields(find_tlv(&fields, 0x90).context("Gün listesi eksik.")?)?;
         let day = fitness::fields(find_tlv(&days, 0x91).context("Gün tahmini eksik.")?)?;
         assert_eq!(find_tlv(&day, 0x12).and_then(be_uint), Some(1760083200));
