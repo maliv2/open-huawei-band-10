@@ -778,12 +778,22 @@ async fn run_request(
     };
     if let Some(active) = link {
         if !pair && active.device.address() == band.address && active.alive().await {
-            return timeout(Duration::from_secs(duration), active.execute(task))
-                .await
-                .context(tr!(
-                    "Band operation timed out.",
-                    "Bileklik işlemi zaman aşımına uğradı."
-                ))?;
+            let session_ok = !matches!(
+                timeout(
+                    Duration::from_secs(6),
+                    read_authenticated_battery(&mut active.channel, &active.key),
+                )
+                .await,
+                Ok(Err(err)) if is_session_rejected(&err)
+            );
+            if session_ok {
+                return timeout(Duration::from_secs(duration), active.execute(task))
+                    .await
+                    .context(tr!(
+                        "Band operation timed out.",
+                        "Bileklik işlemi zaman aşımına uğradı."
+                    ))?;
+            }
         }
         connection::close(link).await;
     }
@@ -1388,7 +1398,11 @@ async fn execute_task(
             weather,
             report,
         } => {
+            let (battery, detail) = read_authenticated_battery(channel, key).await?;
             let mut warnings = Vec::new();
+            if let Some(message) = detail {
+                warnings.push(message);
+            }
             if let Err(err) = set_time_on_channel(channel, key).await {
                 warnings.push(tr_format!(
                     "Could not sync time. {err:#}",
@@ -1423,16 +1437,6 @@ async fn execute_task(
                         "Cihaz özellikleri okunamadı. {err:#}"
                     )),
                 }
-            }
-            let (battery, detail) = read_authenticated_battery(channel, key).await?;
-            if let Some(message) = detail {
-                report
-                    .lock()
-                    .unwrap()
-                    .as_mut()
-                    .expect("active sync report")
-                    .warnings
-                    .push(message);
             }
             return Ok((battery, None, Vec::new()));
         }
@@ -1549,6 +1553,29 @@ async fn execute_task(
     Ok((battery, detail, Vec::new()))
 }
 
+#[derive(Debug)]
+struct SessionRejected;
+
+impl std::fmt::Display for SessionRejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(tr!(
+            "Band rejected the HiChain session (0x000186A4).",
+            "Bileklik HiChain oturumunu reddetti (0x000186A4)."
+        ))
+    }
+}
+
+impl std::error::Error for SessionRejected {}
+
+fn is_session_rejected(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| cause.is::<SessionRejected>())
+}
+
+fn is_session_rejected_frame(frame: &[u8], service: u8, command: u8) -> bool {
+    packet_tag(frame, service, command, 0x7d).is_none()
+        && packet_tag(frame, service, command, 0x7f).and_then(be_uint) == Some(0x0001_86a4)
+}
+
 async fn read_authenticated_battery(
     channel: &mut Channel,
     key: &[u8],
@@ -1564,6 +1591,9 @@ async fn read_authenticated_battery(
             ));
         }
     };
+    if is_session_rejected_frame(&reply, 1, 8) {
+        return Err(SessionRejected.into());
+    }
     let level = |data: &[u8]| data.first().copied().filter(|byte| *byte <= 100);
     // Some Huawei firmware replies to battery reads in cleartext even over a verified session.
     if let Some(battery) = response(&reply, 8, 1)
@@ -3955,6 +3985,22 @@ mod tests {
         assert!(!heart_measurement_complete(&[800; 19]));
         assert!(!heart_measurement_complete(&[500; 20]));
         assert!(heart_measurement_complete(&[800; 20]));
+    }
+
+    #[test]
+    fn session_rejected_frame_detects_cleartext_186a4_only() {
+        let rejected = packet(1, 8, &[0x7f, 4, 0, 1, 0x86, 0xa4]);
+        assert!(is_session_rejected_frame(&rejected, 1, 8));
+        assert!(!is_session_rejected_frame(&rejected, 1, 5));
+
+        let ok_code = packet(1, 8, &[0x7f, 4, 0, 1, 0x86, 0xa0]);
+        assert!(!is_session_rejected_frame(&ok_code, 1, 8));
+
+        let battery = packet(1, 8, &[1, 1, 85]);
+        assert!(!is_session_rejected_frame(&battery, 1, 8));
+
+        let encrypted = packet(1, 8, &[0x7d, 4, 1, 2, 3, 4, 0x7f, 4, 0, 1, 0x86, 0xa4]);
+        assert!(!is_session_rejected_frame(&encrypted, 1, 8));
     }
 
     #[test]

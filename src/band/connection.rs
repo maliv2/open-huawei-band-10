@@ -270,6 +270,7 @@ async fn serve(mut receiver: mpsc::UnboundedReceiver<Option<Request>>) {
             && let Some(active) = &link
             && (error.is::<bluer::Error>()
                 || error.is::<tokio::time::error::Elapsed>()
+                || is_session_rejected(error)
                 || !active.alive().await)
         {
             close(&mut link).await;
