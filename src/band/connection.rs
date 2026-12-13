@@ -16,15 +16,54 @@ fn setup_device_status_payload(device_name: &str) -> Vec<u8> {
     payload
 }
 
-pub(super) async fn initialize(channel: &mut Channel, key: &[u8], device_name: &str) {
+fn offline_payload(ext: &[u8]) -> Vec<u8> {
+    let mut req = vec![1, 1, 0];
+    if extended_capability(ext, 172) {
+        req.extend_from_slice(&[3, 1, 1]);
+    }
+    req
+}
+
+fn confirm_offline(reply: &[u8]) -> Result<()> {
+    let fields = fitness::fields(reply)?;
+    ensure!(
+        find_tlv(&fields, 2).and_then(be_uint) == Some(0)
+            && find_tlv(&fields, 0x7f).is_none_or(|value| be_uint(value) == Some(100000)),
+        tr!(
+            "The band did not confirm account-free setup. No account switch was requested.",
+            "Bileklik hesapsız kurulumu onaylamadı. Hesap değişikliği istenmedi."
+        )
+    );
+    Ok(())
+}
+
+async fn initialize(
+    channel: &mut Channel,
+    key: &[u8],
+    device_name: &str,
+    offline: bool,
+) -> Result<()> {
     let commands = supported_commands(channel, key, 1, &[0x31, 0x35, 0x37]).await;
+    let ext = if commands.contains(&0x37) {
+        exchange_decrypted(channel, key, 1, 0x37, &[1, 0])
+            .await
+            .ok()
+    } else {
+        None
+    };
+    if let Some(ext) = ext.as_deref()
+        && offline
+        && supported_commands(channel, key, 0x1a, &[5, 6]).await == [5, 6]
+    {
+        // Never send 1a/06: that confirms an account switch on some firmware.
+        let reply = exchange_decrypted(channel, key, 0x1a, 5, &offline_payload(ext)).await?;
+        confirm_offline(&reply)?;
+    }
     if commands.contains(&0x31) {
         let _ =
             exchange_decrypted(channel, key, 1, 0x31, &[1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0]).await;
     }
-    if commands.contains(&0x37)
-        && let Ok(ext) = exchange_decrypted(channel, key, 1, 0x37, &[1, 0]).await
-    {
+    if let Some(ext) = ext {
         if extended_capability(&ext, 182) {
             let payload = reverse_capabilities_payload();
             let _ = exchange_decrypted(channel, key, 1, 0x3f, &payload).await;
@@ -44,6 +83,7 @@ pub(super) async fn initialize(channel: &mut Channel, key: &[u8], device_name: &
     if commands.contains(&0x35) {
         let _ = exchange_decrypted(channel, key, 1, 0x35, &[1, 1, 1]).await;
     }
+    Ok(())
 }
 
 pub(super) struct Link {
@@ -51,6 +91,7 @@ pub(super) struct Link {
     pub device_name: String,
     pub owned: bool,
     pub initialized: bool,
+    pub offline: bool,
     pub check_at: Option<Instant>,
     pub expired: bool,
     pub channel: Channel,
@@ -90,7 +131,13 @@ impl Link {
     pub async fn execute(&mut self, task: SessionTask) -> Result<Status> {
         // Stop an alert before optional capability queries on a fresh link.
         if !self.initialized && !matches!(task, SessionTask::StopAlert) {
-            initialize(&mut self.channel, &self.key, &self.device_name).await;
+            initialize(
+                &mut self.channel,
+                &self.key,
+                &self.device_name,
+                self.offline,
+            )
+            .await?;
             self.initialized = true;
         }
         let (battery, detail, activity) = execute_task(&mut self.channel, &self.key, task).await?;
@@ -356,6 +403,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn offline_setup_requires_explicit_confirmation_and_gates_optional_field() {
+        assert_eq!(offline_payload(&[]), [1, 1, 0]);
+        let mut ext = vec![1, 22];
+        ext.resize(24, 0);
+        ext[23] = 16;
+        assert_eq!(offline_payload(&ext), [1, 1, 0, 3, 1, 1]);
+        assert!(confirm_offline(&[2, 1, 0]).is_ok());
+        assert!(confirm_offline(&[2, 1, 1]).is_err());
+        assert!(confirm_offline(&[2, 1, 4]).is_err());
+        assert!(confirm_offline(&[2, 1, 0, 127, 4, 0, 1, 0x86, 0xa4]).is_err());
+        assert!(confirm_offline(&[]).is_err());
+    }
+
+    #[test]
     fn init_handshake_payloads_encode_expected_tlvs() -> Result<()> {
         let rev_bytes = reverse_capabilities_payload();
         let rev = fitness::fields(&rev_bytes)?;
@@ -436,7 +497,12 @@ mod tests {
                         }
                     }
                     ensure!(active.alive().await, "Bağlantı kesildi.");
-                    active.expired = active.session_rejected(Duration::from_secs(3)).await;
+                    let check = active.probe_session().await;
+                    if active.offline {
+                        check?;
+                    } else {
+                        active.expired = check.as_ref().is_err_and(is_session_rejected);
+                    }
                     ensure!(
                         run_request(&band, false, SessionTask::Battery, &mut link)
                             .await?

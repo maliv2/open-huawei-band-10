@@ -817,8 +817,8 @@ fn scan(ui: &Rc<Ui>) {
                                         "Bilekliği Linux uygulamasına bağla"
                                     )),
                                     Some(tr!(
-                                        "Use Start for normal pairing. Only choose the reset option if you already reset your band. It ignores the old key and asks the band for a new one.",
-                                        "Normal eşleştirme için Başlat’ı seç. Sıfırlama sonrası eşleştirme seçeneğini yalnızca bilekliği zaten sıfırladıysan kullan. Eski anahtarı atlayıp yeni anahtar ister."
+                                        "Use Start for normal pairing. Only choose the reset option if you already reset your band. It requests a new key and tells the band on each connection that no Huawei account is used.",
+                                        "Normal eşleştirme için Başlat’ı seç. Sıfırlama sonrası eşleştirme seçeneğini yalnızca bilekliği zaten sıfırladıysan kullan. Yeni anahtar ister ve her bağlantıda bilekliğe Huawei hesabı kullanılmadığını bildirir."
                                     )),
                                 );
                                 dialog.add_responses(&[

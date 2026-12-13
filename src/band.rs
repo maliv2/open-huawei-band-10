@@ -934,13 +934,19 @@ async fn run_request(
         }
         if let (Some(writer), Some(reader)) = (writer, reader) {
             if authenticate {
-                let (channel,key) = authenticate_channel(writer, reader, &account, stored, pair).await?;
+                let (channel,key,client) = authenticate_channel(writer, reader, &account, stored, pair).await?;
+                let purpose = format!("local-mode:{}",band.address);
+                let fresh = matches!(task,SessionTask::PairAfterReset);
+                let offline = fresh || secrets::lookup(&purpose)?.is_some_and(|v|v.as_str()==client);
                 let active = link.insert(connection::Link {
+                    offline,
                     device: device.clone(), device_name: band.name.clone(), owned: !was_connected,
                     channel, key, firmware: status.firmware, initialized: false,
                     check_at: Some(Instant::now() + Duration::from_secs(35)), expired: false,
                 });
-                return active.execute(task).await;
+                let status=active.execute(task).await?;
+                if fresh { secrets::store(&purpose,&client)?; }
+                return Ok(status);
             }
             match timeout(Duration::from_secs(12), read_huawei_status(writer, reader, band.paired)).await {
                 Ok(Ok((link, battery, auth_type))) => {
@@ -1324,7 +1330,7 @@ async fn authenticate_channel(
     account: &str,
     stored: Option<Zeroizing<String>>,
     allow_first: bool,
-) -> Result<(Channel, Zeroizing<Vec<u8>>)> {
+) -> Result<(Channel, Zeroizing<Vec<u8>>, String)> {
     use bluer::gatt::{WriteOp, remote::CharacteristicWriteRequest};
     let mut notifications = Notifications::default();
     let stream = Box::pin(
@@ -1466,7 +1472,7 @@ async fn authenticate_channel(
         .await
         .context(tr!("Opening encrypted session", "Şifreli oturumu açma"))?;
     channel.event_key = Some(key.clone());
-    Ok((channel, key))
+    Ok((channel, key, client))
 }
 
 async fn execute_task(

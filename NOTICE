@@ -1,7 +1,7 @@
 Huawei Band 10 Linux is licensed under AGPL-3.0-or-later.
 
 The Bluetooth Low Energy discovery name, Huawei packet framing, battery
-command, phone information and connection status, locale settings, notification text fields, weather commands, live music
+command, phone information, account-free setup (AccountRelated), connection status, locale settings, notification text fields, weather commands, live music
 acknowledgements, expanded capabilities and DataSync find-device commands
 (HuaweiState, HuaweiDataSyncFindDevice and DataSync, including work by Me7c7), display/date-format/wear-location/rotate-wrist/disconnect-alert/
 dnd-not-worn settings, user profile, and step goal are based on the public
