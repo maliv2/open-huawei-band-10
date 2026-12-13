@@ -1660,12 +1660,15 @@ fn heart_outcome_text(outcome: band::HeartOutcome) -> String {
 }
 
 fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) {
-    let heading = text(tr!("Heart rate measurement", "Nabız ölçümü"));
+    let heading = text(tr!(
+        "Heart rate measurement (experimental)",
+        "Nabız ölçümü (deneysel)"
+    ));
     heading.add_css_class("title-3");
     container.append(&heading);
     let hint = text(tr!(
-        "This can take up to 60 seconds. Wear the band snugly and keep your arm still.",
-        "Ölçüm 60 saniyeye kadar sürebilir. Bilekliği sıkıca tak ve kolunu sabit tut."
+        "Experimental. On some Band 10 firmware the band ends live readings with an error code (for example 0x0001E84A) and the app falls back to the latest recorded sample from the past 30 minutes.",
+        "Deneysel. Bazı Band 10 sürümlerinde bileklik anlık ölçümü hata koduyla (ör. 0x0001E84A) sonlandırır ve uygulama son 30 dakikanın kayıtlı nabız örneğini gösterir."
     ));
     hint.add_css_class("dim-label");
     container.append(&hint);

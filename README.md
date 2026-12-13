@@ -42,7 +42,7 @@ The following results are from a Band 10 on Linux. Available commands depend on 
 | Pairing, reconnection, battery, steps, heart rate, resting heart rate, SpO₂ and basic sleep | Tested on hardware |
 | Find my band, manual notifications, daily step goal and weather updates | Tested on hardware |
 | TruSleep, stress, HRV, workouts, alarms, measurement settings and installed watch faces | Implemented with device-dependent support |
-| Live heart rate | Can time out. The app may show a previously recorded sample from the past 30 minutes. |
+| Live heart rate | Experimental. On tested Band 10 firmware the band can end the stream with `0x0001E84A`; the app falls back to a recorded sample from the past 30 minutes. |
 | Disconnect vibration | Did not trigger when Bluetooth was turned off. The phone icon can remain gray during a working sync. |
 | Music controls | Experimental and hidden by default. The latest hardware test failed. Returning to the music screen can cause error `0x000186A4`. |
 | Custom watch face uploads, Do Not Disturb and smart alarms | Unsupported on the tested firmware |
