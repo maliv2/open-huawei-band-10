@@ -73,7 +73,7 @@ Bluetooth bağlıyken bileklik şifreli HiChain oturumunu reddedebilir. Uygulama
 
 **Bileklik → Bilekliği bul · 5 sn** uyarıyı başlatır. Beş saniye sonra uygulama durdurma komutunu gönderir. Erken kapatmak veya durdurmayı tekrar denemek için **Uyarıyı kapat** düğmesine bas. Bağlantı koparsa durdurma gecikebilir. Uyarı devam ederse bileklikten kapat. Uygulamayı açık tutarsan bağlantı geri geldiğinde durdurma işlemini yeniden dener.
 
-Deneysel müzik kontrolünü açmak için uygulama kapalıyken `HUAWEI_BAND_MUSIC=1 cargo run --locked` kullan. MPRIS destekli bir müzik oynatıcısında parça başlat. **Bileklik** sayfasının sonundaki sanatçı ve şarkı alanlarını boş bırakıp **Başlat** düğmesine bas. Oturum boyunca Bluetooth diğer işlemlere kapalıdır. Bileklikte Müzik ekranından çıkıp geri döndüğünde parça bilgisi yeniden istenebilir. Oturumu tamamen kapatmak için uygulamada **Durdur** düğmesine bas.
+**Bileklik → Bilekliğe müzik bilgisi ve kontrolü (canlı oturum)** bölümünde sanatçı ve şarkı alanlarını boş bırakıp **Başlat** düğmesine bastığında MPRIS destekli oynatıcıyı (oynat/duraklat, destekliyorsa sonraki/önceki) ve PipeWire (`wpctl`) üzerinden sistem sesini bileklikten yönetebilirsin. Oturum boyunca Bluetooth diğer işlemlere kapalıdır; diğer işlemler için **Durdur** düğmesine bas.
 
 **Bileklik → Nabız ölçümü** bölümünde **Nabzı ölç** düğmesi 60 saniyeye kadar sürebilen tek seferlik ölçüm başlatır. Yeterli geçerli kalp atımı (`sqi > 0`) toplandığında aykırı aralıkları medyan çevresinde süzerek ortalamayı hesaplar ve yerel sağlık arşivine ekler. Geçerli canlı sinyal alınamazsa uygulama son 30 dakikanın kayıtlı nabız örneğini gösterir. **Durdur** ile ölçümü erken sonlandırabilirsin.
 
@@ -110,7 +110,7 @@ Deneysel müzik kontrolünü açmak için uygulama kapalıyken `HUAWEI_BAND_MUSI
 |---|---|
 | Özel `.hwt` kadranı yükleme | Test edilen Band 10 yazılımı dosya yükleme komutunu bildirmedi |
 | Rahatsız etme ve akıllı alarm | Test edilen Band 10 komutları bildirmedi veya yanıtlamadı |
-| Canlı müzik | Deneysel ve varsayılan olarak gizli. Son cihaz testinde çalışmadı. Ekrana dönüşte 0x000186A4 hatası görülebiliyor |
+| Canlı müzik | MPRIS oynatıcı kontrolü (oynat/duraklat, oynatıcı destekliyorsa sonraki/önceki) ve PipeWire (`wpctl`) sistem sesi |
 | Bağlantı kopma uyarısı | Bluetooth kapatıldığında bileklik son testte titremedi |
 | Anlık nabız | Ölçüm başarısız olabiliyor. Bu durumda gösterilen kayıt eski bir örnektir |
 | Sürüm denetimi | Proje için yayımlanmış bir sürüm kaynağı gerekiyor |

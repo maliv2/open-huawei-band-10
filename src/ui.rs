@@ -1509,10 +1509,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         container.append(&n_row);
     }
 
-    // Keep the experimental control hidden until it works on the band.
-    if std::env::var("HUAWEI_BAND_MUSIC").as_deref() == Ok("1")
-        && features.measurement_support.music_info
-    {
+    if features.measurement_support.music_info {
         let m_heading = text(tr!(
             "Live music control",
             "Bilekliğe müzik bilgisi ve kontrolü (canlı oturum)"

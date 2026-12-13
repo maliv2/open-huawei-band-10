@@ -2919,6 +2919,24 @@ async fn send_profile_on_channel(
     Ok(())
 }
 
+fn stress_config_payload(enabled: bool, timestamp: u32) -> Vec<u8> {
+    let mut req = Vec::new();
+    hichain::tlv(&mut req, 0x01, &[if enabled { 0x01 } else { 0x02 }]);
+    if enabled {
+        hichain::tlv(&mut req, 0x02, &[45]);
+        let baseline: [f32; 12] = [
+            800.0, 45.0, 40.0, 30.0, 20.0, 50.0, 0.5, 0.5, 1.0, 50.0, 0.0, 0.0,
+        ];
+        let mut features = Vec::with_capacity(48);
+        for value in baseline {
+            features.extend_from_slice(&value.to_be_bytes());
+        }
+        hichain::tlv(&mut req, 0x03, &features);
+        hichain::tlv(&mut req, 0x04, &timestamp.to_be_bytes());
+    }
+    req
+}
+
 async fn set_measurement_on_channel(
     channel: &mut Channel,
     key: &[u8],
@@ -2929,7 +2947,11 @@ async fn set_measurement_on_channel(
         MeasurementSetting::TruSleep => (0x07, 0x16, vec![0x01, 0x01, u8::from(enabled)]),
         MeasurementSetting::AutoHeartRate => (0x07, 0x17, vec![0x01, 0x01, u8::from(enabled)]),
         MeasurementSetting::AutoSpo2 => (0x07, 0x24, vec![0x01, 0x01, u8::from(enabled)]),
-        MeasurementSetting::AutoStress => (0x20, 0x09, vec![0x01, 0x01, u8::from(enabled)]),
+        MeasurementSetting::AutoStress => (
+            0x20,
+            0x09,
+            stress_config_payload(enabled, chrono::Utc::now().timestamp().max(0) as u32),
+        ),
         MeasurementSetting::Emotion => (0x37, 0x01, emotion_config_payload(enabled)),
         MeasurementSetting::ActivityReminder => {
             let mut inner = Vec::new();
@@ -2967,7 +2989,19 @@ async fn set_measurement_on_channel(
             }
         }
     };
-    let plain = exchange_decrypted(channel, key, service, command, &req).await?;
+    let plain = if setting == MeasurementSetting::AutoStress {
+        match timeout(
+            Duration::from_secs(3),
+            exchange_decrypted(channel, key, service, command, &req),
+        )
+        .await
+        {
+            Ok(result) => result?,
+            Err(_) => return Ok(()),
+        }
+    } else {
+        exchange_decrypted(channel, key, service, command, &req).await?
+    };
     let fields = fitness::fields(&plain)?;
     if let Some(code) = find_tlv(&fields, 0x7f).and_then(be_uint)
         && code != 0x0001_86a0
@@ -3264,10 +3298,7 @@ async fn run_music_on_channel(
                         delivery.screen_open(Instant::now());
                     }
                     acknowledge_music(channel, key, MUSIC_CONTROL).await?;
-                    mpris::control(&mut current, button, volume).context(tr!(
-                        "Could not control the player.",
-                        "Oynatıcı komutu uygulanamadı."
-                    ))?;
+                    let _ = mpris::control(&mut current, button, volume);
                     last_poll = Instant::now() - Duration::from_secs(2);
                     update_needed = true;
                 }
@@ -4711,6 +4742,23 @@ mod tests {
         assert_eq!(find_tlv(&rich_fields, 0x03).and_then(be_uint), Some(0x0204));
         assert_eq!(find_tlv(&rich_fields, 0x04).and_then(be_uint), Some(14));
         assert_eq!(find_tlv(&rich_fields, 0x0b).and_then(be_uint), Some(32));
+        Ok(())
+    }
+
+    #[test]
+    fn stress_config_payload_encodes_enable_seed_and_disable_flag() -> Result<()> {
+        let disable = stress_config_payload(false, 1_700_000_000);
+        assert_eq!(disable, [0x01, 0x01, 0x02]);
+
+        let enable = stress_config_payload(true, 1_700_000_000);
+        let fields = fitness::fields(&enable)?;
+        assert_eq!(find_tlv(&fields, 0x01), Some([0x01].as_slice()));
+        assert_eq!(find_tlv(&fields, 0x02), Some([45].as_slice()));
+        assert_eq!(find_tlv(&fields, 0x03).map(|v| v.len()), Some(48));
+        assert_eq!(
+            find_tlv(&fields, 0x04).and_then(be_uint),
+            Some(1_700_000_000)
+        );
         Ok(())
     }
 

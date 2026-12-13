@@ -1,9 +1,38 @@
 use super::{MUSIC_MAX_VOLUME, MusicInfo, PlaybackState};
 use anyhow::{Context, Result};
 use gtk::{gio, glib, prelude::*};
+use std::process::Command;
 
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+
+fn parse_wpctl_volume(output: &str) -> Option<u8> {
+    let token = output.split_whitespace().nth(1)?;
+    let value: f64 = token.parse().ok()?;
+    if !value.is_finite() {
+        return None;
+    }
+    Some((value.clamp(0.0, 1.0) * f64::from(MUSIC_MAX_VOLUME)).round() as u8)
+}
+
+fn system_volume() -> Option<u8> {
+    let out = Command::new("wpctl")
+        .args(["get-volume", "@DEFAULT_AUDIO_SINK@"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse_wpctl_volume(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn set_system_volume(level: u8) -> bool {
+    let ratio = f64::from(level.min(MUSIC_MAX_VOLUME)) / f64::from(MUSIC_MAX_VOLUME);
+    Command::new("wpctl")
+        .args(["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{ratio:.2}")])
+        .status()
+        .is_ok_and(|s| s.success())
+}
 
 fn call(
     name: &str,
@@ -55,27 +84,32 @@ fn parse(name: &str, properties: &glib::Variant) -> Option<MusicInfo> {
         Some("Stopped") => PlaybackState::Stopped,
         _ => PlaybackState::Unknown,
     };
-    let volume = props
+    let mpris_volume = props
         .lookup::<f64>("Volume")
         .ok()
         .flatten()
         .filter(|v| v.is_finite())
-        .unwrap_or(0.5);
+        .map(|v| (v.clamp(0., 1.) * f64::from(MUSIC_MAX_VOLUME)).round() as u8);
+    let volume = mpris_volume.unwrap_or(MUSIC_MAX_VOLUME / 2);
     Some(MusicInfo {
         player: Some(name.to_owned()),
         artist: artist.chars().take(48).collect(),
         title: title.chars().take(80).collect(),
-        volume: (volume.clamp(0., 1.) * f64::from(MUSIC_MAX_VOLUME)).round() as u8,
+        volume,
         state,
     })
 }
 
 pub(super) fn read(name: &str) -> Result<MusicInfo> {
     let reply = call(name, PROPERTIES, "GetAll", Some(&(PLAYER,).to_variant()))?;
-    parse(name, &reply.child_value(0)).context(tr!(
+    let mut info = parse(name, &reply.child_value(0)).context(tr!(
         "No track information from the player.",
         "Oynatıcı parça bilgisi vermedi."
-    ))
+    ))?;
+    if let Some(level) = system_volume() {
+        info.volume = level;
+    }
+    Ok(info)
 }
 
 pub(super) fn active() -> Result<MusicInfo> {
@@ -97,18 +131,20 @@ pub(super) fn control(
     button: Option<u8>,
     volume: Option<u8>,
 ) -> Result<()> {
-    let Some(name) = current.player.as_deref() else {
-        return Ok(());
-    };
-    let method = match button {
-        Some(1) => Some("Play"),
-        Some(2) => Some("Pause"),
-        Some(3) => Some("Previous"),
-        Some(4) => Some("Next"),
-        _ => None,
-    };
-    if let Some(method) = method {
-        call(name, PLAYER, method, None)?;
+    if let Some(name) = current.player.as_deref() {
+        let method = match button {
+            Some(1) => Some("Play"),
+            Some(2) => Some("Pause"),
+            Some(3) => Some("Previous"),
+            Some(4) => Some("Next"),
+            _ => None,
+        };
+        if let Some(method) = method
+            && call(name, PLAYER, method, None).is_err()
+            && matches!(button, Some(1 | 2))
+        {
+            let _ = call(name, PLAYER, "PlayPause", None);
+        }
     }
     let level = volume.or_else(|| match button {
         Some(5) => Some(current.volume.saturating_add(1).min(MUSIC_MAX_VOLUME)),
@@ -116,13 +152,18 @@ pub(super) fn control(
         _ => None,
     });
     if let Some(level) = level {
-        let value = f64::from(level) / f64::from(MUSIC_MAX_VOLUME);
-        call(
-            name,
-            PROPERTIES,
-            "Set",
-            Some(&(PLAYER, "Volume", value.to_variant()).to_variant()),
-        )?;
+        let level = level.min(MUSIC_MAX_VOLUME);
+        if !set_system_volume(level)
+            && let Some(name) = current.player.as_deref()
+        {
+            let value = f64::from(level) / f64::from(MUSIC_MAX_VOLUME);
+            let _ = call(
+                name,
+                PROPERTIES,
+                "Set",
+                Some(&(PLAYER, "Volume", value.to_variant()).to_variant()),
+            );
+        }
         current.volume = level;
     }
     Ok(())
@@ -146,5 +187,8 @@ mod tests {
         assert_eq!(info.volume, MUSIC_MAX_VOLUME);
         assert!(info.state == PlaybackState::Playing);
         assert!(parse("test", &glib::VariantDict::new(None).end()).is_none());
+        assert_eq!(parse_wpctl_volume("Volume: 0.80"), Some(12));
+        assert_eq!(parse_wpctl_volume("Volume: 1.00 [MUTED]"), Some(15));
+        assert_eq!(parse_wpctl_volume("Volume: 0.00"), Some(0));
     }
 }
