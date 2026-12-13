@@ -244,6 +244,21 @@ fn show_settings(ui: &Rc<Ui>) {
     });
     form.append(&exclude_entry);
 
+    let find_cmd_label = text(tr!(
+        "Custom action for Find Phone on band",
+        "Bileklikten 'Telefonu bul' basıldığında çalıştırılacak komut"
+    ));
+    find_cmd_label.add_css_class("heading");
+    form.append(&find_cmd_label);
+    let find_cmd_entry = gtk::Entry::builder()
+        .placeholder_text(tr!(
+            "Leave empty for default alert (e.g. spotify, hyprlock, xdg-open …)",
+            "Varsayılan uyarı için boş bırak (örn. spotify, hyprlock, xdg-open …)"
+        ))
+        .text(&current.find_phone_command)
+        .build();
+    form.append(&find_cmd_entry);
+
     dialog.set_extra_child(Some(&form));
     dialog.add_responses(&[
         ("cancel", tr!("Cancel", "Vazgeç")),
@@ -259,6 +274,7 @@ fn show_settings(ui: &Rc<Ui>) {
             auto_sync_minutes: settings::AppSettings::auto_sync_from_index(sync_picker.selected()),
             forward_notifications: notif_switch.is_active(),
             excluded_notification_apps: exclude_entry.text().trim().to_owned(),
+            find_phone_command: find_cmd_entry.text().trim().to_owned(),
         };
         updated.theme.apply();
         if let Err(e) = settings::save(&updated) {
@@ -310,6 +326,35 @@ fn handle_find_phone(ui: &Rc<Ui>, start: bool) {
         ));
         return;
     }
+    let custom_cmd = ui.settings.borrow().find_phone_command.trim().to_owned();
+    if !custom_cmd.is_empty() {
+        match std::process::Command::new("sh")
+            .arg("-c")
+            .arg(&custom_cmd)
+            .spawn()
+        {
+            Ok(_) => {
+                ui.status.set_text(&tr_format!(
+                    "Band triggered custom command: {custom_cmd}",
+                    "Bileklik özel komutu çalıştırdı: {custom_cmd}"
+                ));
+                let cmd_copy = custom_cmd.clone();
+                std::thread::spawn(move || {
+                    band::notifications::send_desktop_alert(
+                        tr!("Band shortcut triggered", "Bileklik kısayolu çalıştırıldı"),
+                        &cmd_copy,
+                    );
+                });
+            }
+            Err(err) => {
+                ui.status.set_text(&tr_format!(
+                    "Could not run Find Phone command. {err}",
+                    "Telefonu bul komutu çalıştırılamadı. {err}"
+                ));
+            }
+        }
+        return;
+    }
     if let Some(display) = gtk::gdk::Display::default() {
         display.beep();
     }
@@ -355,7 +400,10 @@ fn forward_desktop_notifications(
     batch: Vec<band::notifications::DesktopNotification>,
 ) {
     let settings = ui.settings.borrow().clone();
-    if !settings.forward_notifications || !band::connected() || ui.device_busy.get() {
+    if !settings.forward_notifications || ui.device_busy.get() {
+        return;
+    }
+    if !band::connected() && !band::session_expired() {
         return;
     }
     let Some(target) = ui.sync_target.borrow().clone() else {
@@ -387,11 +435,16 @@ fn forward_desktop_notifications(
             Ok(())
         })
         .await;
-        if let Ok(Ok(())) = res {
-            status.set_text(&tr_format!(
+        match res {
+            Ok(Ok(())) => status.set_text(&tr_format!(
                 "Forwarded {count} desktop notification(s) to the band.",
                 "{count} masaüstü bildirimi bilekliğe iletildi."
-            ));
+            )),
+            Ok(Err(err)) => status.set_text(&tr_format!(
+                "Could not forward desktop notification. {err:#}",
+                "Masaüstü bildirimi iletilemedi. {err:#}"
+            )),
+            Err(_) => {}
         }
     });
 }
@@ -685,9 +738,13 @@ pub fn build(app: &adw::Application) {
             handle_find_phone(&ui, start);
         }
 
-        let pending_notifs = band::notifications::drain_pending();
-        if !pending_notifs.is_empty() {
-            forward_desktop_notifications(&ui, pending_notifs);
+        if !ui.settings.borrow().forward_notifications {
+            let _ = band::notifications::drain_pending();
+        } else if !ui.device_busy.get() && (band::connected() || band::session_expired()) {
+            let pending_notifs = band::notifications::drain_pending();
+            if !pending_notifs.is_empty() {
+                forward_desktop_notifications(&ui, pending_notifs);
+            }
         }
 
         let now = std::time::Instant::now();

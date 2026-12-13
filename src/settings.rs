@@ -49,6 +49,7 @@ pub struct AppSettings {
     pub auto_sync_minutes: u32,
     pub forward_notifications: bool,
     pub excluded_notification_apps: String,
+    pub find_phone_command: String,
 }
 
 impl AppSettings {
@@ -109,6 +110,7 @@ mod tests {
             auto_sync_minutes: 30,
             forward_notifications: true,
             excluded_notification_apps: "spotify, discord".into(),
+            find_phone_command: "xdg-open https://example.com".into(),
         };
         save_to(&file, &custom)?;
         assert_eq!(load_from(&file), custom);

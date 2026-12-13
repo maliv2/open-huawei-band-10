@@ -4,7 +4,7 @@ Rust ve GTK 4 ile geliştirilen, verileri yerel diskte tutan bir Linux masaüst�
 
 [English](README.md) · Türkçe
 
-Uygulama İngilizce açılır. Sağ üstteki dişliden (**Settings / Ayarlar**) uygulama dilini (değişince yeniden başlar), görünüm temasını (Sistem / Açık / Koyu), periyodik otomatik sağlık eşitlemesini (Kapalı / 15 / 30 / 60 dk) ve Linux masaüstü bildirimlerini bilekliğe otomatik iletmeyi (yoksayılan uygulama filtresiyle) ayarlayabilirsin. Tercihler `$XDG_CONFIG_HOME/huawei-band-linux/` altında saklanır. Bilekliğin kendi dili ayrı ayarlanır.
+Uygulama İngilizce açılır. Sağ üstteki dişliden (**Settings / Ayarlar**) uygulama dilini (değişince yeniden başlar), görünüm temasını (Sistem / Açık / Koyu), periyodik otomatik sağlık eşitlemesini (Kapalı / 15 / 30 / 60 dk), Linux masaüstü bildirimlerini bilekliğe otomatik iletmeyi (yoksayılan uygulama filtresiyle) ve bileklikten **Telefonu bul** basıldığında çalıştırılacak isteğe bağlı özel komutu/uygulamayı ayarlayabilirsin. Tercihler `$XDG_CONFIG_HOME/huawei-band-linux/` altında saklanır. Bilekliğin kendi dili ayrı ayarlanır.
 
 ## İndir
 

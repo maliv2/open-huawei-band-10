@@ -145,7 +145,7 @@ pub fn start_monitor() {
                         return;
                     };
                     let rules = vec![
-                        "type='method_call',interface='org.freedesktop.Notifications',member='Notify'",
+                        "type='method_call',path='/org/freedesktop/Notifications',member='Notify'",
                     ];
                     if conn
                         .call_sync(
@@ -168,8 +168,10 @@ pub fn start_monitor() {
                     conn.add_filter(move |_conn, msg, incoming| {
                         if incoming
                             && msg.message_type() == gio::DBusMessageType::MethodCall
-                            && msg.interface().as_deref() == Some("org.freedesktop.Notifications")
                             && msg.member().as_deref() == Some("Notify")
+                            && (msg.path().as_deref() == Some("/org/freedesktop/Notifications")
+                                || msg.interface().as_deref()
+                                    == Some("org.freedesktop.Notifications"))
                             && let Some(body) = msg.body()
                             && let Some(notif) = parse_notify_body(&body)
                         {
@@ -186,7 +188,10 @@ pub fn start_monitor() {
                                 lock.push_back(notif);
                             }
                         }
-                        Some(msg.clone())
+                        // Drop incoming messages on a monitor connection so GDBus never
+                        // attempts to send a MethodError reply, which causes D-Bus to
+                        // immediately disconnect the monitor.
+                        if incoming { None } else { Some(msg.clone()) }
                     });
                     let main_loop = glib::MainLoop::new(Some(&context), false);
                     main_loop.run();

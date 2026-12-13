@@ -28,7 +28,7 @@ For Debian or Ubuntu, use a release with the required GTK and libadwaita version
 
 ## First launch
 
-1. **Choose your language & settings.** English is the default. Open the gear in the top right (**Settings**) to configure app language (restarts on change), appearance (System / Light / Dark), periodic automatic health sync (Off / 15 / 30 / 60 min), and automatic Linux desktop notification forwarding (with an optional ignored-apps filter). Finish any active operation before changing language. App language is separate from **Band → Band language**.
+1. **Choose your language & settings.** English is the default. Open the gear in the top right (**Settings**) to configure app language (restarts on change), appearance (System / Light / Dark), periodic automatic health sync (Off / 15 / 30 / 60 min), automatic Linux desktop notification forwarding (with an optional ignored-apps filter), and an optional custom command/app to launch when **Find Phone** is triggered from the band. Finish any active operation before changing language. App language is separate from **Band → Band language**.
 2. **Pair the band** in Linux Bluetooth settings. Open **Band → Start HiChain pairing** and accept the prompt on the band. The key is saved in your system keyring. On subsequent launches the app tries to reconnect and sync automatically.
 3. **Review your data.** Open **Today** for steps, goal progress, recent readings and sleep. **Health** shows trends and individual values. Gaps mean no samples were recorded. Band and Apple Health steps are shown separately.
 4. **Refresh as needed.** Use **Sync all** for a full refresh. **Sync selected** retries one category without updating time or weather. A partial sync keeps completed categories.
