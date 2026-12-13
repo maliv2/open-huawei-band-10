@@ -609,6 +609,12 @@ enum SessionTask {
         Arc<AtomicBool>,
         Arc<Mutex<Option<HeartOutcome>>>,
     ),
+    StressOnce {
+        calibrate: bool,
+        progress: Arc<Mutex<HeartProgress>>,
+        stop: Arc<AtomicBool>,
+        slot: Arc<Mutex<Option<StressOutcome>>>,
+    },
     SetMeasurement(MeasurementSetting, bool),
     SetDisplayChoice(DisplayChoice),
     SetProfile {
@@ -800,6 +806,31 @@ pub async fn measure_heart_rate(
         .unwrap()
         .take()
         .unwrap_or(HeartOutcome::NoSignal))
+}
+
+pub async fn measure_stress(
+    band: Band,
+    calibrate: bool,
+    progress: Arc<Mutex<HeartProgress>>,
+    stop: Arc<AtomicBool>,
+) -> Result<StressOutcome> {
+    let slot = Arc::new(Mutex::new(None));
+    status_with_task(
+        band,
+        false,
+        SessionTask::StressOnce {
+            calibrate,
+            progress,
+            stop,
+            slot: slot.clone(),
+        },
+    )
+    .await?;
+    Ok(slot
+        .lock()
+        .unwrap()
+        .take()
+        .unwrap_or(StressOutcome::NoSignal))
 }
 
 pub async fn set_display_choice(band: Band, choice: DisplayChoice) -> Result<()> {
@@ -1619,6 +1650,17 @@ async fn execute_task(
         SessionTask::HeartRateOnce(source, progress, stop, slot) => {
             let outcome =
                 measure_heart_rate_on_channel(channel, key, &source, &progress, &stop).await?;
+            *slot.lock().unwrap() = Some(outcome);
+            return Ok((None, None, Vec::new()));
+        }
+        SessionTask::StressOnce {
+            calibrate,
+            progress,
+            stop,
+            slot,
+        } => {
+            let outcome =
+                measure_stress_on_channel(channel, key, calibrate, &progress, &stop).await?;
             *slot.lock().unwrap() = Some(outcome);
             return Ok((None, None, Vec::new()));
         }
@@ -2535,6 +2577,76 @@ fn heart_measurement_complete(intervals: &[u16]) -> bool {
     intervals.len() >= 20 && intervals.iter().map(|&rr| u32::from(rr)).sum::<u32>() >= 12_000
 }
 
+fn stress_measurement_complete(intervals: &[u16]) -> bool {
+    intervals.len() >= 40 && intervals.iter().map(|&rr| u32::from(rr)).sum::<u32>() >= 35_000
+}
+
+fn stress_from_intervals(intervals: &[u16]) -> Option<(u8, u16, u16, [f32; 12])> {
+    if intervals.len() < 20 {
+        return None;
+    }
+    let mut sorted = intervals.to_vec();
+    sorted.sort_unstable();
+    let median = u32::from(sorted[sorted.len() / 2]);
+    let min_rr = (median * 3).div_ceil(4);
+    let max_rr = (median * 5) / 4;
+    let kept: Vec<f64> = intervals
+        .iter()
+        .copied()
+        .filter(|&rr| (min_rr..=max_rr).contains(&u32::from(rr)))
+        .map(f64::from)
+        .collect();
+    if kept.len() < 20 {
+        return None;
+    }
+    let n = kept.len() as f64;
+    let mean_rr = kept.iter().sum::<f64>() / n;
+    let bpm = (60_000.0 / mean_rr).round() as u16;
+    if !(30..=220).contains(&bpm) {
+        return None;
+    }
+    let sdnn = (kept.iter().map(|v| (v - mean_rr).powi(2)).sum::<f64>() / n).sqrt();
+    let diffs: Vec<f64> = kept.windows(2).map(|w| w[1] - w[0]).collect();
+    let rmssd = (diffs.iter().map(|d| d * d).sum::<f64>() / diffs.len() as f64).sqrt();
+    let pnn50 = 100.0 * diffs.iter().filter(|d| d.abs() > 50.0).count() as f64 / diffs.len() as f64;
+    let score = (125.0 - 24.0 * rmssd.max(5.0).ln())
+        .round()
+        .clamp(1.0, 99.0) as u8;
+    let rmssd_ms = rmssd.round().clamp(0.0, 999.0) as u16;
+    let features = [
+        mean_rr as f32,
+        sdnn as f32,
+        rmssd as f32,
+        pnn50 as f32,
+        (sdnn * 0.5) as f32,
+        f32::from(bpm),
+        0.5,
+        0.5,
+        1.0,
+        f32::from(score),
+        0.0,
+        0.0,
+    ];
+    Some((score, bpm, rmssd_ms, features))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StressOutcome {
+    Measured {
+        score: u8,
+        bpm: u16,
+        rmssd_ms: u16,
+        beats: usize,
+        at: i64,
+        calibrated: bool,
+    },
+    BandError {
+        code: u32,
+    },
+    NoSignal,
+    Stopped,
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct HeartProgress {
     pub valid_beats: usize,
@@ -2598,6 +2710,146 @@ async fn close_live_heart_rate(channel: &mut Channel, key: &[u8]) -> Result<()> 
     // Let the previous measurement release the sensor before a subsequent start.
     let _ = channel.recv(SVC_LIVE_HEART, LIVE_HEART_CONTROL, 1).await;
     Ok(())
+}
+
+async fn measure_stress_on_channel(
+    channel: &mut Channel,
+    key: &[u8],
+    calibrate: bool,
+    progress: &Mutex<HeartProgress>,
+    stop: &AtomicBool,
+) -> Result<StressOutcome> {
+    if stop.load(Ordering::Relaxed) {
+        return Ok(StressOutcome::Stopped);
+    }
+    start_live_heart_rate(channel, key).await?;
+    let mut measuring = true;
+    let mut collected = Vec::new();
+    let mut band_code = None;
+    let read = async {
+        let overall_deadline = Instant::now() + Duration::from_secs(65);
+        let mut attempt_started = Instant::now();
+        let mut got_data_packet = false;
+        let mut restarted = false;
+        while !stop.load(Ordering::Relaxed) {
+            let now = Instant::now();
+            if now >= overall_deadline {
+                break;
+            }
+            if !got_data_packet && now >= attempt_started + Duration::from_secs(15) {
+                if !restarted && now + Duration::from_secs(5) < overall_deadline {
+                    collected.clear();
+                    progress.lock().unwrap().valid_beats = 0;
+                    progress.lock().unwrap().restarting = true;
+                    close_live_heart_rate(channel, key).await?;
+                    measuring = false;
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    if stop.load(Ordering::Relaxed) {
+                        return Ok(());
+                    }
+                    measuring = true;
+                    start_live_heart_rate(channel, key).await?;
+                    restarted = true;
+                    attempt_started = Instant::now();
+                    got_data_packet = false;
+                } else {
+                    break;
+                }
+            }
+            let frame = match timeout(Duration::from_millis(250), channel.stream.next()).await {
+                Ok(Some(frame)) => Zeroizing::new(frame),
+                Ok(None) => anyhow::bail!(tr!(
+                    "Band connection closed.",
+                    "Bileklik bağlantısı kapandı."
+                )),
+                Err(_) => continue,
+            };
+            let Some(
+                &[
+                    0,
+                    SVC_LIVE_HEART,
+                    command @ (LIVE_HEART_CONTROL | LIVE_HEART_DATA),
+                ],
+            ) = frame.get(3..6)
+            else {
+                let _ = channel.handle_event(&frame).await;
+                continue;
+            };
+            let payload = match decrypt_service_frame(key, &frame, SVC_LIVE_HEART, command) {
+                Ok(Some(payload)) => payload,
+                Ok(None) => Zeroizing::new(frame[6..frame.len() - 2].to_vec()),
+                Err(_) if command == LIVE_HEART_DATA => continue,
+                Err(err) => return Err(err),
+            };
+            if command == LIVE_HEART_DATA {
+                got_data_packet = true;
+                let batch = heart_batch(&payload)?;
+                collected.extend_from_slice(&batch.valid);
+                {
+                    let mut state = progress.lock().unwrap();
+                    state.packets += 1;
+                    state.valid_beats = collected.len();
+                    state.restarting = false;
+                }
+                if let Some(code) = batch.code
+                    && code != 0x0001_86a0
+                {
+                    band_code = Some(code);
+                    collected.clear();
+                    break;
+                }
+                if stress_measurement_complete(&collected) {
+                    break;
+                }
+            } else if let Some(code) = find_tlv(&fitness::fields(&payload)?, 0x7f).and_then(be_uint)
+            {
+                ensure!(
+                    code == 0x0001_86a0,
+                    tr_format!(
+                        "Band rejected stress measurement (0x{code:08X}).",
+                        "Bileklik stres ölçümünü reddetti (0x{code:08X})."
+                    )
+                );
+            }
+        }
+        Ok(())
+    }
+    .await;
+    if measuring {
+        let _ = close_live_heart_rate(channel, key).await;
+    }
+    read?;
+    if stop.load(Ordering::Relaxed) {
+        return Ok(StressOutcome::Stopped);
+    }
+    if let Some((score, bpm, rmssd_ms, features)) = stress_from_intervals(&collected) {
+        let at = chrono::Utc::now().timestamp();
+        let mut calibrated = false;
+        if calibrate {
+            let req = stress_config_payload_with_seed(score, &features, at.max(0) as u32);
+            calibrated = match timeout(
+                Duration::from_secs(3),
+                exchange_decrypted(channel, key, 0x20, 0x09, &req),
+            )
+            .await
+            {
+                Ok(Ok(_)) | Err(_) => true,
+                Ok(Err(_)) => false,
+            };
+        }
+        return Ok(StressOutcome::Measured {
+            score,
+            bpm,
+            rmssd_ms,
+            beats: collected.len(),
+            at,
+            calibrated,
+        });
+    }
+    if let Some(code) = band_code {
+        return Ok(StressOutcome::BandError { code });
+    }
+    Ok(StressOutcome::NoSignal)
 }
 
 async fn measure_heart_rate_on_channel(
@@ -2919,22 +3171,29 @@ async fn send_profile_on_channel(
     Ok(())
 }
 
-fn stress_config_payload(enabled: bool, timestamp: u32) -> Vec<u8> {
+fn stress_config_payload_with_seed(score: u8, features: &[f32; 12], timestamp: u32) -> Vec<u8> {
     let mut req = Vec::new();
-    hichain::tlv(&mut req, 0x01, &[if enabled { 0x01 } else { 0x02 }]);
-    if enabled {
-        hichain::tlv(&mut req, 0x02, &[45]);
-        let baseline: [f32; 12] = [
-            800.0, 45.0, 40.0, 30.0, 20.0, 50.0, 0.5, 0.5, 1.0, 50.0, 0.0, 0.0,
-        ];
-        let mut features = Vec::with_capacity(48);
-        for value in baseline {
-            features.extend_from_slice(&value.to_be_bytes());
-        }
-        hichain::tlv(&mut req, 0x03, &features);
-        hichain::tlv(&mut req, 0x04, &timestamp.to_be_bytes());
+    hichain::tlv(&mut req, 0x01, &[0x01]);
+    hichain::tlv(&mut req, 0x02, &[score.clamp(1, 99)]);
+    let mut bytes = Vec::with_capacity(48);
+    for value in features {
+        bytes.extend_from_slice(&value.to_be_bytes());
     }
+    hichain::tlv(&mut req, 0x03, &bytes);
+    hichain::tlv(&mut req, 0x04, &timestamp.to_be_bytes());
     req
+}
+
+fn stress_config_payload(enabled: bool, timestamp: u32) -> Vec<u8> {
+    if !enabled {
+        let mut req = Vec::new();
+        hichain::tlv(&mut req, 0x01, &[0x02]);
+        return req;
+    }
+    let baseline: [f32; 12] = [
+        800.0, 45.0, 40.0, 30.0, 20.0, 50.0, 0.5, 0.5, 1.0, 50.0, 0.0, 0.0,
+    ];
+    stress_config_payload_with_seed(45, &baseline, timestamp)
 }
 
 async fn set_measurement_on_channel(
@@ -4760,6 +5019,28 @@ mod tests {
             Some(1_700_000_000)
         );
         Ok(())
+    }
+
+    #[test]
+    fn stress_from_intervals_computes_score_and_filters_outliers() {
+        let relaxed: Vec<u16> = (0..40)
+            .map(|i| if i % 2 == 0 { 820 } else { 880 })
+            .collect();
+        let (relaxed_score, relaxed_bpm, relaxed_rmssd, _) =
+            stress_from_intervals(&relaxed).expect("valid relaxed series");
+        assert!((1..=35).contains(&relaxed_score));
+        assert!((65..=76).contains(&relaxed_bpm));
+        assert!(relaxed_rmssd >= 50);
+
+        let stressed: Vec<u16> = (0..40)
+            .map(|i| if i % 2 == 0 { 660 } else { 668 })
+            .collect();
+        let (stressed_score, _, stressed_rmssd, _) =
+            stress_from_intervals(&stressed).expect("valid stressed series");
+        assert!(stressed_score > relaxed_score + 20);
+        assert!(stressed_rmssd <= 12);
+
+        assert!(stress_from_intervals(&[800; 10]).is_none());
     }
 
     #[test]

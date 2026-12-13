@@ -1437,6 +1437,12 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     }
     if features.live_heart_rate {
         render_live_heart_rate(ui, band, container);
+        render_live_stress(
+            ui,
+            band,
+            container,
+            features.measurement_support.auto_stress,
+        );
     }
     let alarm_list = gtk::Box::new(gtk::Orientation::Vertical, 8);
     container.append(&alarm_list);
@@ -1833,6 +1839,180 @@ fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) 
                 Err(_) => readout.set_text(tr!(
                     "Heart rate measurement stopped.",
                     "Nabız ölçümü sonlandırıldı."
+                )),
+            }
+            start_pending_sync(&ui);
+        });
+    });
+}
+
+fn stress_level_label(score: u8) -> &'static str {
+    match score {
+        0..=29 => tr!("Relaxed", "Rahat"),
+        30..=59 => tr!("Normal", "Normal"),
+        60..=79 => tr!("Moderate", "Orta"),
+        _ => tr!("High", "Yüksek"),
+    }
+}
+
+fn stress_outcome_text(outcome: band::StressOutcome) -> String {
+    match outcome {
+        band::StressOutcome::Measured {
+            score,
+            bpm,
+            rmssd_ms,
+            beats,
+            calibrated,
+            ..
+        } => {
+            let level = stress_level_label(score);
+            if calibrated {
+                tr_format!(
+                    "Stress {score} ({level}) · HRV {rmssd_ms} ms · {bpm} bpm ({beats} beats) · Saved & calibrated",
+                    "Stres {score} ({level}) · HRV {rmssd_ms} ms · {bpm} atım/dk ({beats} atım) · Kaydedildi ve kalibre edildi"
+                )
+            } else {
+                tr_format!(
+                    "Stress {score} ({level}) · HRV {rmssd_ms} ms · {bpm} bpm ({beats} beats) · Saved",
+                    "Stres {score} ({level}) · HRV {rmssd_ms} ms · {bpm} atım/dk ({beats} atım) · Kaydedildi"
+                )
+            }
+        }
+        band::StressOutcome::BandError { code } => tr_format!(
+            "Band ended stress measurement (0x{code:08X}). Keep the band snug and still.",
+            "Bileklik stres ölçümünü sonlandırdı (0x{code:08X}). Bilekliği sıkı ve hareketsiz tut."
+        ),
+        band::StressOutcome::NoSignal => tr!(
+            "Not enough valid HRV signal. Wear the band snugly, keep still, and try again.",
+            "Yeterli geçerli HRV sinyali alınamadı. Bilekliği sıkı takıp hareketsiz kalarak tekrar dene."
+        )
+        .into(),
+        band::StressOutcome::Stopped => tr!("Measurement stopped.", "Ölçüm durduruldu.").into(),
+    }
+}
+
+fn render_live_stress(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box, calibrate: bool) {
+    let heading = text(tr!("Stress measurement", "Stres ölçümü"));
+    heading.add_css_class("title-3");
+    container.append(&heading);
+    let hint = text(tr!(
+        "Measures HRV for ~40 seconds while worn and still, calculates your stress score (1–99), saves it to Health history, and updates band stress calibration.",
+        "Bileklik takılı ve hareketsizken ~40 saniye boyunca HRV ölçer, stres puanını (1–99) hesaplayıp Sağlık geçmişine kaydeder ve bileklik stres kalibrasyonunu günceller."
+    ));
+    hint.add_css_class("dim-label");
+    container.append(&hint);
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let readout = text(tr!("Ready to measure", "Ölçüm hazır"));
+    readout.set_hexpand(true);
+    row.append(&readout);
+    let start = gtk::Button::with_label(tr!("Measure stress", "Stres ölç"));
+    row.append(&start);
+    container.append(&row);
+
+    let weak_ui = Rc::downgrade(ui);
+    let band = band.clone();
+    let active = Rc::new(RefCell::<Option<Arc<AtomicBool>>>::new(None));
+    start.connect_clicked(move |button| {
+        if let Some(stop) = active.borrow().as_ref() {
+            stop.store(true, Ordering::Relaxed);
+            button.set_sensitive(false);
+            return;
+        }
+        let Some(ui) = weak_ui.upgrade() else { return };
+        if ui.device_busy.replace(true) {
+            readout.set_text(tr!(
+                "A Bluetooth operation is in progress.",
+                "Bluetooth işlemi sürüyor."
+            ));
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let progress = Arc::new(Mutex::new(band::HeartProgress::default()));
+        active.replace(Some(stop.clone()));
+        button.set_label(tr!("Stop", "Durdur"));
+        readout.set_text(tr!(
+            "Measuring stress… 0 sec · 0 valid beats",
+            "Stres ölçülüyor… 0 sn · 0 geçerli atım"
+        ));
+        let started = std::time::Instant::now();
+        let readout = readout.clone();
+        let update_readout = readout.clone();
+        let update_progress = progress.clone();
+        let refresh_timer = glib::timeout_add_local(Duration::from_millis(250), move || {
+            let state = *update_progress.lock().unwrap();
+            let text = if state.restarting {
+                tr!(
+                    "No signal. Restarting measurement…",
+                    "Sinyal yok, ölçüm yeniden başlatılıyor…"
+                )
+                .into()
+            } else {
+                tr_format!(
+                    "Measuring stress… {} sec · {} valid beats",
+                    "Stres ölçülüyor… {} sn · {} geçerli atım",
+                    started.elapsed().as_secs(),
+                    state.valid_beats
+                )
+            };
+            if update_readout.text().as_str() != text {
+                update_readout.set_text(&text);
+            }
+            glib::ControlFlow::Continue
+        });
+        let (band, button, active) = (band.clone(), button.clone(), active.clone());
+        let band_name = band.name.clone();
+        glib::spawn_future_local(async move {
+            let response = gio::spawn_blocking(move || -> Result<band::StressOutcome> {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()?;
+                let outcome =
+                    runtime.block_on(band::measure_stress(band, calibrate, progress, stop))?;
+                if let band::StressOutcome::Measured { score, at, .. } = outcome {
+                    let path = archive_path()?;
+                    let mut db = archive::open(&path).with_context(|| {
+                        tr_format!(
+                            "Measured stress {score} but could not open the archive.",
+                            "Stres {score} ölçüldü ancak arşiv açılamadı."
+                        )
+                    })?;
+                    let record = archive::Record {
+                        source: format!("HUAWEI Band 10 ({band_name})"),
+                        kind: crate::fitness::BAND_STRESS_KIND.into(),
+                        start: at,
+                        end: at,
+                        unit: "score".into(),
+                        value: score.to_string(),
+                    };
+                    archive::save_activity(&mut db, &[record]).with_context(|| {
+                        tr_format!(
+                            "Measured stress {score} but could not save the reading.",
+                            "Stres {score} ölçüldü ancak kaydedilemedi."
+                        )
+                    })?;
+                }
+                Ok(outcome)
+            })
+            .await;
+            refresh_timer.remove();
+            active.replace(None);
+            ui.device_busy.set(false);
+            button.set_sensitive(true);
+            button.set_label(tr!("Measure stress", "Stres ölç"));
+            match response {
+                Ok(Ok(outcome)) => {
+                    readout.set_text(&stress_outcome_text(outcome));
+                    if matches!(outcome, band::StressOutcome::Measured { .. }) {
+                        refresh(&ui);
+                    }
+                }
+                Ok(Err(err)) => readout.set_text(&tr_format!(
+                    "Measurement failed. {err:#}",
+                    "Ölçüm tamamlanamadı. {err:#}"
+                )),
+                Err(_) => readout.set_text(tr!(
+                    "Stress measurement stopped.",
+                    "Stres ölçümü sonlandırıldı."
                 )),
             }
             start_pending_sync(&ui);

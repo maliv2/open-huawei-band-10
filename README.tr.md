@@ -56,7 +56,7 @@ Bilekliği sıfırlayıp dil seçimini yaptıktan sonra (QR kurulum ekranındayk
 | Hava durumu | Açılışta, şehir seçiminden sonra ve elle eşitlemede anlık, hissedilen, nem, rüzgâr, UV, yağış olasılığı, saatlik/günlük tahmin ve güneş/ay bilgileri |
 | Bilekliği bul | Gerçek Band 10 başlatma ve durdurma komutlarını kabul etti |
 | Bildirim | Elle gönderme gerçek Band 10 ile doğrulandı |
-| Nabız ölçümü | Donanımda doğrulandı (bileklik takılıyken canlı ölçüm yapar; geçerli sinyal alınamazsa son 30 dakikanın kayıtlı örneğini gösterir) |
+| Nabız ve stres ölçümü | Canlı nabız donanımda doğrulandı; ~40 saniyelik canlı HRV stres ölçümü ve bileklik stres kalibrasyonu (`0x20/0x09`) eklendi |
 | Ekran, bileklik, profil ve nabız bölgeleri | Bilek seçimi, saat/tarih biçimi, çevirme/kopma/takılı değilken susturma, boy/kilo/doğum/cinsiyet, adım hedefi ve nabız bölgeleri/uyarı eşiği (komut desteğine bağlı) |
 
 Önce Band 10’u Omarchy Bluetooth menüsünden eşleştir. İlk kurulumda **Bileklik → HiChain eşleştirmesini başlat** düğmesini kullan ve bileklikteki onayı kabul et. HiChain anahtarı sistem anahtarlığında saklanır. Uygulama sonraki açılışlarda eşleşmiş bilekliği bulunca sağlığı, saati, alarmları ve kadranları otomatik eşitler. Elle yenilemek için **Bileklik → Tümünü eşitle** düğmesini kullan. **Sağlık** sekmesinde bileklikten gelen adımlar ve Apple Sağlık arşivindeki adımlar ayrı grafiklerde gösterilir.
@@ -75,7 +75,7 @@ Bluetooth bağlıyken bileklik şifreli HiChain oturumunu reddedebilir. Uygulama
 
 **Bileklik → Bilekliğe müzik bilgisi ve kontrolü (canlı oturum)** bölümünde sanatçı ve şarkı alanlarını boş bırakıp **Başlat** düğmesine bastığında MPRIS destekli oynatıcıyı (oynat/duraklat, destekliyorsa sonraki/önceki) ve PipeWire (`wpctl`) üzerinden sistem sesini bileklikten yönetebilirsin. Oturum boyunca Bluetooth diğer işlemlere kapalıdır; diğer işlemler için **Durdur** düğmesine bas.
 
-**Bileklik → Nabız ölçümü** bölümünde **Nabzı ölç** düğmesi 60 saniyeye kadar sürebilen tek seferlik ölçüm başlatır. Yeterli geçerli kalp atımı (`sqi > 0`) toplandığında aykırı aralıkları medyan çevresinde süzerek ortalamayı hesaplar ve yerel sağlık arşivine ekler. Geçerli canlı sinyal alınamazsa uygulama son 30 dakikanın kayıtlı nabız örneğini gösterir. **Durdur** ile ölçümü erken sonlandırabilirsin.
+**Bileklik → Nabız ölçümü** bölümünde **Nabzı ölç** düğmesi tek seferlik canlı nabız ölçümü yapar; **Stres ölçümü** bölümündeki **Stres ölç** düğmesi ise bileklik takılı ve hareketsizken ~40 saniye boyunca RRI/HRV verisi toplayarak stres puanını (1–99) hesaplar, Sağlık arşivine kaydeder ve bilekliğin stres kalibrasyonunu (`0x20/0x09`) günceller. **Durdur** ile ölçümü erken sonlandırabilirsin.
 
 **Kadranlar** sekmesinde yüklü ve etkin kadranları görebilirsin. Etkin olmayan özel kadranları bu sekmeden silebilirsin.
 

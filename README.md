@@ -50,7 +50,7 @@ The following results are from a Band 10 on Linux. Available commands depend on 
 | Pairing, post-reset activation (blue connection icon), reconnection, battery, steps, calories, distance, heart rate, resting heart rate, SpO₂ and basic sleep | Tested on hardware |
 | Find my band, manual notifications, daily step goal and weather updates | Tested on hardware |
 | TruSleep, stress, emotions, HRV, workouts, alarms, measurement settings, heart rate zones and installed watch faces | Implemented with device-dependent support |
-| Live heart rate | Tested on hardware (requires a worn band and an activated Linux pairing; falls back to the latest recorded sample from the past 30 minutes if unavailable) |
+| Live heart rate & stress measurement | Tested on hardware (live heart rate and ~40-second HRV stress measurement with band stress calibration; heart rate falls back to a recorded sample from the past 30 minutes if unavailable) |
 | Disconnect vibration | Did not trigger when Bluetooth was turned off. The phone icon can remain gray during a working sync. |
 | Music controls | Supported via MPRIS (play/pause, next/previous when supported by the active player) and PipeWire (`wpctl`) system volume |
 | Custom watch face uploads, Do Not Disturb and smart alarms | Unsupported on the tested firmware |
