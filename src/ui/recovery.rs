@@ -12,13 +12,12 @@ struct Snapshot {
     face: Option<String>,
 }
 
-fn switches(s: &MeasurementSupport) -> [(band::MeasurementSetting, bool); 10] {
+fn switches(s: &MeasurementSupport) -> [(band::MeasurementSetting, bool); 9] {
     [
         (TruSleep, s.trusleep),
         (AutoHeartRate, s.auto_hr),
         (AutoSpo2, s.auto_spo2),
         (AutoStress, s.auto_stress),
-        (Emotion, s.emotion),
         (ActivityReminder, s.activity_reminder),
         (ActivateOnLift, s.activate_on_lift),
         (RotateWrist, s.rotate_wrist),

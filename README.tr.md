@@ -73,7 +73,7 @@ Bluetooth bağlıyken bileklik şifreli HiChain oturumunu reddedebilir. Uygulama
 
 **Bileklik → Bilekliği bul · 5 sn** uyarıyı başlatır. Beş saniye sonra uygulama durdurma komutunu gönderir. Erken kapatmak veya durdurmayı tekrar denemek için **Uyarıyı kapat** düğmesine bas. Bağlantı koparsa durdurma gecikebilir. Uyarı devam ederse bileklikten kapat. Uygulamayı açık tutarsan bağlantı geri geldiğinde durdurma işlemini yeniden dener.
 
-**Bileklik → Bilekliğe müzik bilgisi ve kontrolü (canlı oturum)** bölümünde sanatçı ve şarkı alanlarını boş bırakıp **Başlat** düğmesine bastığında MPRIS destekli oynatıcıyı (oynat/duraklat, destekliyorsa sonraki/önceki) ve PipeWire (`wpctl`) üzerinden sistem sesini bileklikten yönetebilirsin. Oturum boyunca Bluetooth diğer işlemlere kapalıdır; diğer işlemler için **Durdur** düğmesine bas.
+Bileklik bağlıyken PC'deki MPRIS destekli oynatıcıyı (oynat/duraklat, destekliyorsa sonraki/önceki) ve PipeWire (`wpctl`) üzerinden sistem sesini **manuel oturum başlatmadan** doğrudan bileklikteki Müzik ekranından yönetebilirsin. **Bileklik → Müzik kontrolü** altındaki isteğe bağlı alanlar yalnızca elle deneme parçası göndermek içindir.
 
 **Bileklik → Nabız ölçümü** bölümünde **Nabzı ölç** düğmesi tek seferlik canlı nabız ölçümü yapar; **Stres ölçümü** bölümündeki **Stres ölç** düğmesi ise bileklik takılı ve hareketsizken ~40 saniye boyunca RRI/HRV verisi toplayarak stres puanını (1–99) hesaplar, Sağlık arşivine kaydeder ve bilekliğin stres kalibrasyonunu (`0x20/0x09`) günceller. **Durdur** ile ölçümü erken sonlandırabilirsin.
 

@@ -368,6 +368,7 @@ pub enum SyncKind {
     Sleep,
     TruSleep,
     Stress,
+    #[allow(dead_code)]
     Emotions,
     Workouts,
 }
@@ -533,6 +534,7 @@ pub enum MeasurementSetting {
     AutoHeartRate,
     AutoSpo2,
     AutoStress,
+    #[allow(dead_code)]
     Emotion,
     ActivityReminder,
     ActivateOnLift,
@@ -1140,6 +1142,8 @@ pub fn take_find_phone_event() -> Option<bool> {
     }
 }
 
+static MUSIC_SCREEN_OPEN: AtomicBool = AtomicBool::new(false);
+
 fn parse_find_phone_event(service: u8, command: u8, data: &[u8]) -> Option<bool> {
     let fields = fitness::fields(data).ok()?;
     match (service, command) {
@@ -1198,19 +1202,43 @@ struct Channel {
 
 impl Channel {
     async fn handle_event(&mut self, frame: &[u8]) -> Result<()> {
-        let Some(key) = self.event_key.as_ref() else {
+        let Some(key) = self.event_key.as_ref().map(|k| k.to_vec()) else {
             return Ok(());
         };
         let Some(&[0, service, command]) = frame.get(3..6) else {
             return Ok(());
         };
+        if service == MUSIC_SERVICE {
+            match parse_music_message(&key, frame)? {
+                Some(MusicMessage::StatusRequest) => {
+                    MUSIC_SCREEN_OPEN.store(true, Ordering::Relaxed);
+                    acknowledge_music(self, &key, MUSIC_STATUS).await?;
+                    let info = mpris::active().unwrap_or_else(|_| mpris::idle_info());
+                    let _ = send_music_on_channel(self, &key, &info).await;
+                }
+                Some(MusicMessage::Control { button, volume }) => {
+                    MUSIC_SCREEN_OPEN.store(true, Ordering::Relaxed);
+                    acknowledge_music(self, &key, MUSIC_CONTROL).await?;
+                    let mut info = mpris::active().unwrap_or_else(|_| mpris::idle_info());
+                    let _ = mpris::control(&mut info, button, volume);
+                    tokio::time::sleep(Duration::from_millis(120)).await;
+                    let updated = mpris::active().unwrap_or(info);
+                    let _ = send_music_on_channel(self, &key, &updated).await;
+                }
+                Some(MusicMessage::ScreenClosed | MusicMessage::InfoDeferred) => {
+                    MUSIC_SCREEN_OPEN.store(false, Ordering::Relaxed);
+                }
+                _ => {}
+            }
+            return Ok(());
+        }
         if !matches!(
             (service, command),
             (1, 0x10) | (SVC_WEATHER, 4) | (0x0b, 0x01) | (0x37, 0x01)
         ) {
             return Ok(());
         }
-        let decrypted = decrypt_service_frame(key, frame, service, command)?;
+        let decrypted = decrypt_service_frame(&key, frame, service, command)?;
         let raw = frame
             .get(6..frame.len().saturating_sub(2))
             .context(tr!("Incomplete band event.", "Eksik bileklik olayı."))?;
@@ -1218,7 +1246,7 @@ impl Channel {
         if service == 1 {
             let reply = phone_reply(data)?;
             if !reply.is_empty() {
-                self.send(encrypted_packet(key, 1, 0x10, &reply)?).await?;
+                self.send(encrypted_packet(&key, 1, 0x10, &reply)?).await?;
             }
         } else if service == SVC_WEATHER {
             if find_tlv(&fitness::fields(data)?, 0x7f).and_then(be_uint) == Some(0x186aa) {
@@ -1232,7 +1260,7 @@ impl Channel {
             FIND_PHONE_EVENT.store(if start { 1 } else { 2 }, Ordering::Relaxed);
             let mut ack = Vec::new();
             hichain::tlv(&mut ack, 0x7f, &100_000u32.to_be_bytes());
-            self.send(encrypted_packet(key, service, command, &ack)?)
+            self.send(encrypted_packet(&key, service, command, &ack)?)
                 .await?;
         }
         Ok(())
@@ -4046,7 +4074,6 @@ async fn download_all(
         (SyncKind::Sleep, tr!("Sleep", "Uyku")),
         (SyncKind::TruSleep, "TruSleep"),
         (SyncKind::Stress, tr!("Stress", "Stres")),
-        (SyncKind::Emotions, tr!("Emotions", "Duygu durumu")),
         (SyncKind::Workouts, tr!("Workouts", "Antrenmanlar")),
     ] {
         let window = SyncWindow {

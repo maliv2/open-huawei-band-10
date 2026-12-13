@@ -424,15 +424,21 @@ async fn dispatch(
 async fn serve(mut receiver: mpsc::UnboundedReceiver<Option<Request>>) {
     let mut pending = PendingStops::default();
     let mut link: Option<Link> = None;
+    let mut last_music: Option<MusicInfo> = None;
     loop {
         let request = if let Some(active) = link.as_mut() {
             let check_at = active.check_at;
+            let music_open = MUSIC_SCREEN_OPEN.load(Ordering::Relaxed);
             tokio::select! {
                 request = receiver.recv() => request,
                 frame = active.channel.stream.next() => {
                     if let Some(frame)=frame {
                         let _ = active.channel.handle_event(&frame).await;
-                    } else {close(&mut link).await;}
+                    } else {
+                        MUSIC_SCREEN_OPEN.store(false, Ordering::Relaxed);
+                        last_music = None;
+                        close(&mut link).await;
+                    }
                     continue;
                 }
                 // Check once after setup. A rejected session can still have a live
@@ -445,12 +451,29 @@ async fn serve(mut receiver: mpsc::UnboundedReceiver<Option<Request>>) {
                     }
                     continue;
                 }
+                _ = tokio::time::sleep(Duration::from_secs(2)), if music_open && !active.expired => {
+                    let info = mpris::active().unwrap_or_else(|_| mpris::idle_info());
+                    if last_music.as_ref() != Some(&info) {
+                        if send_music_on_channel(&mut active.channel, &active.key, &info).await.is_ok() {
+                            last_music = Some(info);
+                        } else {
+                            MUSIC_SCREEN_OPEN.store(false, Ordering::Relaxed);
+                        }
+                    }
+                    continue;
+                }
                 _ = tokio::time::sleep(Duration::from_secs(5)) => {
-                    if !active.alive().await { close(&mut link).await; }
+                    if !active.alive().await {
+                        MUSIC_SCREEN_OPEN.store(false, Ordering::Relaxed);
+                        last_music = None;
+                        close(&mut link).await;
+                    }
                     continue;
                 }
             }
         } else {
+            MUSIC_SCREEN_OPEN.store(false, Ordering::Relaxed);
+            last_music = None;
             receiver.recv().await
         };
         let Some(Some(request)) = request else { break };

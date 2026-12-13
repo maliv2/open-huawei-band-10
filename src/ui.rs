@@ -315,6 +315,31 @@ fn show_settings(ui: &Rc<Ui>) {
     dialog.present(Some(&ui.window));
 }
 
+fn normalize_find_phone_command(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        return format!("xdg-open {trimmed}");
+    }
+    if let Some(rest) = trimmed.strip_prefix("xdg-open ") {
+        let arg = rest.trim();
+        if !arg.is_empty()
+            && !arg.contains("://")
+            && !arg.starts_with('/')
+            && !arg.starts_with('~')
+            && !arg.starts_with('.')
+            && !arg.contains(char::is_whitespace)
+            && arg.contains('.')
+            && !std::path::Path::new(arg).exists()
+        {
+            return format!("xdg-open https://{arg}");
+        }
+    }
+    trimmed.to_owned()
+}
+
 fn handle_find_phone(ui: &Rc<Ui>, start: bool) {
     if !start {
         if let Some(dialog) = ui.find_phone_dialog.borrow_mut().take() {
@@ -326,33 +351,51 @@ fn handle_find_phone(ui: &Rc<Ui>, start: bool) {
         ));
         return;
     }
-    let custom_cmd = ui.settings.borrow().find_phone_command.trim().to_owned();
+    let custom_cmd = normalize_find_phone_command(&ui.settings.borrow().find_phone_command);
     if !custom_cmd.is_empty() {
-        match std::process::Command::new("sh")
-            .arg("-c")
-            .arg(&custom_cmd)
-            .spawn()
-        {
-            Ok(_) => {
-                ui.status.set_text(&tr_format!(
-                    "Band triggered custom command: {custom_cmd}",
-                    "Bileklik özel komutu çalıştırdı: {custom_cmd}"
+        ui.status.set_text(&tr_format!(
+            "Band triggered custom command: {custom_cmd}",
+            "Bileklik özel komutu çalıştırdı: {custom_cmd}"
+        ));
+        let cmd_for_run = custom_cmd.clone();
+        let status = ui.status.clone();
+        glib::spawn_future_local(async move {
+            let cmd_notify = cmd_for_run.clone();
+            let result = gio::spawn_blocking(move || -> Result<()> {
+                band::notifications::send_desktop_alert(
+                    tr!("Band shortcut triggered", "Bileklik kısayolu çalıştırıldı"),
+                    &cmd_notify,
+                );
+                let mut child = std::process::Command::new("sh")
+                    .arg("-c")
+                    .arg(&cmd_for_run)
+                    .stderr(std::process::Stdio::piped())
+                    .spawn()?;
+                std::thread::sleep(Duration::from_millis(600));
+                if let Some(exit) = child.try_wait()?
+                    && !exit.success()
+                {
+                    let mut err_text = String::new();
+                    if let Some(mut stderr) = child.stderr.take() {
+                        use std::io::Read;
+                        let _ = stderr.read_to_string(&mut err_text);
+                    }
+                    let msg = err_text.trim();
+                    if msg.is_empty() {
+                        anyhow::bail!("exit status {exit}");
+                    }
+                    anyhow::bail!("{msg}");
+                }
+                Ok(())
+            })
+            .await;
+            if let Ok(Err(err)) = result {
+                status.set_text(&tr_format!(
+                    "Find Phone command failed: {err:#}",
+                    "Telefonu bul komutu başarısız: {err:#}"
                 ));
-                let cmd_copy = custom_cmd.clone();
-                std::thread::spawn(move || {
-                    band::notifications::send_desktop_alert(
-                        tr!("Band shortcut triggered", "Bileklik kısayolu çalıştırıldı"),
-                        &cmd_copy,
-                    );
-                });
             }
-            Err(err) => {
-                ui.status.set_text(&tr_format!(
-                    "Could not run Find Phone command. {err}",
-                    "Telefonu bul komutu çalıştırılamadı. {err}"
-                ));
-            }
-        }
+        });
         return;
     }
     if let Some(display) = gtk::gdk::Display::default() {
@@ -479,7 +522,7 @@ pub fn build(app: &adw::Application) {
     let workouts_page = add(
         "workouts",
         tr!("Workouts", "Antrenmanlar"),
-        "appointment-soon-symbolic",
+        "view-list-symbolic",
         780,
     );
     let device = add("device", tr!("Band", "Bileklik"), "bluetooth-symbolic", 760);
@@ -676,10 +719,6 @@ pub fn build(app: &adw::Application) {
         (
             band::SyncKind::Stress,
             tr!("Stress · 7 days", "Stres · 7 gün"),
-        ),
-        (
-            band::SyncKind::Emotions,
-            tr!("Emotions · 7 days", "Duygu durumu · 7 gün"),
         ),
         (
             band::SyncKind::Workouts,
@@ -2104,12 +2143,12 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
 
     if features.measurement_support.music_info {
         let (card, inner) = collapsible_card(tr!(
-            "Live music control (MPRIS & volume)",
-            "Canlı müzik kontrolü (MPRIS ve ses)"
+            "Music control (automatic while connected)",
+            "Müzik kontrolü (bağlıyken otomatik)"
         ));
         let desc = text(tr!(
-            "Leave both fields blank to control your media player. Enter a title to send a sample track instead. Stop the session before other operations.",
-            "Oynatıcıyı kontrol etmek için iki alanı da boş bırak. Elle parça adı girersen yalnızca deneme bilgisi gönderilir. Diğer işlemler için oturumu durdur."
+            "Music playback (MPRIS) and system volume (PipeWire) work automatically whenever the band is connected — just open the Music screen on your band. Use the optional fields below only to send a sample track test.",
+            "Bileklik bağlıyken bilgisayardaki müzik kontrolü (MPRIS) ve ses ayarı (PipeWire) otomatik çalışır — bileklikte Müzik ekranını açman yeterli. Aşağıdaki isteğe bağlı alanlar yalnızca elle deneme parçası göndermek içindir."
         ));
         desc.add_css_class("dim-label");
         inner.append(&desc);
@@ -2131,7 +2170,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
             waiting.clone(),
             music_stop.clone(),
         );
-        button(&m_row, tr!("Start", "Başlat"), move || {
+        button(&m_row, tr!("Test", "Dene"), move || {
             start_music_session(
                 start_args.0.clone(),
                 start_args.1.clone(),
@@ -3373,11 +3412,6 @@ fn render_measurement_settings(
             support.auto_stress,
         ),
         (
-            tr!("Emotion tracking", "Duygu durumu takibi"),
-            band::MeasurementSetting::Emotion,
-            support.emotion,
-        ),
-        (
             tr!(
                 "Inactivity reminder (08:00–22:00)",
                 "Hareketsizlik uyarısı (08:00–22:00)"
@@ -4135,10 +4169,39 @@ fn render_heart_rate_zones(
 
     let feedback = text("");
     feedback.add_css_class("dim-label");
+    let actions_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let send = gtk::Button::with_label(tr!(
         "Apply heart rate zones",
         "Nabız bölgelerini bilekliğe gönder"
     ));
+    send.add_css_class("suggested-action");
+    let reset = gtk::Button::with_label(tr!("Reset to defaults", "Varsayılana sıfırla"));
+    {
+        let warn_switch = warn_switch.clone();
+        let limit_spin = limit_spin.clone();
+        let z1_spin = z1_spin.clone();
+        let z2_spin = z2_spin.clone();
+        let z3_spin = z3_spin.clone();
+        let z4_spin = z4_spin.clone();
+        let z5_spin = z5_spin.clone();
+        let max_spin = max_spin.clone();
+        let feedback = feedback.clone();
+        reset.connect_clicked(move |_| {
+            let defaults = band::HeartRateZonesConfig::default();
+            warn_switch.set_active(defaults.warning_enabled);
+            limit_spin.set_value(f64::from(defaults.warning_limit));
+            z1_spin.set_value(f64::from(defaults.zone1));
+            z2_spin.set_value(f64::from(defaults.zone2));
+            z3_spin.set_value(f64::from(defaults.zone3));
+            z4_spin.set_value(f64::from(defaults.zone4));
+            z5_spin.set_value(f64::from(defaults.zone5));
+            max_spin.set_value(f64::from(defaults.max_hr));
+            feedback.set_text(tr!(
+                "Restored default values. Press Apply to send them to the band.",
+                "Varsayılan değerler geri yüklendi. Bilekliğe göndermek için uygula düğmesine bas."
+            ));
+        });
+    }
     let band = band.clone();
     let waiting = waiting.clone();
     let extended = support.hr_zones_extended;
@@ -4212,7 +4275,9 @@ fn render_heart_rate_zones(
             }
         });
     });
-    container.append(&send);
+    actions_row.append(&send);
+    actions_row.append(&reset);
+    container.append(&actions_row);
     container.append(&feedback);
 }
 
@@ -4855,12 +4920,6 @@ fn render_today(ui: &Ui, summary: &history::TodaySummary, total: i64) {
             };
             grid.insert(&metric_card(tr!("Stress", "Stres"), score, Some(&sub)), -1);
         }
-        if let Some((label, at)) = &summary.emotion {
-            grid.insert(
-                &metric_card(tr!("Emotion", "Duygu durumu"), label, Some(at)),
-                -1,
-            );
-        }
         if summary.workouts > 0 {
             grid.insert(
                 &metric_card(
@@ -5417,5 +5476,23 @@ mod tests {
 
         let band_error = heart_outcome_text(band::HeartOutcome::BandError { code: 0x0001_e84a });
         assert!(band_error.contains("0x0001E84A"));
+    }
+
+    #[test]
+    fn normalizes_find_phone_urls_and_commands() {
+        assert_eq!(
+            normalize_find_phone_command("xdg-open youtube.com"),
+            "xdg-open https://youtube.com"
+        );
+        assert_eq!(
+            normalize_find_phone_command("https://youtube.com"),
+            "xdg-open https://youtube.com"
+        );
+        assert_eq!(
+            normalize_find_phone_command("xdg-open https://youtube.com"),
+            "xdg-open https://youtube.com"
+        );
+        assert_eq!(normalize_find_phone_command("spotify"), "spotify");
+        assert_eq!(normalize_find_phone_command("   "), "");
     }
 }

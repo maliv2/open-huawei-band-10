@@ -112,6 +112,16 @@ pub(super) fn read(name: &str) -> Result<MusicInfo> {
     Ok(info)
 }
 
+pub(super) fn idle_info() -> MusicInfo {
+    MusicInfo {
+        player: None,
+        artist: String::new(),
+        title: tr!("No media playing", "Oynatılan medya yok").to_owned(),
+        volume: system_volume().unwrap_or(MUSIC_MAX_VOLUME / 2),
+        state: PlaybackState::Stopped,
+    }
+}
+
 pub(super) fn active() -> Result<MusicInfo> {
     let dbus = "org.freedesktop.DBus";
     let names = call(dbus, dbus, "ListNames", None)?.child_get::<Vec<String>>(0);

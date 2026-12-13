@@ -52,7 +52,7 @@ The following results are from a Band 10 on Linux. Available commands depend on 
 | TruSleep, stress, emotions, HRV, workouts, alarms, measurement settings, heart rate zones and installed watch faces | Implemented with device-dependent support |
 | Live heart rate & stress measurement | Tested on hardware (live heart rate and ~40-second HRV stress measurement with band stress calibration; heart rate falls back to a recorded sample from the past 30 minutes if unavailable) |
 | Disconnect vibration | Did not trigger when Bluetooth was turned off. The phone icon can remain gray during a working sync. |
-| Music controls | Supported via MPRIS (play/pause, next/previous when supported by the active player) and PipeWire (`wpctl`) system volume |
+| Music controls | Automatic while connected via MPRIS (play/pause, next/previous when supported by the active player) and PipeWire (`wpctl`) system volume |
 | Custom watch face uploads, Do Not Disturb and smart alarms | Unsupported on the tested firmware |
 
 **Find my band** sends a stop command after five seconds or when you press **Stop alert**. A Bluetooth outage can delay the stop. If the alert continues, dismiss it on the band. Keep the app open so it can retry the stop when the connection returns.
