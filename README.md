@@ -35,6 +35,12 @@ For Debian or Ubuntu, use a release with the required GTK and libadwaita version
 
 The band can reject an encrypted HiChain session while Bluetooth stays connected. The app checks once after 35 seconds and before reusing the session. If the band rejects it, the next request renews the session using the saved key. The phone icon on the band may stay gray.
 
+## Before a factory reset
+
+On **Band**, choose **Save band settings** and wait for verification. This syncs the band and creates an encrypted `Band-*.bandvault` in the app data folder. Keep the original system keyring. For a portable copy of health history, use the separate password-protected backup on **Archive**.
+
+After a factory reset, pair in Linux, then choose **Start HiChain pairing → Pair after factory reset**. This option skips the previous key and requests a new pairing. It does not reset the device. Use **Import band settings** to apply supported preferences, the profile and goal, missing event alarms and the selected face if still installed. Settings come from the last confirmed values in this app. Alarms and the face selection are read from the band. Custom face files, unrecorded preferences and unsynced data cannot be recovered. Use **Archive → Restore history from local band backup** to merge the saved records into the computer’s archive.
+
 ## Features and device testing
 
 The following results are from a Band 10 on Linux. Available commands depend on firmware.

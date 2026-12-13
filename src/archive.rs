@@ -291,6 +291,15 @@ fn verify(db: &Connection, integrity_check: bool) -> Result<()> {
 }
 
 pub fn backup(db: &Connection, destination: &Path, password: &str) -> Result<()> {
+    backup_with_settings(db, destination, password, None)
+}
+
+pub fn backup_with_settings(
+    db: &Connection,
+    destination: &Path,
+    password: &str,
+    settings: Option<&str>,
+) -> Result<()> {
     ensure!(
         password.chars().count() >= 12,
         tr!(
@@ -318,12 +327,22 @@ pub fn backup(db: &Connection, destination: &Path, password: &str) -> Result<()>
         )?;
         // Filesystem-specific preferences are local to the current installation.
         db.execute("DELETE FROM portable.preferences", [])?;
+        if let Some(json) = settings {
+            db.execute(
+                "INSERT INTO portable.preferences VALUES ('band.settings.v1', ?1)",
+                [json],
+            )?;
+        }
         Ok(())
     })();
     let detached = db.execute_batch("DETACH DATABASE portable");
     saved?;
     detached?;
     let readback = open_backup(temp.path(), password)?;
+    ensure!(
+        preference(&readback, "band.settings.v1")?.as_deref() == settings,
+        tr!("Backup verification failed.", "Yedek doğrulanamadı.")
+    );
     drop(readback);
     temp.as_file().sync_all()?;
     temp.persist_noclobber(destination)?;
@@ -331,7 +350,7 @@ pub fn backup(db: &Connection, destination: &Path, password: &str) -> Result<()>
     Ok(())
 }
 
-fn open_backup(path: &Path, password: &str) -> Result<Connection> {
+pub fn open_backup(path: &Path, password: &str) -> Result<Connection> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     key(&db, password)?;
     verify(&db, true).context(tr!(

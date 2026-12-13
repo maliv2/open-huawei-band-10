@@ -329,7 +329,7 @@ pub async fn inspect(band: Band) -> Result<Status> {
     status_with_task(band, false, SessionTask::Battery).await
 }
 
-pub async fn pair(band: Band) -> Result<Status> {
+pub async fn pair(band: Band, fresh: bool) -> Result<Status> {
     ensure!(
         band.paired,
         tr!(
@@ -337,7 +337,16 @@ pub async fn pair(band: Band) -> Result<Status> {
             "Önce bilekliği Omarchy Bluetooth menüsünden eşleştir."
         )
     );
-    status_with_task(band, true, SessionTask::Battery).await
+    status_with_task(
+        band,
+        true,
+        if fresh {
+            SessionTask::PairAfterReset
+        } else {
+            SessionTask::Battery
+        },
+    )
+    .await
 }
 
 #[derive(Clone, Copy)]
@@ -368,7 +377,7 @@ struct SyncWindow {
     source: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Alarm {
     pub index: u8,
     pub enabled: bool,
@@ -496,6 +505,7 @@ impl HeartRateZonesConfig {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeviceFeatures {
+    pub alarms_read: bool,
     pub alarms: Vec<Alarm>,
     pub watchface_resolution: Option<(u32, u32)>,
     pub watchfaces: Vec<Watchface>,
@@ -563,6 +573,7 @@ type SyncReportSlot = std::sync::Arc<std::sync::Mutex<Option<SyncAllResult>>>;
 
 enum SessionTask {
     Battery,
+    PairAfterReset,
     Health(SyncWindow),
     All {
         end: u32,
@@ -867,7 +878,7 @@ async fn run_request(
         connection::close(link).await;
     }
     let account = format!("hichain:{}", band.address);
-    let stored = if band.paired {
+    let stored = if band.paired && !matches!(task, SessionTask::PairAfterReset) {
         secrets::lookup(&account).ok().flatten()
     } else {
         None
@@ -1390,7 +1401,8 @@ async fn authenticate_channel(
             );
             let id = hex::encode(hichain::random::<8>()?);
             // Verify that the credential store works before requesting the on-band approval.
-            secrets::store(account, &id).context(tr!(
+            // Never overwrite a saved token until the new bind succeeds.
+            secrets::store("keyring-write-check", "ok").context(tr!(
                 "Unlock your system keyring for HiChain.",
                 "HiChain için sistem anahtarlığını aç."
             ))?;
@@ -1630,7 +1642,7 @@ async fn execute_task(
             send_weather_on_channel(channel, key, &observation, Some(updated_at)).await?;
             return Ok((None, None, Vec::new()));
         }
-        SessionTask::Battery => {}
+        SessionTask::Battery | SessionTask::PairAfterReset => {}
     }
     let (battery, detail) = read_authenticated_battery(channel, key).await?;
     Ok((battery, detail, Vec::new()))
@@ -2172,6 +2184,7 @@ async fn read_features_on_channel(channel: &mut Channel, key: &[u8]) -> Result<D
         hr_zones_extended: fitness_cmds.contains(&0x21),
     };
     if let Ok(alarms) = read_alarms_on_channel(channel, key).await {
+        features.alarms_read = true;
         features.alarms = alarms;
     }
     if let Ok(plain) = exchange_decrypted(

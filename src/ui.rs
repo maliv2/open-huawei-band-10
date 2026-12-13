@@ -1,4 +1,5 @@
 mod chart;
+mod recovery;
 use crate::{archive, band, secrets, weather};
 use adw::prelude::*;
 use anyhow::{Context, Result, ensure};
@@ -393,6 +394,13 @@ pub fn build(app: &adw::Application) {
         ),
         (
             tr!(
+                "Restore history from local band backup",
+                "Yerel bileklik yedeğinden geçmişi getir"
+            ),
+            Action::RestoreLocal,
+        ),
+        (
+            tr!(
                 "Choose automatic backup folder",
                 "Otomatik yedek klasörü seç"
             ),
@@ -560,6 +568,7 @@ enum Action {
     Import,
     Backup,
     Restore,
+    RestoreLocal,
     AutoBackup,
     Csv,
     Json,
@@ -576,6 +585,11 @@ fn run_action(ui: &Rc<Ui>, action: Action) {
         return;
     };
     let dialog = gtk::FileDialog::new();
+    if matches!(action, Action::RestoreLocal) {
+        dialog.set_initial_folder(Some(&gio::File::for_path(
+            glib::user_data_dir().join("huawei-band-linux"),
+        )));
+    }
     let parent = ui.window.clone();
     let ui = ui.clone();
     let chosen = move |result: Result<gio::File, glib::Error>| {
@@ -620,6 +634,11 @@ fn archive_action(ui: &Rc<Ui>, action: Action, current: Archive, path: PathBuf, 
         ui,
         move || {
             let mut db = archive::open(&current.path)?;
+            let key = if matches!(action, Action::RestoreLocal) {
+                Some(recovery::local_key(false)?)
+            } else {
+                key
+            };
             let password = key.as_deref().map(String::as_str);
             let msg = match action {
                 Action::Import => tr_format!(
@@ -627,7 +646,7 @@ fn archive_action(ui: &Rc<Ui>, action: Action, current: Archive, path: PathBuf, 
                     "{} yeni Huawei kaydı aktarıldı.",
                     archive::apple_xml(&mut db, &path)?
                 ),
-                Action::Restore => tr_format!(
+                Action::Restore | Action::RestoreLocal => tr_format!(
                     "Restored {} new records.",
                     "{} yeni kayıt geri yüklendi.",
                     archive::restore(
@@ -691,7 +710,7 @@ fn archive_action(ui: &Rc<Ui>, action: Action, current: Archive, path: PathBuf, 
             Ok(
                 if matches!(
                     action,
-                    Action::Import | Action::Restore | Action::AutoBackup
+                    Action::Import | Action::Restore | Action::RestoreLocal | Action::AutoBackup
                 ) {
                     match auto_backup(&db) {
                         Ok(true) => tr_format!(
@@ -798,26 +817,41 @@ fn scan(ui: &Rc<Ui>) {
                                         "Bilekliği Linux uygulamasına bağla"
                                     )),
                                     Some(tr!(
-                                        "Confirm on the band if prompted. You may need to reconnect Huawei Health after pairing with HiChain.",
-                                        "Bileklik ekranında onay gelirse kabul et. Yeni HiChain eşleşmesi, Huawei Health bağlantısının yeniden kurulmasını gerektirebilir."
+                                        "Use Start for normal pairing. Only choose the reset option if you already reset your band. It ignores the old key and asks the band for a new one.",
+                                        "Normal eşleştirme için Başlat’ı seç. Sıfırlama sonrası eşleştirme seçeneğini yalnızca bilekliği zaten sıfırladıysan kullan. Eski anahtarı atlayıp yeni anahtar ister."
                                     )),
                                 );
                                 dialog.add_responses(&[
                                     ("cancel", tr!("Cancel", "Vazgeç")),
                                     ("pair", tr!("Start", "Başlat")),
+                                    (
+                                        "fresh",
+                                        tr!(
+                                            "Pair after factory reset",
+                                            "Sıfırlama sonrası eşleştir"
+                                        ),
+                                    ),
                                 ]);
+                                dialog.set_response_appearance(
+                                    "fresh",
+                                    adw::ResponseAppearance::Destructive,
+                                );
                                 dialog.set_default_response(Some("cancel"));
                                 dialog.set_close_response("cancel");
                                 let (band, result, waiting) =
                                     (band.clone(), result.clone(), waiting.clone());
                                 let pair_ui = pair_ui.clone();
                                 dialog.connect_response(None, move |_, response| {
-                                    if response == "pair" {
+                                    if matches!(response, "pair" | "fresh") {
                                         band_action(
                                             band.clone(),
                                             result.clone(),
                                             waiting.clone(),
-                                            true,
+                                            if response == "fresh" {
+                                                BandAction::AfterReset
+                                            } else {
+                                                BandAction::Pair
+                                            },
                                             {
                                                 let pair_ui = pair_ui.clone();
                                                 move || {
@@ -839,7 +873,7 @@ fn scan(ui: &Rc<Ui>) {
                                 band.clone(),
                                 result.clone(),
                                 waiting.clone(),
-                                false,
+                                BandAction::Inspect,
                                 || {},
                             );
                         });
@@ -897,17 +931,23 @@ fn retry_scan(ui: &Rc<Ui>) {
     ui.scan_retry.replace(Some(retry));
 }
 
+enum BandAction {
+    Inspect,
+    Pair,
+    AfterReset,
+}
+
 fn band_action(
     band: band::Band,
     result: gtk::Label,
     waiting: Rc<Cell<bool>>,
-    pair: bool,
+    action: BandAction,
     on_success: impl FnOnce() + 'static,
 ) {
     if waiting.replace(true) {
         return;
     }
-    result.set_text(if pair {
+    result.set_text(if !matches!(action, BandAction::Inspect) {
         tr!(
             "Setting up HiChain. Confirm the prompts on your band.",
             "HiChain kuruluyor. Bileklik ekranındaki onayları kabul et."
@@ -923,10 +963,10 @@ fn band_action(
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            if pair {
-                runtime.block_on(band::pair(band))
-            } else {
-                runtime.block_on(band::inspect(band))
+            match action {
+                BandAction::Inspect => runtime.block_on(band::inspect(band)),
+                BandAction::Pair => runtime.block_on(band::pair(band, false)),
+                BandAction::AfterReset => runtime.block_on(band::pair(band, true)),
             }
         })
         .await;
@@ -1317,6 +1357,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         &target.features,
     );
     clear(container);
+    recovery::controls(ui, target);
     if features.measurement_support.find_device {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let status = text("");
@@ -2281,7 +2322,13 @@ fn render_language_setting(band: &band::Band, waiting: &Rc<Cell<bool>>, containe
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()?;
-                runtime.block_on(band::set_language(band, locale, imperial))
+                let key = display_key(&band, "locale");
+                runtime.block_on(band::set_language(band, locale, imperial))?;
+                archive::set_preference(
+                    &archive::open(&archive_path()?)?,
+                    &key,
+                    &serde_json::to_string(&(locale, imperial))?,
+                )
             })
             .await;
             waiting.set(false);

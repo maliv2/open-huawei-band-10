@@ -32,6 +32,12 @@ Debian ve Ubuntu'da geliştirme için güncel Rust, bir C derleyicisi, `pkg-conf
 
 Veritabanı `$XDG_DATA_HOME/huawei-band-linux/health.sqlite` altında durur. `XDG_DATA_HOME` tanımsızsa `~/.local/share` kullanılır. Yerel anahtarlık kaybolduğunda arşivi bağımsız bir yedeğin parolasıyla geri yükleyebilirsin.
 
+## Fabrika ayarlarına dönmeden önce
+
+**Bileklik → Ayarları yedekle** seçeneğine bas ve doğrulamanın bitmesini bekle. Uygulama bilekliği eşitler ve veri klasöründe şifreli bir `Band-*.bandvault` dosyası oluşturur. Bu yedeği açmak için aynı sistem anahtarlığı gerekir. Sağlık geçmişini başka bilgisayara taşımak için **Arşiv** sayfasından ayrıca parolalı yedek al.
+
+Bilekliği sıfırladıktan sonra Linux’ta eşleştir. **HiChain eşleştirmesini başlat → Sıfırlama sonrası eşleştir** seçeneği eski anahtarı atlayıp yeni eşleşme ister. Bu işlem cihazı sıfırlamaz. **Ayarları içe aktar** ile desteklenen ayarları, profili, hedefi, eksik etkinlik alarmlarını ve hâlâ yüklüyse önceki kadranı geri getir. Uygulama ayarlar için son onaylı değerleri kullanır. Alarmları ve kadran seçimini bileklikten okur. Özel kadran dosyaları, kaydedilmemiş tercihler ve eşitlenmemiş veriler geri getirilemez. **Arşiv → Yerel bileklik yedeğinden geçmişi getir** kayıtları bilgisayardaki arşivle birleştirir.
+
 ## Uyumluluk
 
 | Özellik | Durum |
