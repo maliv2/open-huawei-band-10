@@ -1,0 +1,56 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_RELEASE_STRIP: debuginfo
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libdbus-1-dev libssl-dev desktop-file-utils
+      - name: Set up Rust
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("mise.toml","rb"))["tools"]["rust"])')
+          rustup toolchain install "$version" --profile minimal --component rustfmt,clippy
+          rustup override set "$version"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Check formatting and packaging
+        run: |
+          cargo fmt --check
+          desktop-file-validate packaging/*.desktop
+          bash -n packaging/PKGBUILD
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test English and Turkish
+        run: |
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/test-config"
+          mkdir -p "$XDG_CONFIG_HOME/huawei-band-linux"
+          cargo test --locked
+          echo tr > "$XDG_CONFIG_HOME/huawei-band-linux/language"
+          cargo test --locked
+      - name: Build and package Linux x86_64
+        run: |
+          cargo build --locked --release
+          bash packaging/linux-release.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x86_64
+          path: dist/*
+          if-no-files-found: error
