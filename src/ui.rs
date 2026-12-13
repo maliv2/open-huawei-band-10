@@ -1621,6 +1621,44 @@ fn format_hhmm(at: i64) -> String {
         .unwrap_or_else(|| "--:--".into())
 }
 
+fn heart_outcome_text(outcome: band::HeartOutcome) -> String {
+    match outcome {
+        band::HeartOutcome::Measured { bpm, beats, at } => tr_format!(
+            "{bpm} bpm · {} ({beats} beats)",
+            "{bpm} atım/dk · {} ({beats} atım)",
+            format_hhmm(at)
+        ),
+        band::HeartOutcome::Recorded {
+            bpm,
+            at,
+            band_code: Some(code),
+        } => tr_format!(
+            "Band ended live measurement (0x{code:08X}). Previous record · {bpm} bpm ({})",
+            "Bileklik anlık ölçümü sonlandırdı (0x{code:08X}). Önceki kayıt · {bpm} atım/dk ({})",
+            format_hhmm(at)
+        ),
+        band::HeartOutcome::Recorded {
+            bpm,
+            at,
+            band_code: None,
+        } => tr_format!(
+            "No new reading. Previous record · {bpm} bpm ({})",
+            "Yeni ölçüm alınamadı. Önceki kayıt · {bpm} atım/dk ({})",
+            format_hhmm(at)
+        ),
+        band::HeartOutcome::BandError { code } => tr_format!(
+            "Band ended live measurement (0x{code:08X}). No recent reading available.",
+            "Bileklik anlık ölçümü sonlandırdı (0x{code:08X}). Son 30 dakikada kayıtlı nabız yok."
+        ),
+        band::HeartOutcome::NoSignal => tr!(
+            "No valid heart rate signal. Move the band slightly above your wrist, tighten it and try again.",
+            "Geçerli nabız sinyali alınamadı. Bilekliği bileğinin biraz üstüne sıkıca tak ve tekrar dene."
+        )
+        .into(),
+        band::HeartOutcome::Stopped => tr!("Measurement stopped.", "Ölçüm durduruldu.").into(),
+    }
+}
+
 fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) {
     let heading = text(tr!("Heart rate measurement", "Nabız ölçümü"));
     heading.add_css_class("title-3");
@@ -1650,14 +1688,20 @@ fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) 
         }
         let Some(ui) = weak_ui.upgrade() else { return };
         if ui.device_busy.replace(true) {
-            readout.set_text(tr!("A Bluetooth operation is in progress.", "Bluetooth işlemi sürüyor."));
+            readout.set_text(tr!(
+                "A Bluetooth operation is in progress.",
+                "Bluetooth işlemi sürüyor."
+            ));
             return;
         }
         let stop = Arc::new(AtomicBool::new(false));
         let progress = Arc::new(Mutex::new(band::HeartProgress::default()));
         active.replace(Some(stop.clone()));
         button.set_label(tr!("Stop", "Durdur"));
-        readout.set_text(tr!("Measuring… 0 sec · 0 valid beats", "Ölçülüyor… 0 sn · 0 geçerli atım"));
+        readout.set_text(tr!(
+            "Measuring… 0 sec · 0 valid beats",
+            "Ölçülüyor… 0 sn · 0 geçerli atım"
+        ));
         let started = std::time::Instant::now();
         let readout = readout.clone();
         let update_readout = readout.clone();
@@ -1665,9 +1709,15 @@ fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) 
         let refresh_timer = glib::timeout_add_local(Duration::from_millis(250), move || {
             let state = *update_progress.lock().unwrap();
             let text = if state.restarting {
-                tr!("No signal. Restarting measurement…", "Sinyal yok, ölçüm yeniden başlatılıyor…").into()
+                tr!(
+                    "No signal. Restarting measurement…",
+                    "Sinyal yok, ölçüm yeniden başlatılıyor…"
+                )
+                .into()
             } else {
-                tr_format!("Measuring… {} sec · {} valid beats", "Ölçülüyor… {} sn · {} geçerli atım",
+                tr_format!(
+                    "Measuring… {} sec · {} valid beats",
+                    "Ölçülüyor… {} sn · {} geçerli atım",
                     started.elapsed().as_secs(),
                     state.valid_beats
                 )
@@ -1685,10 +1735,14 @@ fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) 
                     .enable_all()
                     .build()?;
                 let outcome = runtime.block_on(band::measure_heart_rate(band, progress, stop))?;
-                if let band::HeartOutcome::Measured { bpm, at, .. } = outcome
-                {
+                if let band::HeartOutcome::Measured { bpm, at, .. } = outcome {
                     let path = archive_path()?;
-                    let mut db = archive::open(&path).with_context(|| tr_format!("Measured {bpm} bpm but could not open the archive.", "{bpm} atım/dk ölçüldü ancak arşiv açılamadı."))?;
+                    let mut db = archive::open(&path).with_context(|| {
+                        tr_format!(
+                            "Measured {bpm} bpm but could not open the archive.",
+                            "{bpm} atım/dk ölçüldü ancak arşiv açılamadı."
+                        )
+                    })?;
                     let record = archive::Record {
                         source: format!("HUAWEI Band 10 ({band_name})"),
                         kind: "HKQuantityTypeIdentifierHeartRate".into(),
@@ -1697,7 +1751,12 @@ fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) 
                         unit: "count/min".into(),
                         value: bpm.to_string(),
                     };
-                    archive::save_activity(&mut db, &[record]).with_context(|| tr_format!("Measured {bpm} bpm but could not save the reading.", "{bpm} atım/dk ölçüldü ancak kaydedilemedi."))?;
+                    archive::save_activity(&mut db, &[record]).with_context(|| {
+                        tr_format!(
+                            "Measured {bpm} bpm but could not save the reading.",
+                            "{bpm} atım/dk ölçüldü ancak kaydedilemedi."
+                        )
+                    })?;
                 }
                 Ok(outcome)
             })
@@ -1708,27 +1767,20 @@ fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) 
             button.set_sensitive(true);
             button.set_label(tr!("Measure heart rate", "Nabzı ölç"));
             match response {
-                Ok(Ok(band::HeartOutcome::Measured { bpm, beats, at })) => {
-                    readout.set_text(&tr_format!("{bpm} bpm · {} ({beats} beats)", "{bpm} atım/dk · {} ({beats} atım)",
-                        format_hhmm(at)
-                    ));
-                    refresh(&ui);
+                Ok(Ok(outcome)) => {
+                    readout.set_text(&heart_outcome_text(outcome));
+                    if matches!(outcome, band::HeartOutcome::Measured { .. }) {
+                        refresh(&ui);
+                    }
                 }
-                Ok(Ok(band::HeartOutcome::Recorded { bpm, at })) => {
-                    readout.set_text(&tr_format!("No new reading. Previous record · {bpm} bpm ({})", "Yeni ölçüm alınamadı. Önceki kayıt · {bpm} atım/dk ({})",
-                        format_hhmm(at)
-                    ));
-                }
-                Ok(Ok(band::HeartOutcome::NoSignal)) => {
-                    readout.set_text(
-                        tr!("No valid heart rate signal. Move the band slightly above your wrist, tighten it and try again.", "Geçerli nabız sinyali alınamadı. Bilekliği bileğinin biraz üstüne sıkıca tak ve tekrar dene."),
-                    );
-                }
-                Ok(Ok(band::HeartOutcome::Stopped)) => {
-                    readout.set_text(tr!("Measurement stopped.", "Ölçüm durduruldu."));
-                }
-                Ok(Err(err)) => readout.set_text(&tr_format!("Measurement failed. {err:#}", "Ölçüm tamamlanamadı. {err:#}")),
-                Err(_) => readout.set_text(tr!("Heart rate measurement stopped.", "Nabız ölçümü sonlandırıldı.")),
+                Ok(Err(err)) => readout.set_text(&tr_format!(
+                    "Measurement failed. {err:#}",
+                    "Ölçüm tamamlanamadı. {err:#}"
+                )),
+                Err(_) => readout.set_text(tr!(
+                    "Heart rate measurement stopped.",
+                    "Nabız ölçümü sonlandırıldı."
+                )),
             }
             start_pending_sync(&ui);
         });
@@ -3988,5 +4040,32 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
             )));
             page.append(&text(&lines.join("\n")));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heart_outcome_text_displays_band_error_code() {
+        let recorded_with_code = heart_outcome_text(band::HeartOutcome::Recorded {
+            bpm: 72,
+            at: 1_700_000_000,
+            band_code: Some(0x0001_e84a),
+        });
+        assert!(recorded_with_code.contains("0x0001E84A"));
+        assert!(recorded_with_code.contains("72"));
+
+        let recorded_without_code = heart_outcome_text(band::HeartOutcome::Recorded {
+            bpm: 72,
+            at: 1_700_000_000,
+            band_code: None,
+        });
+        assert!(!recorded_without_code.contains("0x"));
+        assert!(recorded_without_code.contains("72"));
+
+        let band_error = heart_outcome_text(band::HeartOutcome::BandError { code: 0x0001_e84a });
+        assert!(band_error.contains("0x0001E84A"));
     }
 }

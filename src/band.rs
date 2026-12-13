@@ -2376,10 +2376,29 @@ pub struct HeartProgress {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HeartOutcome {
-    Measured { bpm: u16, beats: usize, at: i64 },
-    Recorded { bpm: u16, at: i64 },
+    Measured {
+        bpm: u16,
+        beats: usize,
+        at: i64,
+    },
+    Recorded {
+        bpm: u16,
+        at: i64,
+        band_code: Option<u32>,
+    },
+    BandError {
+        code: u32,
+    },
     NoSignal,
     Stopped,
+}
+
+fn heart_fallback_outcome(band_code: Option<u32>, recorded: Option<(u16, i64)>) -> HeartOutcome {
+    match (recorded, band_code) {
+        (Some((bpm, at)), band_code) => HeartOutcome::Recorded { bpm, at, band_code },
+        (None, Some(code)) => HeartOutcome::BandError { code },
+        (None, None) => HeartOutcome::NoSignal,
+    }
 }
 
 async fn start_live_heart_rate(channel: &mut Channel, key: &[u8]) -> Result<()> {
@@ -2420,6 +2439,7 @@ async fn measure_heart_rate_on_channel(
     start_live_heart_rate(channel, key).await?;
     let mut measuring = true;
     let mut collected = Vec::new();
+    let mut band_code = None;
     let read = async {
         let overall_deadline = Instant::now() + Duration::from_secs(60);
         let mut attempt_started = Instant::now();
@@ -2466,6 +2486,7 @@ async fn measure_heart_rate_on_channel(
                 ],
             ) = frame.get(3..6)
             else {
+                let _ = channel.handle_event(&frame).await;
                 continue;
             };
             let payload = match decrypt_service_frame(key, &frame, SVC_LIVE_HEART, command) {
@@ -2494,6 +2515,7 @@ async fn measure_heart_rate_on_channel(
                 if let Some(code) = batch.code
                     && code != 0x0001_86a0
                 {
+                    band_code = Some(code);
                     collected.clear();
                     // An explicit failure is terminal. A second automatic start
                     // repeats the same failed measurement on the wrist.
@@ -2550,23 +2572,25 @@ async fn measure_heart_rate_on_channel(
         end: now,
         source: source.to_string(),
     };
-    if let Ok(records) = download_window(channel, key, &window).await
-        && let Some((at, bpm)) = records
-            .into_iter()
-            .filter(|record| record.kind == "HKQuantityTypeIdentifierHeartRate")
-            .filter_map(|record| {
-                record
-                    .value
-                    .parse::<f64>()
-                    .ok()
-                    .map(|value| (record.end, value.round() as u16))
-            })
-            .filter(|&(_, bpm)| (30..=220).contains(&bpm))
-            .max_by_key(|&(at, _)| at)
-    {
-        return Ok(HeartOutcome::Recorded { bpm, at });
-    }
-    Ok(HeartOutcome::NoSignal)
+    let recorded = download_window(channel, key, &window)
+        .await
+        .ok()
+        .and_then(|records| {
+            records
+                .into_iter()
+                .filter(|record| record.kind == "HKQuantityTypeIdentifierHeartRate")
+                .filter_map(|record| {
+                    record
+                        .value
+                        .parse::<f64>()
+                        .ok()
+                        .map(|value| (record.end, value.round() as u16))
+                })
+                .filter(|&(_, bpm)| (30..=220).contains(&bpm))
+                .max_by_key(|&(at, _)| at)
+                .map(|(at, bpm)| (bpm, at))
+        });
+    Ok(heart_fallback_outcome(band_code, recorded))
 }
 
 fn date_format_payload(date: DateOrder, hours24: bool) -> Vec<u8> {
@@ -3934,6 +3958,31 @@ mod tests {
     }
 
     #[test]
+    fn heart_fallback_preserves_band_error_code() {
+        assert_eq!(
+            heart_fallback_outcome(Some(0x0001_e84a), Some((72, 1_700_000_000))),
+            HeartOutcome::Recorded {
+                bpm: 72,
+                at: 1_700_000_000,
+                band_code: Some(0x0001_e84a),
+            }
+        );
+        assert_eq!(
+            heart_fallback_outcome(None, Some((72, 1_700_000_000))),
+            HeartOutcome::Recorded {
+                bpm: 72,
+                at: 1_700_000_000,
+                band_code: None,
+            }
+        );
+        assert_eq!(
+            heart_fallback_outcome(Some(0x0001_e84a), None),
+            HeartOutcome::BandError { code: 0x0001_e84a }
+        );
+        assert_eq!(heart_fallback_outcome(None, None), HeartOutcome::NoSignal);
+    }
+
+    #[test]
     fn display_and_profile_payloads_match_protocol() {
         assert_eq!(
             step_goal_payload(10_000),
@@ -4410,16 +4459,46 @@ mod tests {
                 );
                 let progress = Arc::new(Mutex::new(HeartProgress::default()));
                 let stop = Arc::new(AtomicBool::new(false));
-                let outcome = measure_heart_rate(band, progress.clone(), stop).await?;
-                let state = *progress.lock().unwrap();
-                println!(
-                    "Nabız ölçümü: paket={}, geçerli={}, elenen={}, açılış_kodu={:?}, veri_kodu={:?}",
-                    state.packets,
-                    state.valid_beats,
-                    state.dropped_beats,
-                    state.ack_code.map(|c| format!("0x{c:08X}")),
-                    state.data_code.map(|c| format!("0x{c:08X}")),
-                );
+                let mut link = None;
+                let test = async {
+                    let before = run_request(&band, false, SessionTask::Battery, &mut link).await?;
+                    ensure!(before.battery.is_some(), "Initial battery read failed");
+                    let active = link.as_mut().context("No authenticated session")?;
+                    let slot = Arc::new(Mutex::new(None));
+                    println!("Initial battery read OK. Waiting for initialization events.");
+                    let _ = timeout(Duration::from_secs(8), async {
+                        while let Some(frame) = active.channel.stream.next().await {
+                            let _ = active.channel.handle_event(&frame).await;
+                        }
+                    })
+                    .await;
+                    println!("Starting measurement.");
+                    let started = Instant::now();
+                    let result = active
+                        .execute(SessionTask::HeartRateOnce(
+                            "Test Band".into(),
+                            progress.clone(),
+                            stop,
+                            slot.clone(),
+                        ))
+                        .await;
+                    let state = *progress.lock().unwrap();
+                    println!(
+                        "Elapsed: {} s, start status: {:X?}, data status: {:X?}, link up: {}",
+                        started.elapsed().as_secs(),
+                        state.ack_code,
+                        state.data_code,
+                        active.alive().await
+                    );
+                    let after = active.execute(SessionTask::Battery).await;
+                    ensure!(after?.battery.is_some(), "Second battery read failed");
+                    println!("Second battery read OK on original session.");
+                    result?;
+                    slot.lock().unwrap().take().context("No outcome")
+                }
+                .await;
+                connection::close(&mut link).await;
+                let outcome = test?;
                 match outcome {
                     HeartOutcome::Measured { bpm, .. } => {
                         ensure!(
@@ -4428,9 +4507,18 @@ mod tests {
                         );
                         Ok(())
                     }
-                    HeartOutcome::Recorded { .. } => {
-                        println!("Anlık ölçüm alınamadı; yalnızca kayıtlı değer bulundu.");
+                    HeartOutcome::Recorded { band_code, .. } => {
+                        if let Some(code) = band_code {
+                            println!(
+                                "Bileklik anlık ölçümü sonlandırdı (0x{code:08X}); yalnızca kayıtlı değer bulundu."
+                            );
+                        } else {
+                            println!("Anlık ölçüm alınamadı; yalnızca kayıtlı değer bulundu.");
+                        }
                         anyhow::bail!("yalnızca kayıtlı değer");
+                    }
+                    HeartOutcome::BandError { code } => {
+                        anyhow::bail!("Bileklik anlık ölçümü sonlandırdı (0x{code:08X}).");
                     }
                     HeartOutcome::NoSignal => {
                         anyhow::bail!("Bileklik geçerli nabız sinyali göndermedi.");
