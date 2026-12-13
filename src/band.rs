@@ -437,6 +437,61 @@ pub struct MeasurementSupport {
     pub dnd_not_worn: bool,
     pub user_profile: bool,
     pub step_goal: bool,
+    pub hr_zones: bool,
+    pub hr_zones_extended: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct HeartRateZonesConfig {
+    pub warning_enabled: bool,
+    pub warning_limit: u8,
+    pub zone1: u8,
+    pub zone2: u8,
+    pub zone3: u8,
+    pub zone4: u8,
+    pub zone5: u8,
+    pub max_hr: u8,
+}
+
+impl Default for HeartRateZonesConfig {
+    fn default() -> Self {
+        Self {
+            warning_enabled: true,
+            warning_limit: 180,
+            zone1: 95,
+            zone2: 114,
+            zone3: 133,
+            zone4: 152,
+            zone5: 171,
+            max_hr: 190,
+        }
+    }
+}
+
+impl HeartRateZonesConfig {
+    pub fn validate(&self) -> Result<()> {
+        ensure!(
+            (100..=220).contains(&self.warning_limit),
+            tr!(
+                "Warning threshold must be between 100 and 220 bpm.",
+                "Uyarı eşiği 100 ile 220 atım/dk arasında olmalı."
+            )
+        );
+        ensure!(
+            self.zone1 >= 40
+                && self.zone1 < self.zone2
+                && self.zone2 < self.zone3
+                && self.zone3 < self.zone4
+                && self.zone4 < self.zone5
+                && self.zone5 < self.max_hr
+                && self.max_hr <= 220,
+            tr!(
+                "Heart rate zones must increase in order (40 ≤ Z1 < Z2 < Z3 < Z4 < Z5 < Max ≤ 220).",
+                "Nabız bölgeleri artan sırada olmalı (40 ≤ B1 < B2 < B3 < B4 < B5 < Maks ≤ 220)."
+            )
+        );
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -535,6 +590,7 @@ enum SessionTask {
         info: bool,
         goal: bool,
     },
+    SetHeartRateZones(HeartRateZonesConfig, bool),
     SetLanguage(&'static str, bool),
     SendWeather(weather::Observation),
     FindDevice {
@@ -734,6 +790,21 @@ pub async fn send_profile(band: Band, profile: UserProfile, info: bool, goal: bo
             info,
             goal,
         },
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn send_heart_rate_zones(
+    band: Band,
+    config: HeartRateZonesConfig,
+    extended: bool,
+) -> Result<()> {
+    config.validate()?;
+    status_with_task(
+        band,
+        false,
+        SessionTask::SetHeartRateZones(config, extended),
     )
     .await?;
     Ok(())
@@ -1529,6 +1600,10 @@ async fn execute_task(
             send_profile_on_channel(channel, key, &profile, info, goal).await?;
             return Ok((None, None, Vec::new()));
         }
+        SessionTask::SetHeartRateZones(config, extended) => {
+            send_heart_rate_zones_on_channel(channel, key, &config, extended).await?;
+            return Ok((None, None, Vec::new()));
+        }
         SessionTask::SetLanguage(locale, imperial) => {
             let payload = language_payload(locale, imperial);
             let reply =
@@ -2039,8 +2114,13 @@ async fn read_features_on_channel(channel: &mut Channel, key: &[u8]) -> Result<D
         .as_deref()
         .is_some_and(|reply| extended_capability(reply, 83) && extended_capability(reply, 206));
     let alarms = supported_commands(channel, key, 8, &[2, 4]).await;
-    let fitness_cmds =
-        supported_commands(channel, key, 0x07, &[0x01, 0x02, 0x07, 0x16, 0x17, 0x24]).await;
+    let fitness_cmds = supported_commands(
+        channel,
+        key,
+        0x07,
+        &[0x01, 0x02, 0x07, 0x13, 0x16, 0x17, 0x21, 0x24],
+    )
+    .await;
     let stress_cmds = supported_commands(channel, key, 0x20, &[0x09]).await;
     let notify_cmds = supported_commands(channel, key, 0x02, &[0x01, 0x08]).await;
     let disconnect_cmds = supported_commands(channel, key, 0x0b, &[0x03]).await;
@@ -2073,6 +2153,8 @@ async fn read_features_on_channel(channel: &mut Channel, key: &[u8]) -> Result<D
         dnd_not_worn: notify_cmds.contains(&0x08),
         user_profile: fitness_cmds.contains(&0x02),
         step_goal: fitness_cmds.contains(&0x01),
+        hr_zones: fitness_cmds.contains(&0x21) || fitness_cmds.contains(&0x13),
+        hr_zones_extended: fitness_cmds.contains(&0x21),
     };
     if let Ok(alarms) = read_alarms_on_channel(channel, key).await {
         features.alarms = alarms;
@@ -2705,6 +2787,47 @@ async fn set_display_choice_on_channel(
         anyhow::bail!(tr_format!(
             "Band rejected setting (0x{code:08X}).",
             "Bileklik ayarı reddetti (0x{code:08X})."
+        ));
+    }
+    Ok(())
+}
+
+fn heart_rate_zones_payload(config: &HeartRateZonesConfig, extended: bool) -> Result<Vec<u8>> {
+    config.validate()?;
+    let mut inner = Vec::new();
+    hichain::tlv(&mut inner, 0x08, &[u8::from(config.warning_enabled)]);
+    hichain::tlv(&mut inner, 0x09, &[config.warning_limit]);
+    hichain::tlv(&mut inner, 0x02, &[config.zone1]);
+    hichain::tlv(&mut inner, 0x03, &[config.zone2]);
+    hichain::tlv(&mut inner, 0x04, &[config.zone3]);
+    hichain::tlv(&mut inner, 0x05, &[config.zone4]);
+    hichain::tlv(&mut inner, 0x06, &[config.zone5]);
+    hichain::tlv(&mut inner, 0x07, &[config.max_hr]);
+    hichain::tlv(&mut inner, 0x0b, &[config.max_hr]);
+    if extended {
+        // 0 = MHR calculation method
+        hichain::tlv(&mut inner, 0x0a, &[0]);
+    }
+    let mut req = Vec::new();
+    hichain::tlv(&mut req, 0x81, &inner);
+    Ok(req)
+}
+
+async fn send_heart_rate_zones_on_channel(
+    channel: &mut Channel,
+    key: &[u8],
+    config: &HeartRateZonesConfig,
+    extended: bool,
+) -> Result<()> {
+    let command = if extended { 0x21 } else { 0x13 };
+    let req = heart_rate_zones_payload(config, extended)?;
+    let plain = exchange_decrypted(channel, key, 0x07, command, &req).await?;
+    if let Some(code) = find_tlv(&fitness::fields(&plain)?, 0x7f).and_then(be_uint)
+        && code != 0x0001_86a0
+    {
+        anyhow::bail!(tr_format!(
+            "Band rejected heart rate zone settings (0x{code:08X}).",
+            "Bileklik nabız bölgesi ayarlarını reddetti (0x{code:08X})."
         ));
     }
     Ok(())
@@ -4398,6 +4521,28 @@ mod tests {
             find_tlv(&fitness::fields(&payload)?, 0x0c).and_then(be_uint),
             Some(update as u32)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn heart_rate_zones_payload_validates_and_encodes_tlvs() -> Result<()> {
+        let config = HeartRateZonesConfig::default();
+        let payload = heart_rate_zones_payload(&config, true)?;
+        let outer = fitness::fields(&payload)?;
+        let inner = fitness::fields(find_tlv(&outer, 0x81).context("missing 0x81")?)?;
+        assert_eq!(find_tlv(&inner, 0x08), Some([1].as_slice()));
+        assert_eq!(find_tlv(&inner, 0x09), Some([180].as_slice()));
+        assert_eq!(find_tlv(&inner, 0x02), Some([95].as_slice()));
+        assert_eq!(find_tlv(&inner, 0x06), Some([171].as_slice()));
+        assert_eq!(find_tlv(&inner, 0x07), Some([190].as_slice()));
+        assert_eq!(find_tlv(&inner, 0x0a), Some([0].as_slice()));
+
+        let invalid = HeartRateZonesConfig {
+            zone3: 160,
+            zone4: 150,
+            ..config
+        };
+        assert!(heart_rate_zones_payload(&invalid, false).is_err());
         Ok(())
     }
 

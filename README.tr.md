@@ -51,7 +51,7 @@ Veritabanı `$XDG_DATA_HOME/huawei-band-linux/health.sqlite` altında durur. `XD
 | Bilekliği bul | Gerçek Band 10 başlatma ve durdurma komutlarını kabul etti |
 | Bildirim | Elle gönderme gerçek Band 10 ile doğrulandı |
 | Nabız ölçümü | Deneysel. Test edilen Band 10 sürümünde bileklik akışı `0x0001E84A` ile sonlandırabiliyor; uygulama son 30 dakikanın kayıtlı nabız yedeğini gösterir |
-| Ekran, bileklik ve profil | Bilek seçimi, saat/tarih biçimi, çevirme/kopma/takılı değilken susturma, boy/kilo/doğum/cinsiyet ve adım hedefi (komut desteğine bağlı) |
+| Ekran, bileklik, profil ve nabız bölgeleri | Bilek seçimi, saat/tarih biçimi, çevirme/kopma/takılı değilken susturma, boy/kilo/doğum/cinsiyet, adım hedefi ve nabız bölgeleri/uyarı eşiği (komut desteğine bağlı) |
 
 Önce Band 10’u Omarchy Bluetooth menüsünden eşleştir. İlk kurulumda **Bileklik → HiChain eşleştirmesini başlat** düğmesini kullan ve bileklikteki onayı kabul et. HiChain anahtarı sistem anahtarlığında saklanır. Uygulama sonraki açılışlarda eşleşmiş bilekliği bulunca sağlığı, saati, alarmları ve kadranları otomatik eşitler. Elle yenilemek için **Bileklik → Tümünü eşitle** düğmesini kullan. **Sağlık** sekmesinde bileklikten gelen adımlar ve Apple Sağlık arşivindeki adımlar ayrı grafiklerde gösterilir.
 

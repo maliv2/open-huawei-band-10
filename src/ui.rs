@@ -1420,6 +1420,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     render_measurement_settings(band, waiting, container, &features.measurement_support);
     render_display_settings(band, waiting, container, &features.measurement_support);
     render_profile_settings(ui, band, waiting, container, &features.measurement_support);
+    render_heart_rate_zones(band, waiting, container, &features.measurement_support);
 
     if features.measurement_support.language {
         render_language_setting(band, waiting, container);
@@ -3155,6 +3156,182 @@ fn spin_row(
     spin.set_value(default);
     row.append(&spin);
     (row, spin)
+}
+
+fn render_heart_rate_zones(
+    band: &band::Band,
+    waiting: &Rc<Cell<bool>>,
+    container: &gtk::Box,
+    support: &band::MeasurementSupport,
+) {
+    if !support.hr_zones {
+        return;
+    }
+    let heading = text(tr!(
+        "Heart rate zones & warning",
+        "Nabız bölgeleri ve uyarı"
+    ));
+    heading.add_css_class("title-3");
+    container.append(&heading);
+
+    let identity = openssl::sha::sha256(band.address.to_string().as_bytes());
+    let pref_key = format!("heart_rate_zones.{}", hex::encode(identity));
+    let saved: band::HeartRateZonesConfig = archive_path()
+        .ok()
+        .and_then(|path| archive::open(&path).ok())
+        .and_then(|db| archive::preference(&db, &pref_key).ok().flatten())
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+
+    let warn_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let warn_label = text(tr!("High heart rate warning", "Yüksek nabız uyarısı"));
+    warn_label.set_hexpand(true);
+    let warn_switch = gtk::Switch::new();
+    warn_switch.set_active(saved.warning_enabled);
+    warn_switch.set_valign(gtk::Align::Center);
+    warn_row.append(&warn_label);
+    warn_row.append(&warn_switch);
+    container.append(&warn_row);
+
+    let spin_row = |label: &str, value: u8, min: f64, max: f64| {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let title = text(label);
+        title.set_hexpand(true);
+        let spin = gtk::SpinButton::with_range(min, max, 1.0);
+        spin.set_value(f64::from(value));
+        row.append(&title);
+        row.append(&spin);
+        container.append(&row);
+        spin
+    };
+
+    let limit_spin = spin_row(
+        tr!("Warning threshold (bpm)", "Uyarı eşiği (atım/dk)"),
+        saved.warning_limit,
+        100.0,
+        220.0,
+    );
+    let z1_spin = spin_row(
+        tr!("Zone 1 · Warm-up (bpm)", "Bölge 1 · Isınma (atım/dk)"),
+        saved.zone1,
+        40.0,
+        200.0,
+    );
+    let z2_spin = spin_row(
+        tr!(
+            "Zone 2 · Fat-burning (bpm)",
+            "Bölge 2 · Yağ yakımı (atım/dk)"
+        ),
+        saved.zone2,
+        45.0,
+        205.0,
+    );
+    let z3_spin = spin_row(
+        tr!("Zone 3 · Aerobic (bpm)", "Bölge 3 · Aerobik (atım/dk)"),
+        saved.zone3,
+        50.0,
+        210.0,
+    );
+    let z4_spin = spin_row(
+        tr!("Zone 4 · Anaerobic (bpm)", "Bölge 4 · Anaerobik (atım/dk)"),
+        saved.zone4,
+        55.0,
+        215.0,
+    );
+    let z5_spin = spin_row(
+        tr!("Zone 5 · Extreme (bpm)", "Bölge 5 · Maksimum (atım/dk)"),
+        saved.zone5,
+        60.0,
+        219.0,
+    );
+    let max_spin = spin_row(
+        tr!("Maximum heart rate (bpm)", "Maksimum nabız (atım/dk)"),
+        saved.max_hr,
+        100.0,
+        220.0,
+    );
+
+    let feedback = text("");
+    feedback.add_css_class("dim-label");
+    let send = gtk::Button::with_label(tr!(
+        "Apply heart rate zones",
+        "Nabız bölgelerini bilekliğe gönder"
+    ));
+    let band = band.clone();
+    let waiting = waiting.clone();
+    let extended = support.hr_zones_extended;
+    let feedback_click = feedback.clone();
+    send.connect_clicked(move |button| {
+        if waiting.replace(true) {
+            return;
+        }
+        let config = band::HeartRateZonesConfig {
+            warning_enabled: warn_switch.is_active(),
+            warning_limit: limit_spin.value().round() as u8,
+            zone1: z1_spin.value().round() as u8,
+            zone2: z2_spin.value().round() as u8,
+            zone3: z3_spin.value().round() as u8,
+            zone4: z4_spin.value().round() as u8,
+            zone5: z5_spin.value().round() as u8,
+            max_hr: max_spin.value().round() as u8,
+        };
+        if let Err(err) = config.validate() {
+            waiting.set(false);
+            feedback_click.set_text(&format!("{err:#}"));
+            return;
+        }
+        button.set_sensitive(false);
+        feedback_click.set_text(tr!(
+            "Sending heart rate zones…",
+            "Nabız bölgeleri gönderiliyor…"
+        ));
+        let (band, waiting, button, feedback, pref_key) = (
+            band.clone(),
+            waiting.clone(),
+            button.clone(),
+            feedback_click.clone(),
+            pref_key.clone(),
+        );
+        glib::spawn_future_local(async move {
+            let response = gio::spawn_blocking(move || -> Result<bool> {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()?;
+                runtime.block_on(band::send_heart_rate_zones(band, config, extended))?;
+                let saved = archive_path()
+                    .and_then(|path| archive::open(&path))
+                    .and_then(|db| {
+                        let json = serde_json::to_string(&config)?;
+                        archive::set_preference(&db, &pref_key, &json)
+                    })
+                    .is_ok();
+                Ok(saved)
+            })
+            .await;
+            waiting.set(false);
+            button.set_sensitive(true);
+            match response {
+                Ok(Ok(true)) => feedback.set_text(tr!(
+                    "Heart rate zones updated on the band.",
+                    "Nabız bölgeleri bileklikte güncellendi."
+                )),
+                Ok(Ok(false)) => feedback.set_text(tr!(
+                    "Sent to the band, but could not save locally.",
+                    "Bilekliğe gönderildi ancak yerelde kaydedilemedi."
+                )),
+                Ok(Err(err)) => feedback.set_text(&tr_format!(
+                    "Could not update heart rate zones. {err:#}",
+                    "Nabız bölgeleri güncellenemedi. {err:#}"
+                )),
+                Err(_) => feedback.set_text(tr!(
+                    "Heart rate zone update stopped.",
+                    "Nabız bölgesi güncellemesi sonlandırıldı."
+                )),
+            }
+        });
+    });
+    container.append(&send);
+    container.append(&feedback);
 }
 
 fn render_profile_settings(
