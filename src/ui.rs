@@ -1,6 +1,6 @@
 mod chart;
 mod recovery;
-use crate::{archive, band, secrets, weather};
+use crate::{archive, band, history, secrets, settings, weather};
 use adw::prelude::*;
 use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Datelike, Local, TimeZone, Timelike};
@@ -42,12 +42,15 @@ enum SyncRequest {
 struct Ui {
     window: adw::ApplicationWindow,
     status: gtk::Label,
+    spinner: gtk::Spinner,
     archive: RefCell<Option<Archive>>,
+    settings: RefCell<settings::AppSettings>,
     busy: Cell<bool>,
     scan_busy: Cell<bool>,
     scan_retry: RefCell<Option<glib::SourceId>>,
     device_busy: Rc<Cell<bool>>,
     sync_button: gtk::Button,
+    today_sync_button: gtk::Button,
     sync_target: RefCell<Option<BandSync>>,
     pending_sync: Cell<Option<SyncRequest>>,
     pending_weather_location: RefCell<Option<WeatherSelection>>,
@@ -58,7 +61,71 @@ struct Ui {
     health: gtk::Box,
     workouts: gtk::Box,
     history: gtk::DropDown,
-    overview: gtk::Label,
+    today_content: gtk::Box,
+    today_status: gtk::Label,
+    find_phone_dialog: RefCell<Option<adw::AlertDialog>>,
+}
+
+impl Ui {
+    fn set_sync_sensitive(&self, sensitive: bool) {
+        self.sync_button.set_sensitive(sensitive);
+        self.today_sync_button.set_sensitive(sensitive);
+    }
+}
+
+fn load_css() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(
+        "
+        .metric-card {
+            padding: 16px;
+            border-radius: 12px;
+        }
+        .section-card {
+            padding: 16px;
+            border-radius: 12px;
+        }
+        .status-pill {
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 0.9em;
+            font-weight: 600;
+            background-color: alpha(currentColor, 0.08);
+        }
+        .status-connected {
+            color: @success_color;
+            background-color: alpha(@success_color, 0.14);
+        }
+        .status-warning {
+            color: @warning_color;
+            background-color: alpha(@warning_color, 0.14);
+        }
+        ",
+    );
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+fn section_card() -> gtk::Box {
+    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    box_.add_css_class("card");
+    box_.add_css_class("section-card");
+    box_
+}
+
+fn collapsible_card(title: &str) -> (gtk::Box, gtk::Box) {
+    let card = section_card();
+    let expander = gtk::Expander::new(Some(title));
+    let inner = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    inner.set_margin_top(10);
+    expander.set_child(Some(&inner));
+    card.append(&expander);
+    (card, inner)
 }
 
 fn text(value: &str) -> gtk::Label {
@@ -70,15 +137,20 @@ fn text(value: &str) -> gtk::Label {
         .build()
 }
 
-fn page() -> (gtk::ScrolledWindow, gtk::Box) {
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 14);
+fn page_clamped(max_width: i32) -> (gtk::ScrolledWindow, gtk::Box) {
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 16);
     content.set_margin_top(24);
     content.set_margin_bottom(24);
-    content.set_margin_start(24);
-    content.set_margin_end(24);
+    content.set_margin_start(20);
+    content.set_margin_end(20);
+    let clamp = adw::Clamp::builder()
+        .maximum_size(max_width)
+        .tightening_threshold(500)
+        .child(&content)
+        .build();
     let scroller = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&content)
+        .child(&clamp)
         .build();
     (scroller, content)
 }
@@ -98,32 +170,109 @@ fn button(parent: &gtk::Box, label: &str, action: impl Fn() + 'static) {
 
 fn show_settings(ui: &Rc<Ui>) {
     use crate::i18n;
+    let current = ui.settings.borrow().clone();
     let dialog = adw::AlertDialog::new(
         Some(tr!("Settings", "Ayarlar")),
         Some(tr!(
-            "Choose the app language. This does not change the language on your band.",
-            "Uygulama dilini seç. Bu ayar bilekliğin dilini değiştirmez."
+            "Configure app appearance, language, automatic sync, and desktop notification forwarding.",
+            "Uygulama görünümü, dil, otomatik eşitleme ve masaüstü bildirim iletme ayarlarını düzenle."
         )),
     );
-    let row = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    row.append(&text(tr!("App language", "Uygulama dili")));
-    let picker = gtk::DropDown::from_strings(&["English", "Türkçe"]);
-    picker.set_selected(u32::from(i18n::turkish()));
-    row.append(&picker);
-    dialog.set_extra_child(Some(&row));
+    let form = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    form.set_margin_top(6);
+
+    let lang_label = text(tr!(
+        "App language (does not change band language)",
+        "Uygulama dili (bileklik dilini değiştirmez)"
+    ));
+    lang_label.add_css_class("heading");
+    form.append(&lang_label);
+    let lang_picker = gtk::DropDown::from_strings(&["English", "Türkçe"]);
+    lang_picker.set_selected(u32::from(i18n::turkish()));
+    form.append(&lang_picker);
+
+    let theme_label = text(tr!("Appearance", "Görünüm"));
+    theme_label.add_css_class("heading");
+    form.append(&theme_label);
+    let theme_picker = gtk::DropDown::from_strings(&[
+        tr!("System default", "Sistem varsayılanı"),
+        tr!("Light", "Açık"),
+        tr!("Dark", "Koyu"),
+    ]);
+    theme_picker.set_selected(current.theme.index());
+    form.append(&theme_picker);
+
+    let sync_label = text(tr!(
+        "Automatic health sync",
+        "Periyodik otomatik sağlık eşitlemesi"
+    ));
+    sync_label.add_css_class("heading");
+    form.append(&sync_label);
+    let sync_picker = gtk::DropDown::from_strings(&[
+        tr!("Off", "Kapalı"),
+        tr!("Every 15 minutes", "15 dakikada bir"),
+        tr!("Every 30 minutes", "30 dakikada bir"),
+        tr!("Every 60 minutes", "60 dakikada bir"),
+    ]);
+    sync_picker.set_selected(current.auto_sync_index());
+    form.append(&sync_picker);
+
+    let notif_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let notif_label = text(tr!(
+        "Forward desktop notifications to the band",
+        "Masaüstü bildirimlerini bilekliğe otomatik ilet"
+    ));
+    notif_label.set_hexpand(true);
+    let notif_switch = gtk::Switch::new();
+    notif_switch.set_valign(gtk::Align::Center);
+    notif_switch.set_active(current.forward_notifications);
+    notif_row.append(&notif_label);
+    notif_row.append(&notif_switch);
+    form.append(&notif_row);
+
+    let exclude_entry = gtk::Entry::builder()
+        .placeholder_text(tr!(
+            "Ignored apps (comma-separated, e.g. spotify, discord)",
+            "Yoksayılan uygulamalar (virgülle ayır, örn. spotify, discord)"
+        ))
+        .text(&current.excluded_notification_apps)
+        .sensitive(current.forward_notifications)
+        .build();
+    let exclude_ref = exclude_entry.clone();
+    notif_switch.connect_active_notify(move |sw| {
+        exclude_ref.set_sensitive(sw.is_active());
+    });
+    form.append(&exclude_entry);
+
+    dialog.set_extra_child(Some(&form));
     dialog.add_responses(&[
         ("cancel", tr!("Cancel", "Vazgeç")),
-        (
-            "apply",
-            tr!("Apply and restart", "Uygula ve yeniden başlat"),
-        ),
+        ("apply", tr!("Save", "Kaydet")),
     ]);
     dialog.set_close_response("cancel");
     dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
     let weak = Rc::downgrade(ui);
     dialog.connect_response(Some("apply"), move |_, _| {
         let Some(ui) = weak.upgrade() else { return };
-        let turkish = picker.selected() == 1;
+        let updated = settings::AppSettings {
+            theme: settings::Theme::from_index(theme_picker.selected()),
+            auto_sync_minutes: settings::AppSettings::auto_sync_from_index(sync_picker.selected()),
+            forward_notifications: notif_switch.is_active(),
+            excluded_notification_apps: exclude_entry.text().trim().to_owned(),
+        };
+        updated.theme.apply();
+        if let Err(e) = settings::save(&updated) {
+            ui.status.set_text(&tr_format!(
+                "Could not save settings. {e}",
+                "Ayarlar kaydedilemedi. {e}"
+            ));
+        } else {
+            ui.settings.replace(updated);
+            ui.status
+                .set_text(tr!("Settings saved.", "Ayarlar kaydedildi."));
+        }
+
+        let turkish = lang_picker.selected() == 1;
         if turkish == i18n::turkish() {
             return;
         }
@@ -150,30 +299,148 @@ fn show_settings(ui: &Rc<Ui>) {
     dialog.present(Some(&ui.window));
 }
 
+fn handle_find_phone(ui: &Rc<Ui>, start: bool) {
+    if !start {
+        if let Some(dialog) = ui.find_phone_dialog.borrow_mut().take() {
+            dialog.force_close();
+        }
+        ui.status.set_text(tr!(
+            "Band stopped looking for this computer.",
+            "Bileklik bilgisayarı aramayı durdurdu."
+        ));
+        return;
+    }
+    if let Some(display) = gtk::gdk::Display::default() {
+        display.beep();
+    }
+    std::thread::spawn(|| {
+        band::notifications::send_desktop_alert(
+            tr!("Find computer", "Bilgisayarı bul"),
+            tr!(
+                "Your Huawei Band 10 is ringing this computer.",
+                "Huawei Band 10 bu bilgisayarı çaldırıyor."
+            ),
+        );
+    });
+    if ui.find_phone_dialog.borrow().is_some() {
+        return;
+    }
+    let dialog = adw::AlertDialog::new(
+        Some(tr!(
+            "Your band is looking for this computer",
+            "Bilekliğin bu bilgisayarı arıyor"
+        )),
+        Some(tr!(
+            "Find Phone was triggered from your Huawei Band 10.",
+            "Huawei Band 10 üzerinden Telefonu Bul başlatıldı."
+        )),
+    );
+    dialog.add_response("ok", tr!("Dismiss", "Tamam"));
+    dialog.set_default_response(Some("ok"));
+    dialog.set_close_response("ok");
+    dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
+    let weak = Rc::downgrade(ui);
+    dialog.connect_response(None, move |_, _| {
+        if let Some(ui) = weak.upgrade() {
+            ui.find_phone_dialog.take();
+        }
+    });
+    ui.find_phone_dialog.replace(Some(dialog.clone()));
+    ui.window.present();
+    dialog.present(Some(&ui.window));
+}
+
+fn forward_desktop_notifications(
+    ui: &Rc<Ui>,
+    batch: Vec<band::notifications::DesktopNotification>,
+) {
+    let settings = ui.settings.borrow().clone();
+    if !settings.forward_notifications || !band::connected() || ui.device_busy.get() {
+        return;
+    }
+    let Some(target) = ui.sync_target.borrow().clone() else {
+        return;
+    };
+    let filtered: Vec<_> = batch
+        .into_iter()
+        .filter(|n| band::notifications::should_forward(n, &settings.excluded_notification_apps))
+        .take(2)
+        .collect();
+    if filtered.is_empty() {
+        return;
+    }
+    let band = target.band;
+    let status = ui.status.clone();
+    glib::spawn_future_local(async move {
+        let count = filtered.len();
+        let res = gio::spawn_blocking(move || -> Result<()> {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            for notif in filtered {
+                rt.block_on(band::send_notification(
+                    band.clone(),
+                    notif.title,
+                    notif.body,
+                ))?;
+            }
+            Ok(())
+        })
+        .await;
+        if let Ok(Ok(())) = res {
+            status.set_text(&tr_format!(
+                "Forwarded {count} desktop notification(s) to the band.",
+                "{count} masaüstü bildirimi bilekliğe iletildi."
+            ));
+        }
+    });
+}
+
+fn update_status_pill(label: &gtk::Label, text_val: &str, state: u8) {
+    if label.text() != text_val {
+        label.set_text(text_val);
+    }
+    label.remove_css_class("status-connected");
+    label.remove_css_class("status-warning");
+    match state {
+        1 => label.add_css_class("status-connected"),
+        2 => label.add_css_class("status-warning"),
+        _ => {}
+    }
+}
+
 pub fn build(app: &adw::Application) {
+    let loaded_settings = settings::load();
+    loaded_settings.theme.apply();
+    load_css();
+    band::notifications::start_monitor();
+
     let stack = adw::ViewStack::new();
-    let add = |name, title, icon| {
-        let (scroller, content) = page();
+    let add = |name, title, icon, width| {
+        let (scroller, content) = page_clamped(width);
         stack.add_titled_with_icon(&scroller, Some(name), title, icon);
         content
     };
-    let today = add("today", tr!("Today", "Bugün"), "go-home-symbolic");
-    let health_page = add("health", tr!("Health", "Sağlık"), "view-list-symbolic");
+    let today = add("today", tr!("Today", "Bugün"), "go-home-symbolic", 780);
+    let health_page = add("health", tr!("Health", "Sağlık"), "view-grid-symbolic", 900);
     let workouts_page = add(
         "workouts",
         tr!("Workouts", "Antrenmanlar"),
-        "view-list-symbolic",
+        "appointment-soon-symbolic",
+        780,
     );
-    let device = add("device", tr!("Band", "Bileklik"), "bluetooth-symbolic");
+    let device = add("device", tr!("Band", "Bileklik"), "bluetooth-symbolic", 760);
     let watch = add(
         "faces",
         tr!("Watch faces", "Kadranlar"),
         "preferences-desktop-wallpaper-symbolic",
+        740,
     );
     let tools = add(
         "archive",
         tr!("Archive", "Arşiv"),
         "folder-documents-symbolic",
+        740,
     );
 
     let header = adw::HeaderBar::new();
@@ -186,30 +453,70 @@ pub fn build(app: &adw::Application) {
     layout.append(&header);
     stack.set_vexpand(true);
     layout.append(&stack);
+
+    let status_bar = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    status_bar.set_margin_start(20);
+    status_bar.set_margin_end(20);
+    status_bar.set_margin_top(8);
+    status_bar.set_margin_bottom(8);
+    let spinner = gtk::Spinner::new();
+    spinner.set_visible(false);
     let status = text(tr!("Opening archive…", "Arşiv açılıyor…"));
-    status.set_margin_start(24);
-    status.set_margin_end(24);
-    status.set_margin_top(10);
-    status.set_margin_bottom(10);
+    status.add_css_class("dim-label");
+    status.set_hexpand(true);
+    status_bar.append(&spinner);
+    status_bar.append(&status);
     layout.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    layout.append(&status);
+    layout.append(&status_bar);
+
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Huawei Band 10 Linux")
-        .default_width(950)
-        .default_height(680)
+        .default_width(980)
+        .default_height(720)
         .content(&layout)
         .build();
 
-    let title = text(tr!("Health archive", "Sağlık arşivi"));
+    let today_header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let today_title_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    today_title_box.set_hexpand(true);
+    let title = text(tr!("Today", "Bugün"));
     title.add_css_class("title-1");
-    today.append(&title);
-    let overview = text(tr!("Opening local archive…", "Yerel arşiv açılıyor."));
-    today.append(&overview);
-    let devices = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let today_status = text(tr!(
+        "Waiting for a paired band…",
+        "Eşleşmiş bileklik bekleniyor…"
+    ));
+    today_status.add_css_class("status-pill");
+    today_status.set_halign(gtk::Align::Start);
+    today_status.set_selectable(false);
+    today_title_box.append(&title);
+    today_title_box.append(&today_status);
+    let today_sync_button = gtk::Button::with_label(tr!("Sync all", "Tümünü eşitle"));
+    today_sync_button.add_css_class("suggested-action");
+    today_sync_button.add_css_class("pill");
+    today_sync_button.set_valign(gtk::Align::Center);
+    today_sync_button.set_sensitive(false);
+    today_header.append(&today_title_box);
+    today_header.append(&today_sync_button);
+    today.append(&today_header);
+
+    let today_content = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    today_content.append(&text(tr!(
+        "Opening local archive…",
+        "Yerel arşiv açılıyor…"
+    )));
+    today.append(&today_content);
+
+    let devices = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let sync_button = gtk::Button::with_label(tr!("Sync all", "Tümünü eşitle"));
+    sync_button.add_css_class("suggested-action");
     sync_button.set_halign(gtk::Align::Start);
     sync_button.set_sensitive(false);
+
+    let health_header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let health_title = text(tr!("Health history", "Sağlık geçmişi"));
+    health_title.add_css_class("title-1");
+    health_title.set_hexpand(true);
     let history = gtk::DropDown::from_strings(&[
         tr!("Today", "Bugün"),
         tr!("7 days", "7 gün"),
@@ -218,20 +525,28 @@ pub fn build(app: &adw::Application) {
         tr!("All time", "Tüm geçmiş"),
     ]);
     history.set_selected(1);
-    health_page.append(&history);
+    history.set_valign(gtk::Align::Center);
+    health_header.append(&health_title);
+    health_header.append(&history);
+    health_page.append(&health_header);
+
     let health = gtk::Box::new(gtk::Orientation::Vertical, 12);
     health_page.append(&health);
     let workouts = gtk::Box::new(gtk::Orientation::Vertical, 12);
     workouts_page.append(&workouts);
+
     let ui = Rc::new(Ui {
         window,
         status,
+        spinner,
         archive: RefCell::new(None),
+        settings: RefCell::new(loaded_settings),
         busy: Cell::new(false),
         scan_busy: Cell::new(false),
         scan_retry: RefCell::new(None),
         device_busy: Rc::new(Cell::new(false)),
         sync_button,
+        today_sync_button,
         sync_target: RefCell::new(None),
         pending_sync: Cell::new(None),
         pending_weather_location: RefCell::new(None),
@@ -242,79 +557,56 @@ pub fn build(app: &adw::Application) {
         health,
         workouts,
         history,
-        overview,
+        today_content,
+        today_status,
+        find_phone_dialog: RefCell::new(None),
     });
 
-    let settings = gtk::Button::builder()
+    let settings_btn = gtk::Button::builder()
         .icon_name("emblem-system-symbolic")
         .tooltip_text(tr!("Settings", "Ayarlar"))
         .build();
     let weak = Rc::downgrade(&ui);
-    settings.connect_clicked(move |_| {
+    settings_btn.connect_clicked(move |_| {
         if let Some(ui) = weak.upgrade() {
             show_settings(&ui);
         }
     });
-    header.pack_end(&settings);
-    let app_ui = ui.clone();
-    button(
-        &device,
-        tr!("Scan for devices", "Bluetooth ile ara"),
-        move || scan(&app_ui),
-    );
+    header.pack_end(&settings_btn);
+
     let sync_ui = Rc::downgrade(&ui);
     ui.sync_button.connect_clicked(move |_| {
         if let Some(ui) = sync_ui.upgrade() {
             request_sync(&ui, SyncRequest::All);
         }
     });
+    let today_sync_ui = Rc::downgrade(&ui);
+    ui.today_sync_button.connect_clicked(move |_| {
+        if let Some(ui) = today_sync_ui.upgrade() {
+            request_sync(&ui, SyncRequest::All);
+        }
+    });
+
+    let top_card = section_card();
+    let top_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     let connection = text(tr!(
         "Waiting for the band…",
         "Bileklik bağlantısı bekleniyor…"
     ));
-    device.append(&connection);
-    let weak = Rc::downgrade(&ui);
-    let mut retry_at = std::time::Instant::now() + Duration::from_secs(30);
-    glib::timeout_add_local(Duration::from_secs(2), move || {
-        let Some(ui) = weak.upgrade() else {
-            return glib::ControlFlow::Break;
-        };
-        let now = std::time::Instant::now();
-        let message = if band::session_expired() {
-            retry_at = now + Duration::from_secs(12);
-            tr!(
-                "Bluetooth connected · HiChain will reconnect on the next request",
-                "Bluetooth bağlı · HiChain oturumu sonraki işlemde yenilenecek"
-            )
-        } else if band::connected() {
-            retry_at = now + Duration::from_secs(12);
-            tr!(
-                "Bluetooth connected · HiChain session active",
-                "Bluetooth bağlı · HiChain oturumu açık"
-            )
-        } else if ui.device_busy.get() {
-            tr!("Connecting to the band…", "Bilekliğe bağlanılıyor…")
-        } else if ui.sync_target.borrow().is_some() {
-            if now >= retry_at && !ui.busy.get() && ui.pending_sync.get().is_none() {
-                retry_at = now + Duration::from_secs(45);
-                request_sync(&ui, SyncRequest::All);
-            }
-            tr!(
-                "Disconnected · Will retry",
-                "Bağlantı yok · Yeniden denenecek"
-            )
-        } else {
-            tr!(
-                "Waiting for a paired band…",
-                "Eşleşmiş bileklik bekleniyor…"
-            )
-        };
-        if connection.text() != message {
-            connection.set_text(message);
-        }
-        glib::ControlFlow::Continue
-    });
-    device.append(&ui.sync_button);
+    connection.add_css_class("status-pill");
+    connection.set_halign(gtk::Align::Start);
+    connection.set_selectable(false);
+    top_card.append(&connection);
+
+    let app_ui = ui.clone();
+    button(
+        &top_row,
+        tr!("Scan for devices", "Bluetooth ile ara"),
+        move || scan(&app_ui),
+    );
+    top_row.append(&ui.sync_button);
+    top_card.append(&top_row);
+
     let categories = [
         (
             band::SyncKind::Activity,
@@ -344,6 +636,7 @@ pub fn build(app: &adw::Application) {
     let labels: Vec<_> = categories.iter().map(|(_, label)| *label).collect();
     let picker = gtk::DropDown::from_strings(&labels);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    row.set_margin_top(8);
     row.append(&picker);
     let weak = Rc::downgrade(&ui);
     button(&row, tr!("Sync selected", "Seçileni eşitle"), move || {
@@ -367,51 +660,230 @@ pub fn build(app: &adw::Application) {
         "Tek bir veri türünü eşitle"
     )));
     advanced.set_child(Some(&row));
-    device.append(&advanced);
+    top_card.append(&advanced);
+    let hint = text(tr!(
+        "Pair your band in Linux Bluetooth settings, then start HiChain pairing here. Battery checks use an encrypted session.",
+        "Omarchy’de eşleşen bileklik için HiChain onayını bu sayfadan başlat. Pil bilgisi şifreli oturum üzerinden sorgulanır."
+    ));
+    hint.add_css_class("dim-label");
+    top_card.append(&hint);
+    device.append(&top_card);
     device.append(&ui.devices);
-    device.append(&text(tr!("Pair your band in Linux Bluetooth settings, then start HiChain pairing here. Battery checks use an encrypted session.", "Omarchy’de eşleşen bileklik için HiChain onayını bu sayfadan başlat. Pil bilgisi şifreli oturum üzerinden sorgulanır.")));
+
+    let weak = Rc::downgrade(&ui);
+    let mut retry_at = std::time::Instant::now() + Duration::from_secs(30);
+    let mut last_auto_sync = std::time::Instant::now();
+    glib::timeout_add_local(Duration::from_secs(2), move || {
+        let Some(ui) = weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        let active_busy = ui.busy.get() || ui.device_busy.get();
+        ui.spinner.set_visible(active_busy);
+        ui.spinner.set_spinning(active_busy);
+
+        if let Some(start) = band::take_find_phone_event() {
+            handle_find_phone(&ui, start);
+        }
+
+        let pending_notifs = band::notifications::drain_pending();
+        if !pending_notifs.is_empty() {
+            forward_desktop_notifications(&ui, pending_notifs);
+        }
+
+        let now = std::time::Instant::now();
+        let (message, state) = if band::session_expired() {
+            retry_at = now + Duration::from_secs(12);
+            (
+                tr!(
+                    "Bluetooth connected · HiChain will reconnect on the next request",
+                    "Bluetooth bağlı · HiChain oturumu sonraki işlemde yenilenecek"
+                ),
+                2,
+            )
+        } else if band::connected() {
+            retry_at = now + Duration::from_secs(12);
+            let interval_mins = ui.settings.borrow().auto_sync_minutes;
+            if interval_mins > 0
+                && now.duration_since(last_auto_sync)
+                    >= Duration::from_secs(u64::from(interval_mins) * 60)
+                && ui.sync_target.borrow().is_some()
+                && !ui.busy.get()
+                && !ui.device_busy.get()
+                && ui.pending_sync.get().is_none()
+            {
+                last_auto_sync = now;
+                request_sync(&ui, SyncRequest::All);
+            }
+            (
+                tr!(
+                    "Bluetooth connected · HiChain session active",
+                    "Bluetooth bağlı · HiChain oturumu açık"
+                ),
+                1,
+            )
+        } else if ui.device_busy.get() {
+            (tr!("Connecting to the band…", "Bilekliğe bağlanılıyor…"), 0)
+        } else if ui.sync_target.borrow().is_some() {
+            if now >= retry_at && !ui.busy.get() && ui.pending_sync.get().is_none() {
+                retry_at = now + Duration::from_secs(45);
+                request_sync(&ui, SyncRequest::All);
+            }
+            (
+                tr!(
+                    "Disconnected · Will retry",
+                    "Bağlantı yok · Yeniden denenecek"
+                ),
+                2,
+            )
+        } else {
+            (
+                tr!(
+                    "Waiting for a paired band…",
+                    "Eşleşmiş bileklik bekleniyor…"
+                ),
+                0,
+            )
+        };
+        update_status_pill(&connection, message, state);
+        update_status_pill(&ui.today_status, message, state);
+        glib::ControlFlow::Continue
+    });
+
     ui.watchfaces.append(&text(tr!(
         "Installed watch faces will appear here after syncing.",
         "Bileklik eşitlenince yüklü kadranlar burada görünecek."
     )));
-    tools.append(&text(tr!("Select export.xml from your Apple Health export. Only Huawei records will be added to the local archive.", "Apple Sağlık’tan çıkardığın export.xml dosyasını seç. Huawei kaynaklı kayıtlar yerel arşive alınır.")));
-    for (label, action) in [
-        (tr!("Open archive", "Arşivi aç"), Action::Unlock),
-        (
-            tr!("Import Apple Health XML", "Apple Sağlık XML içe aktar"),
-            Action::Import,
+
+    let archive_title = text(tr!("Archive & backups", "Arşiv ve yedekler"));
+    archive_title.add_css_class("title-1");
+    tools.append(&archive_title);
+
+    let add_archive_group = |title: &str, desc: &str, items: &[(&str, &str, &str, Action)]| {
+        let group = adw::PreferencesGroup::builder()
+            .title(title)
+            .description(desc)
+            .build();
+        for &(row_title, row_sub, btn_label, action) in items {
+            let row = adw::ActionRow::builder()
+                .title(row_title)
+                .subtitle(row_sub)
+                .build();
+            let btn = gtk::Button::with_label(btn_label);
+            btn.set_valign(gtk::Align::Center);
+            let ui = ui.clone();
+            btn.connect_clicked(move |_| run_action(&ui, action));
+            row.add_suffix(&btn);
+            row.set_activatable_widget(Some(&btn));
+            group.add(&row);
+        }
+        tools.append(&group);
+    };
+
+    add_archive_group(
+        tr!("Local archive & import", "Yerel arşiv ve içe aktarma"),
+        tr!(
+            "All health data stays local in SQLite. Apple Health imports add only Huawei records.",
+            "Tüm sağlık verileri yerelde SQLite içinde saklanır. Apple Sağlık içe aktarması yalnızca Huawei kayıtlarını alır."
         ),
-        (
-            tr!("Create encrypted backup", "Şifreli yedek oluştur"),
-            Action::Backup,
-        ),
-        (
-            tr!(
-                "Restore from encrypted backup",
-                "Şifreli yedekten kayıtları getir"
+        &[
+            (
+                tr!("Open archive", "Arşivi aç"),
+                tr!(
+                    "Reload the local health database",
+                    "Yerel sağlık veritabanını yeniden aç"
+                ),
+                tr!("Open", "Aç"),
+                Action::Unlock,
             ),
-            Action::Restore,
-        ),
-        (
-            tr!(
-                "Restore history from local band backup",
-                "Yerel bileklik yedeğinden geçmişi getir"
+            (
+                tr!("Import Apple Health XML", "Apple Sağlık XML içe aktar"),
+                tr!(
+                    "Select export.xml from an Apple Health export",
+                    "Apple Sağlık dışa aktarımındaki export.xml dosyasını seç"
+                ),
+                tr!("Import", "İçe aktar"),
+                Action::Import,
             ),
-            Action::RestoreLocal,
+        ],
+    );
+
+    add_archive_group(
+        tr!("Encrypted backups", "Şifreli yedekler"),
+        tr!(
+            "Move your health history safely between Linux machines with password-protected archives.",
+            "Sağlık geçmişini parolayla şifrelenmiş yedeklerle Linux bilgisayarlar arasında güvenle taşı."
         ),
-        (
-            tr!(
-                "Choose automatic backup folder",
-                "Otomatik yedek klasörü seç"
+        &[
+            (
+                tr!("Create encrypted backup", "Şifreli yedek oluştur"),
+                tr!(
+                    "Save a password-encrypted copy of all records",
+                    "Tüm kayıtların parolayla şifrelenmiş kopyasını kaydet"
+                ),
+                tr!("Create", "Oluştur"),
+                Action::Backup,
             ),
-            Action::AutoBackup,
+            (
+                tr!(
+                    "Restore from encrypted backup",
+                    "Şifreli yedekten geri yükle"
+                ),
+                tr!(
+                    "Merge records from a portable encrypted backup",
+                    "Taşınabilir şifreli yedekteki kayıtları birleştirerek al"
+                ),
+                tr!("Restore", "Geri yükle"),
+                Action::Restore,
+            ),
+            (
+                tr!(
+                    "Restore history from local band backup",
+                    "Yerel bileklik yedeğinden geçmişi getir"
+                ),
+                tr!(
+                    "Import records from a Band-*.bandvault snapshot",
+                    "Band-*.bandvault yerel yedeğinden kayıtları al"
+                ),
+                tr!("Restore", "Getir"),
+                Action::RestoreLocal,
+            ),
+            (
+                tr!("Automatic backup folder", "Otomatik yedek klasörü"),
+                tr!(
+                    "Keep up to one encrypted backup per day when data changes",
+                    "Veri değiştiğinde günde bir kez otomatik şifreli yedek al"
+                ),
+                tr!("Choose folder", "Klasör seç"),
+                Action::AutoBackup,
+            ),
+        ],
+    );
+
+    add_archive_group(
+        tr!("Export data", "Verileri dışa aktar"),
+        tr!(
+            "Export your local health archive for spreadsheets or custom tools.",
+            "Yerel sağlık arşivini tablolar veya kendi araçların için dışa aktar."
         ),
-        (tr!("Export CSV", "CSV dışa aktar"), Action::Csv),
-        (tr!("Export JSON", "JSON dışa aktar"), Action::Json),
-    ] {
-        let ui = ui.clone();
-        button(&tools, label, move || run_action(&ui, action));
-    }
+        &[
+            (
+                tr!("Export CSV", "CSV dışa aktar"),
+                tr!("Spreadsheet-friendly table", "E-tablo uyumlu tablo biçimi"),
+                tr!("Export CSV", "CSV"),
+                Action::Csv,
+            ),
+            (
+                tr!("Export JSON", "JSON dışa aktar"),
+                tr!(
+                    "Structured machine-readable file",
+                    "Yapılandırılmış JSON dosyası"
+                ),
+                tr!("Export JSON", "JSON"),
+                Action::Json,
+            ),
+        ],
+    );
+
     let change_ui = Rc::downgrade(&ui);
     ui.history.connect_selected_notify(move |_| {
         if let Some(ui) = change_ui.upgrade() {
@@ -755,7 +1227,7 @@ fn scan(ui: &Rc<Ui>) {
         "Installed watch faces will appear here after syncing.",
         "Bileklik eşitlenince yüklü kadranlar burada görünecek."
     )));
-    ui.sync_button.set_sensitive(false);
+    ui.set_sync_sensitive(false);
     ui.pending_sync.set(None);
     clear(&ui.devices);
     ui.devices
@@ -1361,7 +1833,11 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         &target.features,
     );
     clear(container);
-    recovery::controls(ui, target);
+
+    let quick_card = section_card();
+    let quick_heading = text(tr!("Quick actions", "Hızlı işlemler"));
+    quick_heading.add_css_class("title-3");
+    quick_card.append(&quick_heading);
     if features.measurement_support.find_device {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let status = text("");
@@ -1429,25 +1905,56 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
                 });
             });
         }
-        container.append(&row);
-        container.append(&status);
+        let view = ui.stack.downgrade();
+        button(
+            &row,
+            tr!("Show watch faces", "Kadranları göster"),
+            move || {
+                if let Some(view) = view.upgrade() {
+                    view.set_visible_child_name("faces");
+                }
+            },
+        );
+        quick_card.append(&row);
+        quick_card.append(&status);
+    } else {
+        let view = ui.stack.downgrade();
+        button(
+            &quick_card,
+            tr!("Show watch faces", "Kadranları göster"),
+            move || {
+                if let Some(view) = view.upgrade() {
+                    view.set_visible_child_name("faces");
+                }
+            },
+        );
     }
-    if features.measurement_support.weather {
-        render_weather(ui, container);
-    }
+    container.append(&quick_card);
+
     if features.live_heart_rate {
-        render_live_heart_rate(ui, band, container);
+        let live_card = section_card();
+        render_live_heart_rate(ui, band, &live_card);
+        live_card.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         render_live_stress(
             ui,
             band,
-            container,
+            &live_card,
             features.measurement_support.auto_stress,
         );
+        container.append(&live_card);
     }
+
+    if features.measurement_support.weather {
+        let weather_card = section_card();
+        render_weather(ui, &weather_card);
+        container.append(&weather_card);
+    }
+
+    let alarm_card = section_card();
     let alarm_list = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    container.append(&alarm_list);
+    alarm_card.append(&alarm_list);
     let alarm_status = text("");
-    container.append(&alarm_status);
+    alarm_card.append(&alarm_status);
     Rc::new(AlarmPanel {
         band: band.clone(),
         result: alarm_status,
@@ -1455,6 +1962,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         list: alarm_list.downgrade(),
     })
     .render(features.alarms);
+    container.append(&alarm_card);
 
     render_watchfaces(
         ui,
@@ -1463,33 +1971,54 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         features.watchfaces,
         features.watchface_upload,
     );
-    let view = ui.stack.downgrade();
-    button(
-        container,
-        tr!("Show watch faces", "Kadranları göster"),
-        move || {
-            if let Some(view) = view.upgrade() {
-                view.set_visible_child_name("faces");
-            }
-        },
-    );
 
-    render_measurement_settings(band, waiting, container, &features.measurement_support);
-    render_display_settings(band, waiting, container, &features.measurement_support);
-    render_profile_settings(ui, band, waiting, container, &features.measurement_support);
-    render_heart_rate_zones(band, waiting, container, &features.measurement_support);
-
+    let settings_card = section_card();
+    render_measurement_settings(band, waiting, &settings_card, &features.measurement_support);
+    render_display_settings(band, waiting, &settings_card, &features.measurement_support);
     if features.measurement_support.language {
-        render_language_setting(band, waiting, container);
+        render_language_setting(band, waiting, &settings_card);
+    }
+    container.append(&settings_card);
+
+    if features.measurement_support.user_profile || features.measurement_support.step_goal {
+        let (card, inner) = collapsible_card(tr!(
+            "Personal profile & daily step goal",
+            "Kişisel bilgiler ve günlük adım hedefi"
+        ));
+        render_profile_settings(ui, band, waiting, &inner, &features.measurement_support);
+        container.append(&card);
+    }
+
+    if features.measurement_support.hr_zones {
+        let (card, inner) = collapsible_card(tr!(
+            "Heart rate zones & high HR warning",
+            "Nabız bölgeleri ve yüksek nabız uyarısı"
+        ));
+        render_heart_rate_zones(band, waiting, &inner, &features.measurement_support);
+        container.append(&card);
     }
 
     if features.measurement_support.notifications {
-        let n_heading = text(tr!(
-            "Send a notification to the band",
-            "Bilekliğe bildirim gönder"
+        let (card, inner) = collapsible_card(tr!(
+            "Notifications (test & desktop forwarding)",
+            "Bildirimler (deneme ve masaüstü iletme)"
         ));
-        n_heading.add_css_class("title-3");
-        container.append(&n_heading);
+        let fwd_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let fwd_hint = text(tr!(
+            "Automatic Linux desktop notification forwarding can be configured in Settings.",
+            "Linux masaüstü bildirimlerini bilekliğe otomatik iletmeyi Ayarlar'dan açıp kapatabilirsin."
+        ));
+        fwd_hint.add_css_class("dim-label");
+        fwd_hint.set_hexpand(true);
+        fwd_row.append(&fwd_hint);
+        let weak = Rc::downgrade(ui);
+        button(&fwd_row, tr!("Settings", "Ayarlar"), move || {
+            if let Some(ui) = weak.upgrade() {
+                show_settings(&ui);
+            }
+        });
+        inner.append(&fwd_row);
+
         let n_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let title_entry = gtk::Entry::builder()
             .placeholder_text(tr!("Title", "Başlık"))
@@ -1512,17 +2041,21 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
                 body_entry.text().to_string(),
             );
         });
-        container.append(&n_row);
+        inner.append(&n_row);
+        container.append(&card);
     }
 
     if features.measurement_support.music_info {
-        let m_heading = text(tr!(
-            "Live music control",
-            "Bilekliğe müzik bilgisi ve kontrolü (canlı oturum)"
+        let (card, inner) = collapsible_card(tr!(
+            "Live music control (MPRIS & volume)",
+            "Canlı müzik kontrolü (MPRIS ve ses)"
         ));
-        m_heading.add_css_class("title-3");
-        container.append(&m_heading);
-        container.append(&text(tr!("Leave both fields blank to control your media player. Enter a title to send a sample track instead. Stop the session before other operations.", "Oynatıcıyı kontrol etmek için iki alanı da boş bırak. Elle parça adı girersen yalnızca deneme bilgisi gönderilir. Diğer işlemler için oturumu durdur.")));
+        let desc = text(tr!(
+            "Leave both fields blank to control your media player. Enter a title to send a sample track instead. Stop the session before other operations.",
+            "Oynatıcıyı kontrol etmek için iki alanı da boş bırak. Elle parça adı girersen yalnızca deneme bilgisi gönderilir. Diğer işlemler için oturumu durdur."
+        ));
+        desc.add_css_class("dim-label");
+        inner.append(&desc);
         let result = text("");
         let m_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let artist_entry = gtk::Entry::builder()
@@ -1562,9 +2095,22 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
                 ));
             }
         });
-        container.append(&m_row);
-        container.append(&result);
+        inner.append(&m_row);
+        inner.append(&result);
+        container.append(&card);
     }
+
+    let (recovery_card, recovery_inner) = collapsible_card(tr!(
+        "Band backup, restore & post-reset activation",
+        "Bileklik yedeği, geri yükleme ve sıfırlama sonrası etkinleştirme"
+    ));
+    let recovery_target = BandSync {
+        band: target.band.clone(),
+        result: target.result.clone(),
+        features: recovery_inner,
+    };
+    recovery::controls(ui, &recovery_target);
+    container.append(&recovery_card);
 }
 
 fn render_watchfaces(
@@ -1584,39 +2130,51 @@ fn render_watchfaces(
     heading.add_css_class("title-1");
     container.append(&heading);
     if !upload_supported {
-        container.append(&text(tr!(
+        let note = text(tr!(
             "This firmware does not advertise .hwt upload support.",
             "Bu bileklik yazılımı .hwt yükleme komutunu bildirmiyor."
-        )));
+        ));
+        note.add_css_class("dim-label");
+        container.append(&note);
     }
     if faces.is_empty() {
         container.append(&text(tr!(
             "Could not read installed watch faces.",
             "Yüklü kadran listesi alınamadı."
         )));
+        return;
     }
+    let list = gtk::ListBox::new();
+    list.add_css_class("boxed-list");
+    list.set_selection_mode(gtk::SelectionMode::None);
     for face in faces {
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let details = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        details.set_hexpand(true);
-        details.append(&text(&face.display_name));
-        if face.current || face.factory {
-            let tags = match (face.current, face.factory) {
-                (true, true) => tr!("Active · Built-in", "Etkin · Fabrika"),
-                (true, false) => tr!("Active", "Etkin"),
-                _ => tr!("Built-in", "Fabrika"),
-            };
-            let caption = text(tags);
-            caption.add_css_class("dim-label");
-            details.append(&caption);
-        }
-        line.append(&details);
-        if !face.current {
+        let subtitle = match (face.current, face.factory) {
+            (true, true) => tr!("Active · Built-in", "Etkin · Fabrika"),
+            (true, false) => tr!("Active · Custom", "Etkin · Özel"),
+            (false, true) => tr!("Built-in", "Fabrika"),
+            (false, false) => tr!("Custom", "Özel"),
+        };
+        let row = adw::ActionRow::builder()
+            .title(&face.display_name)
+            .subtitle(subtitle)
+            .build();
+        if face.current {
+            let badge = text(tr!("Active", "Etkin"));
+            badge.add_css_class("status-pill");
+            badge.add_css_class("status-connected");
+            badge.set_valign(gtk::Align::Center);
+            badge.set_selectable(false);
+            row.add_suffix(&badge);
+        } else {
+            let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            actions.set_valign(gtk::Align::Center);
+            let activate_btn = gtk::Button::with_label(tr!("Activate", "Etkinleştir"));
+            activate_btn.add_css_class("suggested-action");
             let weak = Rc::downgrade(ui);
             let activation_target = target.clone();
             let file_name = face.file_name.clone();
             let version = face.version.clone();
-            button(&line, tr!("Activate", "Etkinleştir"), move || {
+            activate_btn.connect_clicked(move |_| {
                 if let Some(ui) = weak.upgrade() {
                     change_watchface(
                         &ui,
@@ -1627,18 +2185,24 @@ fn render_watchfaces(
                     );
                 }
             });
+            actions.append(&activate_btn);
             if !face.factory {
+                let delete_btn = gtk::Button::with_label(tr!("Delete", "Sil"));
+                delete_btn.add_css_class("destructive-action");
                 let weak = Rc::downgrade(ui);
                 let target = target.clone();
-                button(&line, tr!("Delete", "Sil"), move || {
+                delete_btn.connect_clicked(move |_| {
                     if let Some(ui) = weak.upgrade() {
                         confirm_watchface_delete(&ui, target.clone(), face.clone());
                     }
                 });
+                actions.append(&delete_btn);
             }
+            row.add_suffix(&actions);
         }
-        container.append(&line);
+        list.append(&row);
     }
+    container.append(&list);
 }
 
 fn confirm_watchface_delete(ui: &Rc<Ui>, target: BandSync, face: band::Watchface) {
@@ -3921,7 +4485,7 @@ fn render_profile_settings(
 
 fn select_sync_target(ui: &Rc<Ui>, target: BandSync) {
     ui.sync_target.replace(Some(target));
-    ui.sync_button.set_sensitive(true);
+    ui.set_sync_sensitive(true);
     request_sync(ui, SyncRequest::All);
 }
 
@@ -3975,7 +4539,7 @@ fn start_pending_sync(ui: &Rc<Ui>) {
     };
     ui.busy.set(true);
     ui.device_busy.set(true);
-    ui.sync_button.set_sensitive(false);
+    ui.set_sync_sensitive(false);
     let progress = match request {
         SyncRequest::All => {
             tr!(
@@ -4087,7 +4651,7 @@ fn start_pending_sync(ui: &Rc<Ui>) {
         .await;
         ui.device_busy.set(false);
         ui.busy.set(false);
-        ui.sync_button.set_sensitive(true);
+        ui.set_sync_sensitive(true);
         let message = match response {
             Ok(Ok((message, features))) => {
                 if let Some(features) = features
@@ -4113,6 +4677,152 @@ fn start_pending_sync(ui: &Rc<Ui>) {
         refresh(&ui);
         start_pending_sync(&ui);
     });
+}
+
+fn metric_card(title: &str, value: &str, subtitle: Option<&str>) -> gtk::Box {
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    card.add_css_class("card");
+    card.add_css_class("metric-card");
+    let label = text(title);
+    label.add_css_class("dim-label");
+    label.add_css_class("caption");
+    label.set_selectable(false);
+    let val = text(value);
+    val.add_css_class("title-2");
+    card.append(&label);
+    card.append(&val);
+    if let Some(sub) = subtitle {
+        let sub_label = text(sub);
+        sub_label.add_css_class("dim-label");
+        sub_label.add_css_class("caption");
+        card.append(&sub_label);
+    }
+    card
+}
+
+fn render_today(ui: &Ui, summary: &history::TodaySummary, total: i64) {
+    clear(&ui.today_content);
+    if summary.is_empty() {
+        let empty = section_card();
+        let heading = text(tr!(
+            "No band readings for today",
+            "Bugün için bileklik ölçümü yok"
+        ));
+        heading.add_css_class("title-3");
+        let desc = text(tr!(
+            "Connect your Huawei Band 10 and press Sync all to pull today's steps, heart rate, sleep, and stress.",
+            "Bugünkü adım, nabız, uyku ve stres verilerini almak için Huawei Band 10'u bağlayıp Tümünü eşitle düğmesine bas."
+        ));
+        desc.add_css_class("dim-label");
+        empty.append(&heading);
+        empty.append(&desc);
+        ui.today_content.append(&empty);
+    } else {
+        let grid = gtk::FlowBox::builder()
+            .homogeneous(true)
+            .min_children_per_line(2)
+            .max_children_per_line(3)
+            .column_spacing(12)
+            .row_spacing(12)
+            .selection_mode(gtk::SelectionMode::None)
+            .build();
+
+        if let Some(steps) = summary.steps {
+            let sub = summary.step_goal.map(|goal| {
+                let pct = (steps as f64 * 100.0 / f64::from(goal)).round();
+                tr_format!("Goal {goal} ({pct:.0}%)", "Hedef {goal} (%{pct:.0})")
+            });
+            let card = metric_card(tr!("Steps", "Adım"), &steps.to_string(), sub.as_deref());
+            if let Some(goal) = summary.step_goal {
+                let bar = gtk::ProgressBar::new();
+                bar.set_fraction((steps as f64 / f64::from(goal)).clamp(0.0, 1.0));
+                bar.set_margin_top(6);
+                card.append(&bar);
+            }
+            grid.insert(&card, -1);
+        }
+        if let Some(kcal) = summary.calories {
+            let val = format!("{kcal:.0} kcal");
+            grid.insert(
+                &metric_card(tr!("Active calories", "Aktif kalori"), &val, None),
+                -1,
+            );
+        }
+        if let Some(m) = summary.distance_m {
+            let val = if m >= 1000.0 {
+                format!("{:.2} km", m / 1000.0).replace('.', tr!(".", ","))
+            } else {
+                format!("{m:.0} m")
+            };
+            grid.insert(&metric_card(tr!("Distance", "Mesafe"), &val, None), -1);
+        }
+        if let Some((bpm, at)) = &summary.heart_rate {
+            let val = tr_format!("{bpm} bpm", "{bpm} atım/dk");
+            grid.insert(&metric_card(tr!("Heart rate", "Nabız"), &val, Some(at)), -1);
+        }
+        if let Some((bpm, at)) = &summary.resting_heart_rate {
+            let val = tr_format!("{bpm} bpm", "{bpm} atım/dk");
+            grid.insert(
+                &metric_card(tr!("Resting heart rate", "Dinlenme nabzı"), &val, Some(at)),
+                -1,
+            );
+        }
+        if let Some((spo2, at)) = &summary.spo2 {
+            let val = tr_format!("{spo2}%", "%{spo2}");
+            grid.insert(
+                &metric_card(tr!("Blood oxygen", "Kan oksijeni"), &val, Some(at)),
+                -1,
+            );
+        }
+        if summary.sleep_seconds > 0 {
+            let val = tr_format!(
+                "{} h {} min",
+                "{} sa {} dk",
+                summary.sleep_seconds / 3600,
+                summary.sleep_seconds / 60 % 60
+            );
+            grid.insert(
+                &metric_card(tr!("Sleep today", "Bugünkü uyku"), &val, None),
+                -1,
+            );
+        }
+        if let Some((score, at)) = &summary.stress {
+            let level = score
+                .parse::<u8>()
+                .map(stress_level_label)
+                .unwrap_or_default();
+            let sub = if level.is_empty() {
+                at.clone()
+            } else {
+                format!("{level} · {at}")
+            };
+            grid.insert(&metric_card(tr!("Stress", "Stres"), score, Some(&sub)), -1);
+        }
+        if let Some((label, at)) = &summary.emotion {
+            grid.insert(
+                &metric_card(tr!("Emotion", "Duygu durumu"), label, Some(at)),
+                -1,
+            );
+        }
+        if summary.workouts > 0 {
+            grid.insert(
+                &metric_card(
+                    tr!("Workouts", "Antrenmanlar"),
+                    &summary.workouts.to_string(),
+                    None,
+                ),
+                -1,
+            );
+        }
+        ui.today_content.append(&grid);
+    }
+
+    let footer = text(&tr_format!(
+        "{total} records in the local archive.",
+        "Yerel arşivde {total} kayıt var."
+    ));
+    footer.add_css_class("dim-label");
+    ui.today_content.append(&footer);
 }
 
 fn refresh(ui: &Rc<Ui>) {
@@ -4143,7 +4853,7 @@ fn refresh(ui: &Rc<Ui>) {
             let mut rows = archive::records(&db, start, end)?;
             crate::history::normalize_sleep(&mut rows, start, end);
             let goal = archive::preference(&db, "profile.step_goal")?.and_then(|s| s.parse().ok());
-            let summary = crate::history::today(&rows, now.date_naive(), goal);
+            let summary = crate::history::today_summary(&rows, now.date_naive(), goal);
             let total: i64 = db.query_row("SELECT count(*) FROM records", [], |r| r.get(0))?;
             Ok((rows, total, summary))
         },
@@ -4153,10 +4863,7 @@ fn refresh(ui: &Rc<Ui>) {
                 refresh(ui);
                 return;
             }
-            ui.overview.set_text(&tr_format!(
-                "Today · Band\n{summary}\n\n{total} records in the local archive.",
-                "Bugün · Bileklik\n{summary}\n\nYerel arşivde {total} kayıt var."
-            ));
+            render_today(ui, &summary, total);
             populate(ui, rows);
         },
     );
@@ -4595,12 +5302,36 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
                 &lines.join("\n"),
             );
         } else {
-            page.append(&text(&tr_format!(
-                "Showing {} of {count} records",
-                "{} kayıt görüntüleniyor / {count}",
+            let heading = text(tr!("Workouts", "Antrenmanlar"));
+            heading.add_css_class("title-1");
+            page.append(&heading);
+            let count_label = text(&tr_format!(
+                "Showing {} of {count} workouts",
+                "{} / {count} antrenman gösteriliyor",
                 lines.len()
-            )));
-            page.append(&text(&lines.join("\n")));
+            ));
+            count_label.add_css_class("dim-label");
+            page.append(&count_label);
+            let list = gtk::ListBox::new();
+            list.add_css_class("boxed-list");
+            list.set_selection_mode(gtk::SelectionMode::None);
+            for line in &lines {
+                let mut parts = line.splitn(3, " · ");
+                let date_part = parts.next().unwrap_or("");
+                let kind_part = parts.next().unwrap_or("");
+                let detail_part = parts.next().unwrap_or(line).trim();
+                let (title, subtitle) = if !detail_part.is_empty() && !date_part.is_empty() {
+                    (format!("{date_part} · {kind_part}"), detail_part.to_owned())
+                } else {
+                    (line.clone(), String::new())
+                };
+                let row = adw::ActionRow::builder()
+                    .title(&title)
+                    .subtitle(&subtitle)
+                    .build();
+                list.append(&row);
+            }
+            page.append(&list);
         }
     }
 }

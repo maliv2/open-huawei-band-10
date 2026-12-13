@@ -79,6 +79,107 @@ fn append_days(rows: &mut Vec<Record>, stage: &Record, mut start: i64, end: i64)
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct TodaySummary {
+    pub steps: Option<u64>,
+    pub step_goal: Option<u32>,
+    pub calories: Option<f64>,
+    pub distance_m: Option<f64>,
+    pub sleep_seconds: i64,
+    pub workouts: usize,
+    pub heart_rate: Option<(String, String)>,
+    pub resting_heart_rate: Option<(String, String)>,
+    pub spo2: Option<(String, String)>,
+    pub stress: Option<(String, String)>,
+    pub emotion: Option<(String, String)>,
+}
+
+impl TodaySummary {
+    pub fn is_empty(&self) -> bool {
+        self.steps.is_none()
+            && self.calories.is_none()
+            && self.distance_m.is_none()
+            && self.sleep_seconds == 0
+            && self.workouts == 0
+            && self.heart_rate.is_none()
+            && self.resting_heart_rate.is_none()
+            && self.spo2.is_none()
+            && self.stress.is_none()
+            && self.emotion.is_none()
+    }
+}
+
+pub fn today_summary(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> TodaySummary {
+    let mut out = TodaySummary {
+        step_goal: goal.filter(|g| *g > 0),
+        ..TodaySummary::default()
+    };
+    for row in rows {
+        if !row.source.starts_with("HUAWEI Band 10 (") {
+            continue;
+        }
+        let Some(time) = DateTime::from_timestamp(row.start, 0).map(|t| t.with_timezone(&Local))
+        else {
+            continue;
+        };
+        if time.date_naive() != day {
+            continue;
+        }
+        if asleep(row) {
+            out.sleep_seconds += row.end - row.start;
+        }
+        let hhmm = || time.format("%H:%M").to_string();
+        match row.kind.as_str() {
+            "HKQuantityTypeIdentifierStepCount" if row.unit == "count" => {
+                if let Ok(n) = row.value.parse::<u32>() {
+                    *out.steps.get_or_insert(0) += u64::from(n);
+                }
+            }
+            "HKQuantityTypeIdentifierActiveEnergyBurned" if row.unit == "kcal" => {
+                if let Ok(n) = row.value.parse::<f64>()
+                    && n.is_finite()
+                    && n >= 0.0
+                {
+                    *out.calories.get_or_insert(0.0) += n;
+                }
+            }
+            "HKQuantityTypeIdentifierDistanceWalkingRunning" if row.unit == "m" => {
+                if let Ok(n) = row.value.parse::<f64>()
+                    && n.is_finite()
+                    && n >= 0.0
+                {
+                    *out.distance_m.get_or_insert(0.0) += n;
+                }
+            }
+            BAND_WORKOUT_KIND => out.workouts += 1,
+            "HKQuantityTypeIdentifierHeartRate" if out.heart_rate.is_none() => {
+                out.heart_rate = Some((row.value.clone(), hhmm()));
+            }
+            "HKQuantityTypeIdentifierRestingHeartRate" if out.resting_heart_rate.is_none() => {
+                out.resting_heart_rate = Some((row.value.clone(), hhmm()));
+            }
+            "HKQuantityTypeIdentifierOxygenSaturation" if out.spo2.is_none() => {
+                out.spo2 = Some((row.value.clone(), hhmm()));
+            }
+            BAND_STRESS_KIND if out.stress.is_none() => {
+                out.stress = Some((row.value.clone(), hhmm()));
+            }
+            BAND_EMOTION_KIND if out.emotion.is_none() => {
+                out.emotion = Some((emotion_label(&row.value), hhmm()));
+            }
+            _ => {}
+        }
+    }
+    if out.calories.is_some_and(|c| c <= 0.0) {
+        out.calories = None;
+    }
+    if out.distance_m.is_some_and(|d| d <= 0.0) {
+        out.distance_m = None;
+    }
+    out
+}
+
+#[cfg(test)]
 pub fn today(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> String {
     let mut steps = None;
     let mut calories = None;
@@ -296,5 +397,19 @@ mod tests {
         assert!(summary.contains(tr!("70 bpm", "70 atım/dk")));
         assert!(!summary.contains(tr!("80 bpm", "80 atım/dk")));
         assert!(summary.contains(tr!("0 h 10 min", "0 sa 10 dk")));
+
+        let structured = today_summary(
+            &rows,
+            NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            Some(1000),
+        );
+        assert_eq!(structured.steps, Some(500));
+        assert_eq!(structured.step_goal, Some(1000));
+        assert_eq!(structured.distance_m, Some(1250.0));
+        assert_eq!(structured.sleep_seconds, 600);
+        assert_eq!(
+            structured.heart_rate.as_ref().map(|(v, _)| v.as_str()),
+            Some("70")
+        );
     }
 }

@@ -4,7 +4,7 @@ Rust ve GTK 4 ile geliştirilen, verileri yerel diskte tutan bir Linux masaüst�
 
 [English](README.md) · Türkçe
 
-Uygulama İngilizce açılır. Sağ üstteki dişliden **Settings → App language → Türkçe → Apply and restart** seç. Dil tercihi sonraki açılışlarda korunur. Bilekliğin kendi dili ayrı ayarlanır.
+Uygulama İngilizce açılır. Sağ üstteki dişliden (**Settings / Ayarlar**) uygulama dilini (değişince yeniden başlar), görünüm temasını (Sistem / Açık / Koyu), periyodik otomatik sağlık eşitlemesini (Kapalı / 15 / 30 / 60 dk) ve Linux masaüstü bildirimlerini bilekliğe otomatik iletmeyi (yoksayılan uygulama filtresiyle) ayarlayabilirsin. Tercihler `$XDG_CONFIG_HOME/huawei-band-linux/` altında saklanır. Bilekliğin kendi dili ayrı ayarlanır.
 
 ## İndir
 
@@ -54,8 +54,8 @@ Bilekliği sıfırlayıp dil seçimini yaptıktan sonra (QR kurulum ekranındayk
 | Alarmlar ve ölçüm ayarları | Etkinleştirme, ekleme, düzenleme, silme ve ölçüm anahtarları |
 | Kadranlar | Yüklü kadranlar, etkinleştirme ve etkin olmayan özel kadranları silme |
 | Hava durumu | Açılışta, şehir seçiminden sonra ve elle eşitlemede anlık, hissedilen, nem, rüzgâr, UV, yağış olasılığı, saatlik/günlük tahmin ve güneş/ay bilgileri |
-| Bilekliği bul | Gerçek Band 10 başlatma ve durdurma komutlarını kabul etti |
-| Bildirim | Elle gönderme gerçek Band 10 ile doğrulandı |
+| Bilekliği bul ve bilgisayarı bul | Gerçek Band 10 başlatma ve durdurma komutlarını kabul etti; bileklikten gelen "Telefonu bul" uyarısı bilgisayarda bildirim ve uyarı penceresi gösterir |
+| Bildirim | Elle gönderme gerçek Band 10 ile doğrulandı; Ayarlar'dan D-Bus üzerinden otomatik masaüstü bildirim iletme ve uygulama filtresi açılabilir |
 | Nabız ve stres ölçümü | Canlı nabız donanımda doğrulandı; ~40 saniyelik canlı HRV stres ölçümü ve bileklik stres kalibrasyonu (`0x20/0x09`) eklendi |
 | Ekran, bileklik, profil ve nabız bölgeleri | Bilek seçimi, saat/tarih biçimi, çevirme/kopma/takılı değilken susturma, boy/kilo/doğum/cinsiyet, adım hedefi ve nabız bölgeleri/uyarı eşiği (komut desteğine bağlı) |
 

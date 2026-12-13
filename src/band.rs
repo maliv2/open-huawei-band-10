@@ -1,4 +1,5 @@
 mod mpris;
+pub mod notifications;
 use crate::{archive::Record, fitness, hichain, secrets, weather};
 use anyhow::{Context, Result, ensure};
 use bluer::{
@@ -13,7 +14,7 @@ use std::{
     collections::BTreeMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
     },
     time::Duration,
 };
@@ -1130,6 +1131,47 @@ pub fn take_weather_request() -> bool {
     WEATHER_REQUEST.swap(false, Ordering::Relaxed)
 }
 
+static FIND_PHONE_EVENT: AtomicU8 = AtomicU8::new(0);
+pub fn take_find_phone_event() -> Option<bool> {
+    match FIND_PHONE_EVENT.swap(0, Ordering::Relaxed) {
+        1 => Some(true),
+        2 => Some(false),
+        _ => None,
+    }
+}
+
+fn parse_find_phone_event(service: u8, command: u8, data: &[u8]) -> Option<bool> {
+    let fields = fitness::fields(data).ok()?;
+    match (service, command) {
+        (0x0b, 0x01) => match find_tlv(&fields, 0x01) {
+            Some([1]) => Some(true),
+            Some([0]) => Some(false),
+            _ => None,
+        },
+        (0x37, 0x01) => {
+            let is_find_phone = [0x01u8, 0x02].into_iter().any(|tag| {
+                find_tlv(&fields, tag).is_some_and(|v| {
+                    std::str::from_utf8(v)
+                        .is_ok_and(|s| s.to_ascii_lowercase().contains("findphone"))
+                })
+            });
+            if !is_find_phone {
+                return None;
+            }
+            if let Some(list) = find_tlv(&fields, 0x83)
+                && let Ok(list_fields) = fitness::fields(list)
+                && let Some(item) = find_tlv(&list_fields, 0x84)
+                && let Ok(item_fields) = fitness::fields(item)
+                && let Some(&[action]) = find_tlv(&item_fields, 0x06)
+            {
+                return Some(action == 2);
+            }
+            Some(true)
+        }
+        _ => None,
+    }
+}
+
 // Only respond to requested protocol fields. Never disclose host identifiers.
 fn phone_reply(request: &[u8]) -> Result<Vec<u8>> {
     let mut reply = Vec::new();
@@ -1162,7 +1204,10 @@ impl Channel {
         let Some(&[0, service, command]) = frame.get(3..6) else {
             return Ok(());
         };
-        if !matches!((service, command), (1, 0x10) | (SVC_WEATHER, 4)) {
+        if !matches!(
+            (service, command),
+            (1, 0x10) | (SVC_WEATHER, 4) | (0x0b, 0x01) | (0x37, 0x01)
+        ) {
             return Ok(());
         }
         let decrypted = decrypt_service_frame(key, frame, service, command)?;
@@ -1175,12 +1220,20 @@ impl Channel {
             if !reply.is_empty() {
                 self.send(encrypted_packet(key, 1, 0x10, &reply)?).await?;
             }
-        } else if find_tlv(&fitness::fields(data)?, 0x7f).and_then(be_uint) == Some(0x186aa) {
-            WEATHER_REQUEST.store(true, Ordering::Relaxed);
-        } else {
+        } else if service == SVC_WEATHER {
+            if find_tlv(&fitness::fields(data)?, 0x7f).and_then(be_uint) == Some(0x186aa) {
+                WEATHER_REQUEST.store(true, Ordering::Relaxed);
+            } else {
+                let mut ack = Vec::new();
+                hichain::tlv(&mut ack, 1, &100_000u32.to_be_bytes());
+                self.send(packet(SVC_WEATHER, 4, &ack)).await?;
+            }
+        } else if let Some(start) = parse_find_phone_event(service, command, data) {
+            FIND_PHONE_EVENT.store(if start { 1 } else { 2 }, Ordering::Relaxed);
             let mut ack = Vec::new();
-            hichain::tlv(&mut ack, 1, &100_000u32.to_be_bytes());
-            self.send(packet(SVC_WEATHER, 4, &ack)).await?;
+            hichain::tlv(&mut ack, 0x7f, &100_000u32.to_be_bytes());
+            self.send(encrypted_packet(key, service, command, &ack)?)
+                .await?;
         }
         Ok(())
     }
@@ -5817,5 +5870,35 @@ mod tests {
         assert_eq!(response(&frame[..8], 8, 1), None);
         frame[8] = 73;
         assert_eq!(response(&frame, 8, 1), None);
+    }
+
+    #[test]
+    fn parses_find_phone_events_for_legacy_and_datasync() {
+        assert_eq!(parse_find_phone_event(0x0b, 0x01, &[1, 1, 1]), Some(true));
+        assert_eq!(parse_find_phone_event(0x0b, 0x01, &[1, 1, 0]), Some(false));
+        assert_eq!(parse_find_phone_event(0x0b, 0x01, &[2, 1, 1]), None);
+
+        let mut start = Vec::new();
+        hichain::tlv(&mut start, 1, b"hw.unitedevice.findphone");
+        hichain::tlv(&mut start, 2, b"findPhone");
+        let mut item = Vec::new();
+        hichain::tlv(&mut item, 6, &[2]);
+        let mut list = Vec::new();
+        hichain::tlv(&mut list, 0x84, &item);
+        hichain::tlv(&mut start, 0x83, &list);
+        assert_eq!(parse_find_phone_event(0x37, 0x01, &start), Some(true));
+
+        let mut stop = Vec::new();
+        hichain::tlv(&mut stop, 2, b"findPhone");
+        let mut item = Vec::new();
+        hichain::tlv(&mut item, 6, &[1]);
+        let mut list = Vec::new();
+        hichain::tlv(&mut list, 0x84, &item);
+        hichain::tlv(&mut stop, 0x83, &list);
+        assert_eq!(parse_find_phone_event(0x37, 0x01, &stop), Some(false));
+
+        let mut unrelated = Vec::new();
+        hichain::tlv(&mut unrelated, 1, b"hw.unitedevice.other");
+        assert_eq!(parse_find_phone_event(0x37, 0x01, &unrelated), None);
     }
 }

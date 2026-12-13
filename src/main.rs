@@ -6,6 +6,7 @@ mod fitness;
 mod hichain;
 mod history;
 mod secrets;
+mod settings;
 mod ui;
 mod weather;
 

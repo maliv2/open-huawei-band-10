@@ -28,7 +28,7 @@ For Debian or Ubuntu, use a release with the required GTK and libadwaita version
 
 ## First launch
 
-1. **Choose your language.** English is the default. Open the gear in the top right and choose **Settings → App language → Türkçe → Apply and restart** to switch to Turkish. To switch back, choose **Ayarlar → Uygulama dili → English → Uygula ve yeniden başlat**. Finish any active operation first. This preference is separate from **Band → Band language**.
+1. **Choose your language & settings.** English is the default. Open the gear in the top right (**Settings**) to configure app language (restarts on change), appearance (System / Light / Dark), periodic automatic health sync (Off / 15 / 30 / 60 min), and automatic Linux desktop notification forwarding (with an optional ignored-apps filter). Finish any active operation before changing language. App language is separate from **Band → Band language**.
 2. **Pair the band** in Linux Bluetooth settings. Open **Band → Start HiChain pairing** and accept the prompt on the band. The key is saved in your system keyring. On subsequent launches the app tries to reconnect and sync automatically.
 3. **Review your data.** Open **Today** for steps, goal progress, recent readings and sleep. **Health** shows trends and individual values. Gaps mean no samples were recorded. Band and Apple Health steps are shown separately.
 4. **Refresh as needed.** Use **Sync all** for a full refresh. **Sync selected** retries one category without updating time or weather. A partial sync keeps completed categories.
@@ -48,7 +48,7 @@ The following results are from a Band 10 on Linux. Available commands depend on 
 | Feature | Status |
 | --- | --- |
 | Pairing, post-reset activation (blue connection icon), reconnection, battery, steps, calories, distance, heart rate, resting heart rate, SpO₂ and basic sleep | Tested on hardware |
-| Find my band, manual notifications, daily step goal and weather updates | Tested on hardware |
+| Find my band, Find computer (band-triggered alert), manual & automatic desktop notifications, daily step goal and weather updates | Tested on hardware (Find computer & automatic desktop forwarding added) |
 | TruSleep, stress, emotions, HRV, workouts, alarms, measurement settings, heart rate zones and installed watch faces | Implemented with device-dependent support |
 | Live heart rate & stress measurement | Tested on hardware (live heart rate and ~40-second HRV stress measurement with band stress calibration; heart rate falls back to a recorded sample from the past 30 minutes if unavailable) |
 | Disconnect vibration | Did not trigger when Bluetooth was turned off. The phone icon can remain gray during a working sync. |
@@ -64,7 +64,7 @@ To try music controls, close the app and run `HUAWEI_BAND_MUSIC=1 cargo run --lo
 - Bluetooth and health processing stay on your computer. **The local SQLite database is unencrypted** and uses user-only permissions. Its default location is `~/.local/share/huawei-band-linux/health.sqlite` under the XDG data directory. CSV and JSON exports are also unencrypted.
 - In **Archive**, select **Import Apple Health XML** and open `export.xml` from an extracted Apple Health export. Only records with Huawei in the source or device information are imported. Repeated imports skip duplicates.
 - Use a SQLCipher-encrypted `.bandvault` backup to move records between computers. Choose a separate password of at least 12 characters. Automatic backups store the password in the system keyring. Restore merges records and preserves existing local values on conflicts. Keep the password available separately.
-- The app language is stored in `$XDG_CONFIG_HOME/huawei-band-linux/language`, normally under `~/.config`. Changing it leaves the archive intact.
+- App language (`language`) and app settings (`settings.json`: theme, auto-sync interval, notification forwarding) are stored in `$XDG_CONFIG_HOME/huawei-band-linux/`, normally under `~/.config`. Changing them leaves the archive intact.
 
 ### Optional weather
 
