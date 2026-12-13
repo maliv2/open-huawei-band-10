@@ -1,0 +1,18 @@
+Huawei Band 10 Linux is licensed under AGPL-3.0-or-later.
+
+The Bluetooth Low Energy discovery name, Huawei packet framing, battery
+command, phone information and connection status, locale settings, notification text fields, weather commands, live music
+acknowledgements, expanded capabilities and DataSync find-device commands
+(HuaweiState, HuaweiDataSyncFindDevice and DataSync, including work by Me7c7), display/date-format/wear-location/rotate-wrist/disconnect-alert/
+dnd-not-worn settings, user profile, and step goal are based on the public
+Gadgetbridge Huawei implementation.
+Gadgetbridge's Huawei source credits the Gadgetbridge contributors, including
+Damien Gaignon and Martin.JM, and is licensed under AGPL-3.0-or-later.
+https://codeberg.org/Freeyourgadget/Gadgetbridge
+https://gadgetbridge.org/gadgets/wearables/huawei-honor/#huawei-band-10
+
+Protocol references evaluated during development:
+https://github.com/Kuberwastaken/Huawhoop
+https://github.com/vkieling/huabridge
+https://github.com/Burak4Arslan/huawei-watch-sideload-ios
+https://github.com/miitang16-dot/huawei-band-bridge (0x19 RRI stream and unsolicited weather request notes)

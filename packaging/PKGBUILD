@@ -1,0 +1,36 @@
+pkgname=huawei-band-linux
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Native Linux companion with local storage and encrypted backups for Huawei Band 10'
+url='https://github.com/maliv2/open-huawei-band-10'
+arch=('x86_64' 'aarch64')
+license=('AGPL-3.0-or-later')
+depends=('bluez' 'dbus' 'gtk4' 'libadwaita' 'libsecret' 'openssl')
+optdepends=('curl: Automatic weather via Open-Meteo')
+makedepends=('cargo' 'pkgconf')
+# Rust's linker cannot consume GCC LTO objects from the bundled SQLCipher.
+options=('!lto')
+
+# Build from the checkout above this packaging directory.
+_cargo() {
+  cargo "$@" --manifest-path "$startdir/../Cargo.toml" --target-dir "$srcdir/target"
+}
+
+prepare() {
+  cargo fetch --locked --manifest-path "$startdir/../Cargo.toml"
+}
+
+build() {
+  _cargo build --release --frozen
+}
+
+check() {
+  _cargo test --release --frozen
+}
+
+package() {
+  install -Dm755 "$srcdir/target/release/huawei-band-linux" "$pkgdir/usr/bin/huawei-band-linux"
+  install -Dm644 "$startdir/dev.huawei_band_linux.App.desktop" "$pkgdir/usr/share/applications/dev.huawei_band_linux.App.desktop"
+  install -Dm644 "$startdir/../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$startdir/../NOTICE" "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+}

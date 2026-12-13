@@ -1,0 +1,84 @@
+# Open Huawei Band 10
+
+English · [Türkçe](README.tr.md)
+
+A Linux desktop companion for Huawei Band 10 built with Rust, GTK 4 and libadwaita. Pair over Bluetooth, review activity and sleep, and keep a local health archive without a Huawei account. This is an independent project, unaffiliated with Huawei.
+
+## Run from source
+
+You need a Bluetooth LE adapter, BlueZ, D-Bus, GTK 4.10+, libadwaita 1.5+, OpenSSL, a C compiler, pkg-config and Rust. The project pins Rust 1.99.1 in [mise.toml](mise.toml). Install `secret-tool` and unlock a Secret Service keyring such as GNOME Keyring for pairing. Automatic weather uses `curl`.
+
+On Arch Linux or Omarchy, with Rust installed, run the following commands.
+
+```sh
+sudo pacman -S --needed base-devel git bluez bluez-utils gtk4 libadwaita libsecret gnome-keyring openssl curl
+sudo systemctl enable --now bluetooth
+git clone https://github.com/maliv2/open-huawei-band-10.git
+cd open-huawei-band-10
+cargo run --release --locked
+```
+
+To build and install an Arch package instead, run `cd packaging && makepkg -si` from the checkout. Launch **Huawei Band 10 Linux** from your desktop menu or run `huawei-band-linux`.
+
+For Debian or Ubuntu, use a release with the required GTK and libadwaita versions. Install `build-essential pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev libssl-dev bluez libsecret-tools` alongside Rust and a keyring. Fedora development packages include `gtk4-devel libadwaita-devel dbus-devel openssl-devel`.
+
+## First launch
+
+1. **Choose your language.** English is the default. Open the gear in the top right and choose **Settings → App language → Türkçe → Apply and restart** to switch to Turkish. To switch back, choose **Ayarlar → Uygulama dili → English → Uygula ve yeniden başlat**. Finish any active operation first. This preference is separate from **Band → Band language**.
+2. **Pair the band** in Linux Bluetooth settings. Open **Band → Start HiChain pairing** and accept the prompt on the band. The key is saved in your system keyring. On subsequent launches the app tries to reconnect and sync automatically.
+3. **Review your data.** Open **Today** for steps, goal progress, recent readings and sleep. **Health** shows trends and individual values. Gaps mean no samples were recorded. Band and Apple Health steps are shown separately.
+4. **Refresh as needed.** Use **Sync all** for a full refresh. **Sync selected** retries one category without updating time or weather. A partial sync keeps completed categories.
+
+## Features and device testing
+
+The following results are from a Band 10 on Linux. Available commands depend on firmware.
+
+| Feature | Status |
+| --- | --- |
+| Pairing, reconnection, battery, steps, heart rate, resting heart rate, SpO₂ and basic sleep | Tested on hardware |
+| Find my band, manual notifications, daily step goal and weather updates | Tested on hardware |
+| TruSleep, stress, HRV, workouts, alarms, measurement settings and installed watch faces | Implemented with device-dependent support |
+| Live heart rate | Can time out. The app may show a previously recorded sample from the past 30 minutes. |
+| Disconnect vibration | Did not trigger when Bluetooth was turned off. The phone icon can remain gray during a working sync. |
+| Music controls | Experimental and hidden by default. The latest hardware test failed. Returning to the music screen can cause error `0x000186A4`. |
+| Custom watch face uploads, Do Not Disturb and smart alarms | Unsupported on the tested firmware |
+
+To try music controls, close the app and run `HUAWEI_BAND_MUSIC=1 cargo run --locked`. Start playback in an MPRIS player. Under **Band**, leave the artist and title blank and start the music session. Stop the session before other Bluetooth operations.
+
+## Privacy and backups
+
+- Bluetooth and health processing stay on your computer. **The local SQLite database is unencrypted** and uses user-only permissions. Its default location is `~/.local/share/huawei-band-linux/health.sqlite` under the XDG data directory. CSV and JSON exports are also unencrypted.
+- In **Archive**, select **Import Apple Health XML** and open `export.xml` from an extracted Apple Health export. Only records with Huawei in the source or device information are imported. Repeated imports skip duplicates.
+- Use a SQLCipher-encrypted `.bandvault` backup to move records between computers. Choose a separate password of at least 12 characters. Automatic backups store the password in the system keyring. Restore merges records and preserves existing local values on conflicts. Keep the password available separately.
+- The app language is stored in `$XDG_CONFIG_HOME/huawei-band-linux/language`, normally under `~/.config`. Changing it leaves the archive intact.
+
+### Optional weather
+
+Use **Band → Weather → Choose city**. City searches and forecasts send the search text or selected coordinates to [Open-Meteo](https://open-meteo.com/). Weather refreshes on launch, on full sync and every 30 minutes while the app is open. Use **Refresh now** for an immediate update. The band display may take a few seconds to catch up.
+
+Without a selected city, the app can read `weather.json` next to the database. Replace the sample values and timestamp with current observations.
+
+```json
+{
+  "location": "Istanbul",
+  "current_c": 9,
+  "low_c": 6,
+  "high_c": 11,
+  "condition": "cloudy",
+  "observed_at": "2026-12-12T10:00:00+03:00"
+}
+```
+
+Supported conditions are `clear`, `partly_cloudy`, `cloudy`, `rain`, `thunderstorm`, `snow` and `fog`. Daily lows and highs are optional.
+
+## Development
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+Default tests use synthetic packets and temporary archives. To check a paired device, close the app and run `cargo test --locked paired_band_status -- --ignored --nocapture` with one paired Band 10. Run hardware tests individually. Some change device settings or send alerts. Remove health data, credentials and device identifiers from issue reports.
+
+Licensed under [AGPL-3.0-or-later](LICENSE). See [NOTICE](NOTICE) for protocol sources and attribution.

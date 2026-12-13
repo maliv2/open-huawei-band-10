@@ -1,0 +1,34 @@
+/target/
+/packaging/src/
+/packaging/pkg/
+/packaging/*.pkg.tar*
+/packaging/*.src.tar*
+/packaging/*.log
+
+# Local development notes and editor state
+/AGENTS.md
+/HANDOFF.md
+/.idea/
+/.vscode/
+*.swp
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Private databases, backups, device data and exports
+*.sqlite*
+*.db
+*.db-*
+*.bandvault
+*.csv
+*.json
+*.hwt
+export.xml
+export.zip
+apple_health_export/
+/backups/
+/exports/
+/huawei-band-linux/

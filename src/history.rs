@@ -1,0 +1,231 @@
+use crate::{archive::Record, fitness::*};
+use chrono::{DateTime, Local, NaiveDate};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub fn asleep(row: &Record) -> bool {
+    matches!(
+        (row.kind.as_str(), row.value.as_str()),
+        (BAND_SLEEP_KIND, "6" | "7") | (BAND_TRUSLEEP_KIND, "1" | "2" | "3" | "5")
+    )
+}
+
+// Only change the display copy. Use the highest-priority active stage between
+// consecutive boundaries, preserving basic sleep outside the TruSleep coverage.
+pub fn normalize_sleep(rows: &mut Vec<Record>, start: i64, end: i64) {
+    let mut sources = BTreeMap::<String, Vec<Record>>::new();
+    for row in rows.extract_if(.., |r| {
+        matches!(r.kind.as_str(), BAND_SLEEP_KIND | BAND_TRUSLEEP_KIND)
+    }) {
+        sources.entry(row.source.clone()).or_default().push(row);
+    }
+    for stages in sources.into_values() {
+        let mut events = Vec::new();
+        for (index, row) in stages.iter().enumerate() {
+            let (a, b) = (row.start.max(start), row.end.min(end));
+            if a >= b {
+                continue;
+            }
+            let priority = (row.kind == BAND_TRUSLEEP_KIND, row.start, index);
+            events.push((a, true, priority));
+            events.push((b, false, priority));
+        }
+        events.sort_unstable();
+        let mut active = BTreeSet::<(bool, i64, usize)>::new();
+        let mut previous = start;
+        for (at, entering, key) in events {
+            if previous < at
+                && let Some(&(_, _, index)) = active.last()
+            {
+                append_days(rows, &stages[index], previous, at);
+            }
+            if entering {
+                active.insert(key);
+            } else {
+                active.remove(&key);
+            }
+            previous = at;
+        }
+    }
+    rows.sort_by_key(|r| std::cmp::Reverse(r.start));
+}
+
+fn append_days(rows: &mut Vec<Record>, stage: &Record, mut start: i64, end: i64) {
+    while start < end {
+        let Some(day) =
+            DateTime::from_timestamp(start, 0).map(|t| t.with_timezone(&Local).date_naive())
+        else {
+            break;
+        };
+        let Some(next) = day.succ_opt().and_then(|d| d.and_hms_opt(0, 0, 0)) else {
+            break;
+        };
+        // Some time zones skip midnight at a daylight-saving transition.
+        let boundary = (0..=24)
+            .find_map(|h| {
+                (next + chrono::Duration::hours(h))
+                    .and_local_timezone(Local)
+                    .earliest()
+            })
+            .map_or(end, |t| t.timestamp().min(end));
+        if boundary <= start {
+            break;
+        }
+        rows.push(Record {
+            start,
+            end: boundary,
+            ..stage.clone()
+        });
+        start = boundary;
+    }
+}
+
+pub fn today(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> String {
+    let mut steps = None;
+    let mut sleep = 0;
+    let mut workouts = 0;
+    let mut latest = BTreeMap::new();
+    for row in rows {
+        if !row.source.starts_with("HUAWEI Band 10 (") {
+            continue;
+        }
+        let Some(time) = DateTime::from_timestamp(row.start, 0).map(|t| t.with_timezone(&Local))
+        else {
+            continue;
+        };
+        if time.date_naive() != day {
+            continue;
+        }
+        if asleep(row) {
+            sleep += row.end - row.start;
+        }
+        match row.kind.as_str() {
+            "HKQuantityTypeIdentifierStepCount" if row.unit == "count" => {
+                if let Ok(n) = row.value.parse::<u32>() {
+                    *steps.get_or_insert(0u64) += u64::from(n);
+                }
+            }
+            BAND_WORKOUT_KIND => workouts += 1,
+            kind => {
+                let (order, name, unit) = match kind {
+                    "HKQuantityTypeIdentifierHeartRate" => {
+                        (1, tr!("Heart rate", "Nabız"), tr!("bpm", "atım/dk"))
+                    }
+                    "HKQuantityTypeIdentifierRestingHeartRate" => (
+                        2,
+                        tr!("Resting heart rate", "Dinlenme nabzı"),
+                        tr!("bpm", "atım/dk"),
+                    ),
+                    "HKQuantityTypeIdentifierOxygenSaturation" => (3, "SpO₂", "%"),
+                    BAND_STRESS_KIND => (4, tr!("Stress", "Stres"), tr!("points", "puan")),
+                    _ => continue,
+                };
+                // The archive and normalized display are newest first.
+                latest.entry(order).or_insert_with(|| {
+                    format!("{name} · {} {unit} ({})", row.value, time.format("%H:%M"))
+                });
+            }
+        }
+    }
+    let mut lines = Vec::new();
+    if let Some(n) = steps {
+        lines.push(match goal.filter(|g| *g > 0) {
+            Some(goal) => tr_format!(
+                "Steps · {n} / {goal} ({:.0}%)",
+                "Adım · {n} / {goal} (%{:.0})",
+                n as f64 * 100.0 / f64::from(goal)
+            ),
+            None => tr_format!("Steps · {n}", "Adım · {n}"),
+        });
+    }
+    lines.extend(latest.into_values());
+    if sleep > 0 {
+        lines.push(tr_format!(
+            "Sleep today · {} h {} min",
+            "Bugünkü uyku · {} sa {} dk",
+            sleep / 3600,
+            sleep / 60 % 60
+        ));
+    }
+    if workouts > 0 {
+        lines.push(tr_format!(
+            "Workouts · {workouts}",
+            "Antrenman · {workouts}"
+        ));
+    }
+    if lines.is_empty() {
+        return tr!(
+            "No band readings for today.",
+            "Bugün için bileklik ölçümü yok."
+        )
+        .into();
+    }
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample(kind: &str, value: &str, start: i64, end: i64) -> Record {
+        Record {
+            source: "HUAWEI Band 10 (test)".into(),
+            kind: kind.into(),
+            unit: "count".into(),
+            value: value.into(),
+            start,
+            end,
+        }
+    }
+    fn midnight() -> i64 {
+        NaiveDate::from_ymd_opt(2026, 1, 15)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap()
+            .and_local_timezone(Local)
+            .unwrap()
+            .timestamp()
+    }
+    #[test]
+    fn sleep_is_clipped_split_and_only_replaced_where_covered() {
+        let t = midnight();
+        let mut rows = vec![
+            sample(BAND_SLEEP_KIND, "6", t - 3600, t + 3600),
+            sample(BAND_TRUSLEEP_KIND, "4", t + 600, t + 1200),
+            sample(BAND_TRUSLEEP_KIND, "3", t + 1200, t + 1800),
+        ];
+        normalize_sleep(&mut rows, t - 600, t + 2400);
+        assert_eq!(
+            rows.iter()
+                .filter(|r| asleep(r))
+                .map(|r| r.end - r.start)
+                .sum::<i64>(),
+            2400
+        );
+        assert_eq!(rows.last().map(|r| (r.start, r.end)), Some((t - 600, t)));
+        assert_eq!(rows.first().unwrap().end, t + 2400);
+        assert!(!asleep(&sample(BAND_SLEEP_KIND, "99", t, t + 1)));
+    }
+    #[test]
+    fn overview_uses_latest_band_values_and_today_only() {
+        let t = midnight();
+        let mut rows = vec![
+            sample("HKQuantityTypeIdentifierStepCount", "500", t, t + 60),
+            sample("HKQuantityTypeIdentifierStepCount", "100", t - 60, t),
+            sample("HKQuantityTypeIdentifierHeartRate", "70", t + 100, t + 100),
+            sample("HKQuantityTypeIdentifierHeartRate", "80", t + 60, t + 60),
+            sample(BAND_SLEEP_KIND, "7", t - 600, t + 600),
+        ];
+        let mut apple = rows[0].clone();
+        apple.source = "Huawei Health".into();
+        rows.push(apple);
+        normalize_sleep(&mut rows, t - 3600, t + 3600);
+        let summary = today(
+            &rows,
+            NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            Some(1000),
+        );
+        assert!(summary.contains(tr!("500 / 1000 (50%)", "500 / 1000 (%50)")));
+        assert!(summary.contains(tr!("70 bpm", "70 atım/dk")));
+        assert!(!summary.contains(tr!("80 bpm", "80 atım/dk")));
+        assert!(summary.contains(tr!("0 h 10 min", "0 sa 10 dk")));
+    }
+}

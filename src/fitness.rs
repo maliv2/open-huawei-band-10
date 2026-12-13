@@ -1,0 +1,844 @@
+use crate::{archive::Record, band::tlv_length};
+use anyhow::{Context, Result, ensure};
+
+pub(crate) fn fields(mut data: &[u8]) -> Result<Vec<(u8, &[u8])>> {
+    let mut fields = Vec::new();
+    while let Some((&tag, remaining)) = data.split_first() {
+        let (length, remaining) = tlv_length(remaining).context(tr!(
+            "Invalid activity response length.",
+            "Aktivite yanıtı uzunluğu geçersiz."
+        ))?;
+        let (value, tail) = remaining.split_at_checked(length).context(tr!(
+            "Incomplete activity response.",
+            "Aktivite yanıtı eksik."
+        ))?;
+        fields.push((tag, value));
+        data = tail;
+    }
+    Ok(fields)
+}
+
+fn field(data: &[u8], expected: u8) -> Result<&[u8]> {
+    fields(data)?
+        .into_iter()
+        .find(|(tag, _)| *tag == expected)
+        .map(|(_, v)| v)
+        .with_context(|| {
+            tr_format!(
+                "Missing field {expected:02X} in activity response.",
+                "Aktivite yanıtında {expected:02X} alanı eksik."
+            )
+        })
+}
+
+pub fn count(data: &[u8]) -> Result<u16> {
+    let container = field(data, 0x81).unwrap_or(data);
+    Ok(u16::from_be_bytes(
+        field(container, 2)?.try_into().context(tr!(
+            "Invalid activity packet count.",
+            "Aktivite paket sayısı geçersiz."
+        ))?,
+    ))
+}
+
+pub fn records(data: &[u8], index: u16, start: u32, end: u32, source: &str) -> Result<Vec<Record>> {
+    let container = field(data, 0x81)?;
+    let actual = u16::from_be_bytes(field(container, 2)?.try_into().context(tr!(
+        "Invalid activity packet number.",
+        "Aktivite paket numarası geçersiz."
+    ))?);
+    ensure!(
+        index == actual,
+        tr!(
+            "Unexpected activity packet from the band.",
+            "Bileklik farklı bir aktivite paketi döndürdü."
+        )
+    );
+    let base = u32::from_be_bytes(field(container, 3)?.try_into().context(tr!(
+        "Invalid activity record date.",
+        "Aktivite kaydının tarihi geçersiz."
+    ))?);
+    let mut records = Vec::new();
+    for (_, item) in fields(container)?
+        .into_iter()
+        .filter(|(tag, _)| *tag == 0x84)
+    {
+        let [offset] = field(item, 5)? else {
+            anyhow::bail!(tr!("Invalid activity time.", "Aktivite saati geçersiz."))
+        };
+        let stamp = base.checked_add(u32::from(*offset) * 60).context(tr!(
+            "Activity date out of range.",
+            "Aktivite tarihi sınır dışında."
+        ))?;
+        if stamp >= start && stamp <= end {
+            let values = features(field(item, 6)?)?;
+            for (kind, unit, value) in values {
+                records.push(Record {
+                    source: source.to_owned(),
+                    kind: kind.to_owned(),
+                    start: i64::from(stamp),
+                    end: i64::from(stamp)
+                        + if kind == "HKQuantityTypeIdentifierStepCount" {
+                            60
+                        } else {
+                            0
+                        },
+                    unit: unit.to_owned(),
+                    value: value.to_string(),
+                });
+            }
+        }
+    }
+    Ok(records)
+}
+
+pub const BAND_SLEEP_KIND: &str = "HuaweiBandSleep";
+pub const BAND_TRUSLEEP_KIND: &str = "HuaweiBandTruSleep";
+pub const BAND_TRUSLEEP_SCORE_KIND: &str = "HuaweiBandTruSleepScore";
+pub const BAND_TRUSLEEP_HRV_KIND: &str = "HuaweiBandTruSleepHrv";
+pub const BAND_STRESS_KIND: &str = "HuaweiBandStress";
+pub const BAND_WORKOUT_KIND: &str = "HuaweiBandWorkout";
+
+pub fn sleep_records(
+    data: &[u8],
+    index: u16,
+    start: u32,
+    end: u32,
+    source: &str,
+) -> Result<Vec<Record>> {
+    let container = field(data, 0x81)?;
+    let actual = u16::from_be_bytes(field(container, 2)?.try_into().context(tr!(
+        "Invalid sleep packet number.",
+        "Uyku paketi numarası geçersiz."
+    ))?);
+    ensure!(
+        index == actual,
+        tr!(
+            "Unexpected sleep packet from the band.",
+            "Bileklik farklı bir uyku paketi döndürdü."
+        )
+    );
+    let mut records = Vec::new();
+    for (_, item) in fields(container)?
+        .into_iter()
+        .filter(|(tag, _)| *tag == 0x83)
+    {
+        let [stage] = field(item, 4)? else {
+            anyhow::bail!(tr!(
+                "Invalid sleep stage field.",
+                "Uyku evresi alanı geçersiz."
+            ))
+        };
+        let [a, b, c, d, e, f] = field(item, 5)? else {
+            anyhow::bail!(tr!(
+                "Invalid sleep time field.",
+                "Uyku saati alanı geçersiz."
+            ))
+        };
+        let stamp = u32::from_be_bytes([*a, *b, *c, *d]);
+        let duration = u32::from(u16::from_be_bytes([*e, *f])) * 60;
+        let finish = stamp.checked_add(duration).context(tr!(
+            "Sleep end time out of range.",
+            "Uyku bitişi sınır dışında."
+        ))?;
+        if duration == 0 || stamp >= end || finish <= start {
+            continue;
+        }
+        records.push(Record {
+            source: source.into(),
+            kind: BAND_SLEEP_KIND.into(),
+            start: i64::from(stamp),
+            end: i64::from(finish),
+            unit: "stage_code".into(),
+            value: stage.to_string(),
+        });
+    }
+    Ok(records)
+}
+
+pub fn sleep_label(code: &str) -> String {
+    match code {
+        "6" => tr!("Light sleep", "Hafif uyku").into(),
+        "7" => tr!("Deep sleep", "Derin uyku").into(),
+        other => tr_format!("Device stage code {other}", "Cihaz evre kodu {other}"),
+    }
+}
+
+pub fn trusleep_label(code: &str) -> String {
+    match code {
+        "1" => tr!("Light sleep", "Hafif uyku").into(),
+        "2" => tr!("REM sleep", "REM uykusu").into(),
+        "3" => tr!("Deep sleep", "Derin uyku").into(),
+        "4" => tr!("Awake", "Uyanık").into(),
+        "5" => tr!("Nap", "Şekerleme").into(),
+        other => tr_format!("TruSleep stage code {other}", "TruSleep evre kodu {other}"),
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct TruSleepSummary {
+    pub fall_asleep_time: Option<u64>,
+    pub bed_time: Option<u64>,
+    pub rising_time: Option<u64>,
+    pub wakeup_time: Option<u64>,
+    pub valid_data: Option<u64>,
+    pub sleep_score: Option<u64>,
+    pub sleep_efficiency: Option<u64>,
+    pub sleep_latency: Option<u64>,
+    pub wake_count: Option<u64>,
+    pub avg_hrv: Option<u64>,
+    pub min_hrv_baseline: Option<u64>,
+    pub max_hrv_baseline: Option<u64>,
+    pub hrv_day_to_baseline: Option<u64>,
+    pub avg_heart_rate: Option<u64>,
+    pub avg_oxygen_saturation: Option<u64>,
+    pub avg_breath_rate: Option<u64>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct TruSleepStage {
+    pub start: i64,
+    pub end: i64,
+    pub stage: u8,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct TruSleepSession {
+    pub start_ts: u32,
+    pub end_ts: u32,
+    pub summary: TruSleepSummary,
+    pub stages: Vec<TruSleepStage>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct TruSleepSequence {
+    pub dict_id: u32,
+    pub file_type: u16,
+    pub file_version: u16,
+    pub sessions: Vec<TruSleepSession>,
+}
+
+fn read_be_uint(bytes: &[u8]) -> Option<u64> {
+    if bytes.is_empty() || bytes.len() > 8 || bytes == [0xbf, 0x80, 0x00, 0x00] {
+        return None;
+    }
+    let mut buf = [0u8; 8];
+    buf[8 - bytes.len()..].copy_from_slice(bytes);
+    Some(u64::from_be_bytes(buf))
+}
+
+fn parse_trusleep_summary(summary: &[u8]) -> Result<TruSleepSummary> {
+    let mut parsed = TruSleepSummary::default();
+    for (_, container) in fields(summary)? {
+        for (_, item) in fields(container)? {
+            let item_fields = fields(item)?;
+            let find = |tag: u8| {
+                item_fields
+                    .iter()
+                    .find(|(t, _)| *t == tag)
+                    .map(|(_, v)| *v)
+                    .unwrap_or(&[])
+            };
+            let Some(dict_id) = read_be_uint(find(0x03)) else {
+                continue;
+            };
+            let data_type = read_be_uint(find(0x04)).unwrap_or(0);
+            let value = match data_type {
+                1..=4 => read_be_uint(find(0x05)),
+                _ => None,
+            };
+            match dict_id {
+                700013686 => parsed.fall_asleep_time = value,
+                700013298 => parsed.bed_time = value,
+                700013973 => parsed.rising_time = value,
+                700013156 => parsed.wakeup_time = value,
+                700013786 => parsed.valid_data = value,
+                700013245 => parsed.sleep_score = value,
+                700013232 => parsed.sleep_efficiency = value,
+                700013713 => parsed.sleep_latency = value,
+                700013635 => parsed.wake_count = value,
+                700013878 => parsed.avg_hrv = value,
+                700013305 => parsed.min_hrv_baseline = value,
+                700013355 => parsed.max_hrv_baseline = value,
+                700013824 => parsed.hrv_day_to_baseline = value,
+                700013580 => parsed.avg_heart_rate = value,
+                700013468 => parsed.avg_oxygen_saturation = value,
+                700013886 => parsed.avg_breath_rate = value,
+                _ => {}
+            }
+        }
+    }
+    Ok(parsed)
+}
+
+fn parse_trusleep_details(details: &[u8], base_time: Option<u64>) -> Vec<TruSleepStage> {
+    let Some(base) = base_time.and_then(|t| i64::try_from((t / 60) * 60).ok()) else {
+        return Vec::new();
+    };
+    let mut stages = Vec::new();
+    let mut cursor = base;
+    for chunk in details.as_chunks::<8>().0 {
+        let duration = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        let stage = chunk[4];
+        if duration == 0 || stage == 0 || !duration.is_multiple_of(60) || duration > 1440 * 60 {
+            continue;
+        }
+        let end = cursor + i64::from(duration);
+        stages.push(TruSleepStage {
+            start: cursor,
+            end,
+            stage,
+        });
+        cursor = end;
+    }
+    stages
+}
+
+pub fn parse_trusleep_sequence(data: &[u8]) -> Result<TruSleepSequence> {
+    ensure!(
+        data.len() >= 32,
+        tr!(
+            "TruSleep sequence file too short.",
+            "TruSleep dizi dosyası çok kısa."
+        )
+    );
+    let dict_id = u32::from_be_bytes([data[4], data[5], data[6], data[7]]);
+    let file_type = u16::from_be_bytes([data[8], data[9]]);
+    let file_version = u16::from_be_bytes([data[10], data[11]]);
+    let mut pos = 32;
+    let mut sessions = Vec::new();
+    while let Some(header) = data.get(pos..pos + 32) {
+        let start_ts = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+        let end_ts = u32::from_be_bytes([header[4], header[5], header[6], header[7]]);
+        let data_version = header[8];
+        let summary_type = header[9];
+        let summary_len = usize::from(u16::from_be_bytes([header[10], header[11]]));
+        let detail_len = usize::try_from(u32::from_be_bytes([
+            header[12], header[13], header[14], header[15],
+        ]))
+        .context(tr!(
+            "Invalid TruSleep detail length.",
+            "TruSleep ayrıntı uzunluğu geçersiz."
+        ))?;
+        pos += 32;
+
+        let summary_bytes = if data_version == 1 {
+            let slice = data.get(pos..pos + summary_len).context(tr!(
+                "Missing TruSleep summary block.",
+                "TruSleep özet bloğu eksik."
+            ))?;
+            pos += summary_len;
+            slice
+        } else {
+            &[]
+        };
+        let detail_bytes = if detail_len > 0 {
+            let slice = data.get(pos..pos + detail_len).context(tr!(
+                "Missing TruSleep stage block.",
+                "TruSleep evre bloğu eksik."
+            ))?;
+            pos += detail_len;
+            slice
+        } else {
+            &[]
+        };
+
+        let summary = if data_version == 1
+            && summary_type == 2
+            && file_type != 2
+            && !summary_bytes.is_empty()
+        {
+            parse_trusleep_summary(summary_bytes)?
+        } else {
+            TruSleepSummary::default()
+        };
+        let base_time = if summary.valid_data.is_some() {
+            summary.bed_time.or(summary.fall_asleep_time)
+        } else {
+            summary.fall_asleep_time
+        }
+        .or_else(|| (start_ts > 0).then_some(u64::from(start_ts)));
+        let stages = parse_trusleep_details(detail_bytes, base_time);
+        sessions.push(TruSleepSession {
+            start_ts,
+            end_ts,
+            summary,
+            stages,
+        });
+    }
+    Ok(TruSleepSequence {
+        dict_id,
+        file_type,
+        file_version,
+        sessions,
+    })
+}
+
+pub fn trusleep_records(data: &[u8], start: u32, end: u32, source: &str) -> Result<Vec<Record>> {
+    if data.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sequence = parse_trusleep_sequence(data)?;
+    let win_start = i64::from(start);
+    let win_end = i64::from(end);
+    let mut records = Vec::new();
+    for session in sequence.sessions {
+        let mut s_start = session
+            .summary
+            .bed_time
+            .or(session.summary.fall_asleep_time)
+            .and_then(|v| i64::try_from(v).ok())
+            .unwrap_or_else(|| i64::from(session.start_ts));
+        let mut s_end = session
+            .summary
+            .rising_time
+            .or(session.summary.wakeup_time)
+            .and_then(|v| i64::try_from(v).ok())
+            .unwrap_or_else(|| i64::from(session.end_ts));
+        if let (Some(first), Some(last)) = (session.stages.first(), session.stages.last()) {
+            if s_start == 0 {
+                s_start = first.start;
+            }
+            if s_end == 0 {
+                s_end = last.end;
+            }
+        }
+        for stage in session.stages {
+            if stage.end <= win_start || stage.start >= win_end {
+                continue;
+            }
+            records.push(Record {
+                source: source.into(),
+                kind: BAND_TRUSLEEP_KIND.into(),
+                start: stage.start,
+                end: stage.end,
+                unit: "stage_code".into(),
+                value: stage.stage.to_string(),
+            });
+        }
+        if s_end > win_start && s_start < win_end && s_start > 0 && s_end >= s_start {
+            if let Some(score) = session.summary.sleep_score.filter(|&s| s > 0) {
+                records.push(Record {
+                    source: source.into(),
+                    kind: BAND_TRUSLEEP_SCORE_KIND.into(),
+                    start: s_start,
+                    end: s_end,
+                    unit: "score".into(),
+                    value: score.to_string(),
+                });
+            }
+            if let Some(hrv) = session.summary.avg_hrv.filter(|&h| h > 0) {
+                records.push(Record {
+                    source: source.into(),
+                    kind: BAND_TRUSLEEP_HRV_KIND.into(),
+                    start: s_start,
+                    end: s_end,
+                    unit: "ms".into(),
+                    value: hrv.to_string(),
+                });
+            }
+        }
+    }
+    Ok(records)
+}
+
+pub fn stress_records(data: &[u8], start: u32, end: u32, source: &str) -> Result<Vec<Record>> {
+    if data.len() < 48 {
+        return Ok(Vec::new());
+    }
+    let version = u16::from_be_bytes([data[10], data[11]]);
+    if version != 3 {
+        return Ok(Vec::new());
+    }
+    let win_start = i64::from(start);
+    let win_end = i64::from(end);
+    let mut records = Vec::new();
+    for entry in data[48..].as_chunks::<66>().0 {
+        let s_start = i64::from(u32::from_be_bytes([entry[0], entry[1], entry[2], entry[3]]));
+        let s_end = i64::from(u32::from_be_bytes([entry[4], entry[5], entry[6], entry[7]]));
+        if s_start == 0 || s_end == 0 || s_end <= win_start || s_start >= win_end {
+            continue;
+        }
+        let score = entry[12];
+        if !(1..=100).contains(&score) {
+            continue;
+        }
+        records.push(Record {
+            source: source.into(),
+            kind: BAND_STRESS_KIND.into(),
+            start: s_start,
+            end: s_end,
+            unit: "score".into(),
+            value: score.to_string(),
+        });
+    }
+    Ok(records)
+}
+
+pub fn workout_numbers(data: &[u8]) -> Result<Vec<u16>> {
+    let items = fields(data)?;
+    if let Some((_, code)) = items.iter().find(|(t, _)| *t == 0x7f) {
+        if *code == [0x00, 0x01, 0x86, 0xa0] {
+            return Ok(Vec::new());
+        }
+        anyhow::bail!(tr_format!(
+            "Band rejected the workout count (0x{}).",
+            "Bileklik antrenman sayısını reddetti (0x{}).",
+            hex::encode_upper(code)
+        ));
+    }
+    let container = field(data, 0x81)?;
+    let count = read_be_uint(field(container, 0x02)?).unwrap_or(0) as usize;
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    let mut numbers = Vec::new();
+    for (_, sub) in fields(container)?.into_iter().filter(|(t, _)| *t == 0x85) {
+        if let Ok(num_bytes) = field(sub, 0x06)
+            && let Some(num) = read_be_uint(num_bytes)
+            && let Ok(num) = u16::try_from(num)
+        {
+            numbers.push(num);
+        }
+    }
+    Ok(numbers)
+}
+
+// Keep the existing on-disk values stable across imports and language changes.
+fn workout_type_label(code: u8) -> &'static str {
+    match code {
+        1 => "Açık alan koşusu",
+        2 => "Yürüyüş",
+        3 => "Açık alan bisikleti",
+        4 => "Koşu bandı",
+        5 => "İç mekan bisikleti",
+        6 => "Havuz yüzmesi",
+        7 => "Açık su yüzmesi",
+        11 => "Doğa yürüyüşü",
+        16 => "Serbest antrenman",
+        20 => "Eliptik",
+        21 => "Kürek",
+        _ => "Antrenman",
+    }
+}
+
+pub fn display_workout(value: &str) -> String {
+    if crate::i18n::turkish() {
+        return value.to_owned();
+    }
+    value
+        .split(" · ")
+        .map(|part| match part {
+            "Açık alan koşusu" => "Outdoor run".to_owned(),
+            "Yürüyüş" => "Walking".to_owned(),
+            "Açık alan bisikleti" => "Outdoor cycling".to_owned(),
+            "Koşu bandı" => "Treadmill".to_owned(),
+            "İç mekan bisikleti" => "Indoor cycling".to_owned(),
+            "Havuz yüzmesi" => "Pool swim".to_owned(),
+            "Açık su yüzmesi" => "Open water swim".to_owned(),
+            "Doğa yürüyüşü" => "Hiking".to_owned(),
+            "Serbest antrenman" => "Free training".to_owned(),
+            "Eliptik" => "Elliptical".to_owned(),
+            "Kürek" => "Rowing".to_owned(),
+            "Antrenman" => "Workout".to_owned(),
+            _ => part
+                .replace("Nabız ", "Heart rate ")
+                .replace("Yük ", "Training load ")
+                .replace(" dk", " min"),
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+pub fn workout_total_record(data: &[u8], source: &str) -> Result<Option<Record>> {
+    let items = fields(data)?;
+    if items.iter().any(|(t, _)| *t == 0x7f) {
+        return Ok(None);
+    }
+    let container = field(data, 0x81)?;
+    let inner = fields(container)?;
+    let find = |tag: u8| {
+        inner
+            .iter()
+            .find(|(t, _)| *t == tag)
+            .and_then(|(_, v)| read_be_uint(v))
+    };
+    let Some(start) = find(0x04).and_then(|v| i64::try_from(v).ok()) else {
+        return Ok(None);
+    };
+    let end = find(0x05)
+        .and_then(|v| i64::try_from(v).ok())
+        .unwrap_or(start);
+    if start == 0 || end < start {
+        return Ok(None);
+    }
+    let wtype = find(0x14).and_then(|v| u8::try_from(v).ok()).unwrap_or(0);
+    let calories = find(0x06);
+    let distance = find(0x07);
+    let hr_range = inner
+        .iter()
+        .find(|(t, _)| *t == 0x0c)
+        .and_then(|(_, v)| (v.len() >= 2).then_some((v[0], v[1])))
+        .filter(|&(min, max)| min > 0 && max >= min);
+    let load = find(0x0d).filter(|&l| l > 0);
+    let duration_s = find(0x12)
+        .or_else(|| find(0x09))
+        .unwrap_or_else(|| (end - start) as u64);
+    let minutes = (duration_s / 60).max(1);
+    let mut summary = vec![
+        workout_type_label(wtype).to_owned(),
+        format!("{minutes} dk"),
+    ];
+    if let Some(dist) = distance.filter(|&d| d > 0) {
+        summary.push(format!("{dist} m"));
+    }
+    if let Some(cal) = calories.filter(|&c| c > 0) {
+        summary.push(format!("{cal} kcal"));
+    }
+    if let Some((min_hr, max_hr)) = hr_range {
+        summary.push(format!("Nabız {min_hr}-{max_hr}"));
+    }
+    if let Some(load) = load {
+        summary.push(format!("Yük {load}"));
+    }
+    Ok(Some(Record {
+        source: source.into(),
+        kind: BAND_WORKOUT_KIND.into(),
+        start,
+        end,
+        unit: "summary".into(),
+        value: summary.join(" · "),
+    }))
+}
+
+fn features(mut data: &[u8]) -> Result<Vec<(&'static str, &'static str, u16)>> {
+    let (&bitmap, tail) = data.split_first().context(tr!(
+        "Missing activity header.",
+        "Aktivite ölçüm başlığı eksik."
+    ))?;
+    data = tail;
+    let mut second = 0;
+    if bitmap & 128 != 0 {
+        let (&more, tail) = data.split_first().context(tr!(
+            "Missing extra activity header.",
+            "Ek aktivite başlığı eksik."
+        ))?;
+        second = more;
+        data = tail;
+    }
+    let mut values = Vec::new();
+    for bit in 0..7 {
+        if bitmap & (1 << bit) == 0 {
+            continue;
+        }
+        let size = if bit >= 5 { 1 } else { 2 };
+        let (value, tail) = data.split_at_checked(size).context(tr!(
+            "Incomplete activity reading.",
+            "Aktivite ölçümü eksik."
+        ))?;
+        data = tail;
+        let value = if size == 1 {
+            u16::from(value[0])
+        } else {
+            u16::from_be_bytes([value[0], value[1]])
+        };
+        match bit {
+            1 if value > 0 => values.push(("HKQuantityTypeIdentifierStepCount", "count", value)),
+            6 if (20..=250).contains(&value) => {
+                values.push(("HKQuantityTypeIdentifierHeartRate", "count/min", value))
+            }
+            _ => {}
+        }
+    }
+    for bit in 0..8 {
+        if second & (1 << bit) == 0 {
+            continue;
+        }
+        let (&value, tail) = data.split_first().context(tr!(
+            "Incomplete extra activity reading.",
+            "Ek aktivite ölçümü eksik."
+        ))?;
+        data = tail;
+        if bit == 0 && (1..=100).contains(&value) {
+            values.push((
+                "HKQuantityTypeIdentifierOxygenSaturation",
+                "%",
+                u16::from(value),
+            ));
+        }
+        if bit == 1 && (20..=250).contains(&value) {
+            values.push((
+                "HKQuantityTypeIdentifierRestingHeartRate",
+                "count/min",
+                u16::from(value),
+            ));
+        }
+    }
+    Ok(values)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn renders_stored_workout_in_app_language() {
+        let stored = "Yürüyüş · 20 dk · 500 m · Nabız 70-90 · Yük 4";
+        assert_eq!(
+            display_workout(stored),
+            tr!(
+                "Walking · 20 min · 500 m · Heart rate 70-90 · Training load 4",
+                "Yürüyüş · 20 dk · 500 m · Nabız 70-90 · Yük 4"
+            )
+        );
+    }
+
+    use super::*;
+
+    #[test]
+    fn sleep_intervals_cross_window_boundary_and_keep_unknown_stages() -> Result<()> {
+        let mut intervals = vec![2, 2, 0, 1];
+        crate::hichain::tlv(&mut intervals, 0x83, &[4, 1, 6, 5, 6, 0, 0, 0, 100, 0, 5]);
+        crate::hichain::tlv(&mut intervals, 0x83, &[4, 1, 19, 5, 6, 0, 0, 1, 144, 0, 1]);
+        let mut packet = Vec::new();
+        crate::hichain::tlv(&mut packet, 0x81, &intervals);
+        let rows = sleep_records(&packet, 1, 180, 500, "Test Band")?;
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].start, rows[0].end), (100, 400));
+        assert_eq!(
+            sleep_label(&rows[0].value),
+            tr!("Light sleep", "Hafif uyku")
+        );
+        assert_eq!(
+            sleep_label(&rows[1].value),
+            tr!("Device stage code 19", "Cihaz evre kodu 19")
+        );
+        assert!(sleep_records(&packet, 0, 180, 500, "Test Band").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn reads_activity_sample_with_two_feature_bitmaps() -> Result<()> {
+        let values = features(&[0xc2, 3, 0, 42, 70, 98, 60])?;
+        assert_eq!(
+            values
+                .iter()
+                .map(|(_, _, value)| *value)
+                .collect::<Vec<_>>(),
+            [42, 70, 98, 60]
+        );
+        assert!(features(&[0xc2, 3, 0, 42, 70, 98]).is_err());
+        assert_eq!(count(&[0x81, 4, 2, 2, 0, 3])?, 3);
+        Ok(())
+    }
+
+    #[test]
+    fn parses_trusleep_sequence_summary_and_stages() -> Result<()> {
+        let mut item1 = Vec::new();
+        crate::hichain::tlv(&mut item1, 0x03, &700013298u32.to_be_bytes());
+        crate::hichain::tlv(&mut item1, 0x04, &[2]);
+        crate::hichain::tlv(&mut item1, 0x05, &1_700_000_040u32.to_be_bytes());
+
+        let mut item2 = Vec::new();
+        crate::hichain::tlv(&mut item2, 0x03, &700013878u32.to_be_bytes());
+        crate::hichain::tlv(&mut item2, 0x04, &[1]);
+        crate::hichain::tlv(&mut item2, 0x05, &[48]);
+
+        let mut item3 = Vec::new();
+        crate::hichain::tlv(&mut item3, 0x03, &700013786u32.to_be_bytes());
+        crate::hichain::tlv(&mut item3, 0x04, &[1]);
+        crate::hichain::tlv(&mut item3, 0x05, &[1]);
+
+        let mut container = Vec::new();
+        crate::hichain::tlv(&mut container, 0x82, &item1);
+        crate::hichain::tlv(&mut container, 0x82, &item2);
+        crate::hichain::tlv(&mut container, 0x82, &item3);
+
+        let mut summary = Vec::new();
+        crate::hichain::tlv(&mut summary, 0x81, &container);
+
+        let mut details = Vec::new();
+        details.extend_from_slice(&600u32.to_le_bytes());
+        details.extend_from_slice(&[1, 0, 0, 0]);
+        details.extend_from_slice(&300u32.to_le_bytes());
+        details.extend_from_slice(&[2, 0, 0, 0]);
+
+        let mut file = Vec::new();
+        file.extend_from_slice(&0u32.to_be_bytes());
+        file.extend_from_slice(&700013u32.to_be_bytes());
+        file.extend_from_slice(&1u16.to_be_bytes());
+        file.extend_from_slice(&1u16.to_be_bytes());
+        file.extend_from_slice(&[0u8; 20]);
+
+        file.extend_from_slice(&1_700_000_000u32.to_be_bytes());
+        file.extend_from_slice(&1_700_000_900u32.to_be_bytes());
+        file.push(1);
+        file.push(2);
+        file.extend_from_slice(&u16::try_from(summary.len())?.to_be_bytes());
+        file.extend_from_slice(&u32::try_from(details.len())?.to_be_bytes());
+        file.extend_from_slice(&[0u8; 16]);
+        file.extend_from_slice(&summary);
+        file.extend_from_slice(&details);
+
+        let parsed = parse_trusleep_sequence(&file)?;
+        assert_eq!(parsed.dict_id, 700013);
+        assert_eq!(parsed.sessions.len(), 1);
+        let session = &parsed.sessions[0];
+        assert_eq!(session.summary.avg_hrv, Some(48));
+        assert_eq!(session.summary.bed_time, Some(1_700_000_040));
+        assert_eq!(session.stages.len(), 2);
+        assert_eq!(session.stages[0].stage, 1);
+        assert_eq!(session.stages[0].start, 1_700_000_040);
+        assert_eq!(session.stages[0].end, 1_700_000_640);
+        assert_eq!(session.stages[1].stage, 2);
+        assert_eq!(
+            trusleep_label(&session.stages[1].stage.to_string()),
+            tr!("REM sleep", "REM uykusu")
+        );
+
+        let rows = trusleep_records(&file, 1_700_000_000, 1_700_001_000, "Test Band")?;
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].kind, BAND_TRUSLEEP_KIND);
+        assert_eq!(rows[1].kind, BAND_TRUSLEEP_KIND);
+        assert_eq!(rows[2].kind, BAND_TRUSLEEP_HRV_KIND);
+        assert_eq!(rows[2].value, "48");
+        assert!(trusleep_records(&[], 0, 100, "Test Band")?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn parses_stress_rri_v3_and_workout_totals() -> Result<()> {
+        let mut rri = vec![0u8; 48];
+        rri[10..12].copy_from_slice(&3u16.to_be_bytes());
+        let mut entry = vec![0u8; 66];
+        entry[0..4].copy_from_slice(&1_700_000_000u32.to_be_bytes());
+        entry[4..8].copy_from_slice(&1_700_000_060u32.to_be_bytes());
+        entry[12] = 54;
+        rri.extend_from_slice(&entry);
+        let stress = stress_records(&rri, 1_700_000_000, 1_700_000_120, "Test Band")?;
+        assert_eq!(stress.len(), 1);
+        assert_eq!(stress[0].kind, BAND_STRESS_KIND);
+        assert_eq!(stress[0].value, "54");
+
+        let mut sub = Vec::new();
+        crate::hichain::tlv(&mut sub, 0x06, &7u16.to_be_bytes());
+        let mut count_inner = Vec::new();
+        crate::hichain::tlv(&mut count_inner, 0x02, &1u16.to_be_bytes());
+        crate::hichain::tlv(&mut count_inner, 0x85, &sub);
+        let mut count_pkt = Vec::new();
+        crate::hichain::tlv(&mut count_pkt, 0x81, &count_inner);
+        assert_eq!(workout_numbers(&count_pkt)?, vec![7]);
+
+        let mut totals_inner = Vec::new();
+        crate::hichain::tlv(&mut totals_inner, 0x04, &1_700_000_000u32.to_be_bytes());
+        crate::hichain::tlv(&mut totals_inner, 0x05, &1_700_001_800u32.to_be_bytes());
+        crate::hichain::tlv(&mut totals_inner, 0x06, &210u32.to_be_bytes());
+        crate::hichain::tlv(&mut totals_inner, 0x07, &4500u32.to_be_bytes());
+        crate::hichain::tlv(&mut totals_inner, 0x12, &1800u32.to_be_bytes());
+        crate::hichain::tlv(&mut totals_inner, 0x14, &[1]);
+        let mut totals_pkt = Vec::new();
+        crate::hichain::tlv(&mut totals_pkt, 0x81, &totals_inner);
+        let rec = workout_total_record(&totals_pkt, "Test Band")?.context("missing workout")?;
+        assert_eq!(rec.kind, BAND_WORKOUT_KIND);
+        assert_eq!(rec.value, "Açık alan koşusu · 30 dk · 4500 m · 210 kcal");
+        Ok(())
+    }
+}

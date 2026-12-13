@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Huawei Band 10 Linux
+Comment=Local health archive for Huawei Band 10
+Comment[tr]=Huawei Band 10 için yerel sağlık arşivi
+Exec=huawei-band-linux
+Icon=bluetooth
+Terminal=false
+Categories=Utility;
+Keywords=Bluetooth;Huawei;Band;Health;
+Keywords[tr]=Bluetooth;Huawei;Band;Sağlık;

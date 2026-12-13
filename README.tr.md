@@ -1,0 +1,113 @@
+# Huawei Band 10 Linux
+
+Rust ve GTK 4 ile geliştirilen, verileri yerel diskte tutan bir Linux masaüstü uygulaması. Yerel arşiv parolasız SQLite kullanır. Uygulama yalnızca otomatik hava durumu için Open-Meteo'ya bağlanır. Düşük bellek kullanımı için varsayılan GTK çizicisi Cairo’dur. Sisteminde başka bir çizici tercih edersen uygulamayı `GSK_RENDERER` ortam değişkeniyle başlatabilirsin.
+
+[English](README.md) · Türkçe
+
+Uygulama İngilizce açılır. Sağ üstteki dişliden **Settings → App language → Türkçe → Apply and restart** seç. Dil tercihi sonraki açılışlarda korunur. Bilekliğin kendi dili ayrı ayarlanır.
+
+## Kurulum
+
+Omarchy ve Arch Linux üzerinde BlueZ, GTK 4, libadwaita, libsecret ve OpenSSL gerekir. Secret Service sağlayıcısı olarak GNOME Keyring veya KWallet kullanabilirsin. BlueZ çalışıyor olmalı.
+
+```bash
+mise exec rust@1.99.1 -- cargo run --release --locked
+```
+
+Rust 1.99.1 veya daha yeni bir sürüm zaten etkinse doğrudan `cargo run --release --locked` kullanabilirsin. Arch Paketini packaging klasöründe `makepkg` ile oluşturabilirsin. Paket `huawei-band-linux` komutunu ve masaüstü menüsü girdisini sağlar.
+
+Debian ve Ubuntu'da geliştirme için güncel Rust, bir C derleyicisi, `pkg-config`, `libgtk-4-dev` (GTK 4.10+), `libadwaita-1-dev` (1.5+), `libdbus-1-dev` ve `libssl-dev` kullan. Çalışma sırasında `bluez` ve `libsecret-tools` gerekir. Fedora'da karşılıkları `gtk4-devel`, `libadwaita-devel`, `dbus-devel` ve `openssl-devel` paketleridir. Sistem anahtarlığı için `secret-tool` komutunu sağlayan libsecret paketini yükle.
+
+## Arşiv ve yedekler
+
+1. **Arşiv** sayfasında iPhone Sağlık uygulamasından aldığın dışa aktarımın içindeki `export.xml` dosyasını seç. Uygulama kaynak adı veya cihaz bilgisinde Huawei geçen kayıtları alır. Aynı arşivi tekrar aktarmak eş kayıtları çoğaltmaz.
+2. Yerel sağlık arşivi parola gerektirmez. Önceki şifreli arşiv varsa uygulama ilk açılışta sistem anahtarlığındaki eski anahtarla kayıtları taşır. Anahtar bulunamazsa yalnızca geçiş için eski parolayı ister.
+3. Ayrı ve en az 12 karakterli bir yedek parolası seç. Otomatik yedek için yerel bir klasör seçtiğinde parola sistem anahtarlığında saklanır. Arşiv açıldığında, eşitleme veya içe aktarma sonrasında yeni ya da düzeltilmiş kayıt varsa günde bir otomatik yedek alınır. Anahtarlık kullanmadan elle yedek alabilirsin.
+4. Diğer Linux bilgisayarda uygulamayı kur. **Şifreli yedekten kayıtları getir** ile `.bandvault` dosyasını aç ve yedek parolasını gir. Geri yükleme kayıtları mevcut arşivle birleştirir. Aynı bileklik ölçümünün değeri farklıysa bilgisayardaki değer korunur.
+5. CSV ve JSON dışa aktarımları şifresizdir. Yedeklemek veya taşımak için `.bandvault` dosyasını kullan.
+
+Veritabanı `$XDG_DATA_HOME/huawei-band-linux/health.sqlite` altında durur. `XDG_DATA_HOME` tanımsızsa `~/.local/share` kullanılır. Yerel anahtarlık kaybolduğunda arşivi bağımsız bir yedeğin parolasıyla geri yükleyebilirsin.
+
+## Uyumluluk
+
+| Özellik | Durum |
+|---|---|
+| Apple Sağlık XML dosyası ve Huawei kayıtlarının içe aktarılması | Uygulandı |
+| Sağlık geçmişi, günlük adım grafiği, antrenman listesi, CSV ve JSON | Uygulandı |
+| Parolasız SQLite arşivi, ayrı parolalı SQLCipher yedek ve birleştirerek geri yükleme | Uygulandı |
+| BlueZ üzerinden Band 10 keşfi, GATT yazılım bilgisi ve Huawei bağlantı parametreleri | Omarchy ve gerçek Band 10 ile doğrulandı |
+| Huawei pil sorgusu | Omarchy ve HiChain ile eşleştirilmiş gerçek Band 10 üzerinde doğrulandı |
+| Hesapsız HiChain eşleştirmesi ve yeniden bağlantı | Gerçek Band 10 ile kullanıcı onayı ve kayıtlı anahtarla yeniden bağlantı doğrulandı |
+| Son 24 saatin aktivite örnekleri | Gerçek Band 10 ile doğrulandı. Cihazın raporladığı adım, nabız, dinlenme nabzı ve SpO₂ |
+| Son 48 saatin temel uyku aralıkları | Gerçek Band 10 ile doğrulandı. Cihaz bildirirse hafif ve derin uyku |
+| TruSleep ayrıntıları, stres, HRV ve antrenman eşitleme | Uygulandı |
+| Alarmlar ve ölçüm ayarları | Etkinleştirme, ekleme, düzenleme, silme ve ölçüm anahtarları |
+| Kadranlar | Yüklü kadranlar, etkinleştirme ve etkin olmayan özel kadranları silme |
+| Hava durumu | Açılışta, şehir seçiminden sonra ve elle eşitlemede anlık, saatlik ve günlük tahmin |
+| Bilekliği bul | Gerçek Band 10 başlatma ve durdurma komutlarını kabul etti |
+| Bildirim | Elle gönderme gerçek Band 10 ile doğrulandı |
+| Nabız ölçümü | `0x19` RRI akışından tek seferlik ölçüm, arşiv kaydı ve son kayıtlı nabız yedeği |
+| Ekran, bileklik ve profil | Bilek seçimi, saat/tarih biçimi, çevirme/kopma/takılı değilken susturma, boy/kilo/doğum/cinsiyet ve adım hedefi (komut desteğine bağlı) |
+
+Önce Band 10’u Omarchy Bluetooth menüsünden eşleştir. İlk kurulumda **Bileklik → HiChain eşleştirmesini başlat** düğmesini kullan ve bileklikteki onayı kabul et. HiChain anahtarı sistem anahtarlığında saklanır. Uygulama sonraki açılışlarda eşleşmiş bilekliği bulunca sağlığı, saati, alarmları ve kadranları otomatik eşitler. Elle yenilemek için **Bileklik → Tümünü eşitle** düğmesini kullan. **Sağlık** sekmesinde bileklikten gelen adımlar ve Apple Sağlık arşivindeki adımlar ayrı grafiklerde gösterilir.
+
+**Bileklik → Tek bir veri türünü eşitle → Seçileni eşitle** ile yalnızca aktivite (24 saat), temel uyku (48 saat), TruSleep (7 gün), stres (7 gün) veya antrenmanları (30 gün) aktarabilirsin. Bu işlem saat ve hava durumunu değiştirmez. Toplu eşitleme yarıda kesilirse tamamlanmış kategoriler kaydedilir.
+
+Uygulama açıkken HiChain oturumu korunur. Bağlantı kesilirse uygulama yeniden bağlanmayı dener. **Bileklik** sayfasında durumu görebilirsin. Kopma uyarısı daha önce açıldıysa yeniden bağlantıdaki toplu eşitlemenin ardından ayar tekrar gönderilir. Bileklikteki telefon simgesi Huawei Health bağlantısını da yansıtır. Linux ile veri aktarımı çalışırken simge gri kalabilir.
+
+**Sağlık** başlangıçta son yedi günü gösterir. Grafik üzerinde gezinerek bir güne ait değeri inceleyebilir veya **Değerleri listele** bölümünü açabilirsin. Bugün filtresinde adımlar ve ölçümler saatlik, uyku günlük gösterilir. Boşluklar veri olmayan zamanlardır.
+
+**Bugün** sekmesi bileklikten alınan adımları, hedef ilerlemesini, son ölçümleri, o güne düşen uykuyu ve antrenman sayısını gösterir. **Bileklik → Kişisel bilgiler ve hedef** bölümünde adım hedefini kişisel bilgileri göndermeden değiştirebilirsin. **Sağlık** sekmesinde dinlenme nabzı ve SpO₂ için günlük ortalamalar da bulunur. Uyku süreleri gece yarısında günlere ayrılır. Çakışan sürelerde TruSleep önceliklidir. Uyanık ve bilinmeyen evreler toplam uyku süresine eklenmez.
+
+**Bileklik → Alarmlar** bölümünde alarm ekleyebilir, silebilir veya adını, saatini ve tekrar günlerini düzenleyebilirsin. Gün seçilmezse alarm bir kez çalar.
+
+**Bileklik → Bilekliği bul · 5 sn** uyarıyı başlatır. Beş saniye sonra uygulama durdurma komutunu gönderir. Erken kapatmak veya durdurmayı tekrar denemek için **Uyarıyı kapat** düğmesine bas. Bu sırada uygulamayı açık tut.
+
+Deneysel müzik kontrolünü açmak için uygulama kapalıyken `HUAWEI_BAND_MUSIC=1 cargo run --locked` kullan. MPRIS destekli bir müzik oynatıcısında parça başlat. **Bileklik** sayfasının sonundaki sanatçı ve şarkı alanlarını boş bırakıp **Başlat** düğmesine bas. Oturum boyunca Bluetooth diğer işlemlere kapalıdır. Bileklikte Müzik ekranından çıkıp geri döndüğünde parça bilgisi yeniden istenebilir. Oturumu tamamen kapatmak için uygulamada **Durdur** düğmesine bas.
+
+**Bileklik → Nabız ölçümü** bölümünde **Nabzı ölç** düğmesi 60 saniyeye kadar sürebilen tek seferlik ölçüm başlatır. Yeterli geçerli kalp atımı (`sqi > 0`) toplandığında aykırı aralıkları medyan çevresinde süzerek ortalamayı hesaplar ve yerel sağlık arşivine ekler. Geçerli sinyal alınamazsa son 30 dakikanın kayıtlı nabız örneğini gösterir. **Durdur** ile ölçümü erken sonlandırabilirsin.
+
+**Kadranlar** sekmesinde yüklü ve etkin kadranları görebilirsin. Etkin olmayan özel kadranları bu sekmeden silebilirsin.
+
+**Bileklik → Bileklik dili** bölümünde menü dilini ve ölçü birimini seçip **Uygula** düğmesine bas. Bu bölüm dil komutunu destekleyen bilekliklerde görünür.
+
+**Bileklik → Ölçüm ayarları** altındaki anahtarlar uygulamanın bilekliğe gönderdiği son onaylı ayarı gösterir. İlk kullanımda açma veya kapatma tercihini seçebilirsin.
+
+### Otomatik hava durumu
+
+**Bileklik → Hava durumu → Şehir seç** bölümünde şehri ara ve sonuçlardan seç. Yeni şehrin tahmini bilgisayarda görünür. Bileklik ekranındaki değişiklik gecikebildiği için uygulama aynı tahmini kısa aralıklarla üç kez gönderir. Yeni bir şehir seçersen önceki şehrin bekleyen gönderimleri iptal edilir. Uygulama güncel koşulları, 24 saatlik tahmini ve bugün dahil sekiz günlük tahmini açılışta ve **Tümünü eşitle** işleminde de yeniler. Uygulama açıkken 30 dakikada bir yenileme denenir. Yalnızca hava durumunu göndermek için **Şimdi yenile** düğmesine bas. Bu özellik `curl` kullanır. Hava verisi ve şehir araması [Open-Meteo](https://open-meteo.com/) tarafından sağlanır.
+
+### Yerel hava durumu verisi
+
+Şehir ayarı boşsa uygulama eşitleme sırasında sağlık veritabanının yanındaki `weather.json` dosyasını okur. Varsayılan konum `~/.local/share/huawei-band-linux/weather.json` olur. Bu dosyayı yerel hava durumu kaynağın güncelleyebilir. Örnekteki konumu, sıcaklıkları ve gözlem zamanını kendi verinle doldur.
+
+```json
+{
+  "location": "İstanbul",
+  "current_c": 9,
+  "low_c": 6,
+  "high_c": 11,
+  "condition": "cloudy",
+  "observed_at": "2026-12-12T10:00:00+03:00"
+}
+```
+
+`condition` için `clear`, `partly_cloudy`, `cloudy`, `rain`, `thunderstorm`, `snow` veya `fog` kullanılabilir. Günlük en düşük ve en yüksek sıcaklık alanları isteğe bağlıdır.
+
+## Açık kalan özellikler
+
+| Özellik | Durum |
+|---|---|
+| Özel `.hwt` kadranı yükleme | Test edilen Band 10 yazılımı dosya yükleme komutunu bildirmedi |
+| Rahatsız etme ve akıllı alarm | Test edilen Band 10 komutları bildirmedi veya yanıtlamadı |
+| Canlı müzik | Deneysel ve varsayılan olarak gizli. Son cihaz testinde çalışmadı. Ekrana dönüşte 0x000186A4 hatası görülebiliyor |
+| Bağlantı kopma uyarısı | Bluetooth kapatıldığında bileklik son testte titremedi |
+| Anlık nabız | Ölçüm başarısız olabiliyor. Bu durumda gösterilen kayıt eski bir örnektir |
+| Sürüm denetimi | Proje için yayımlanmış bir sürüm kaynağı gerekiyor |
+| Mobil istemci | Ayrı uygulama çalışması |
+
+## Geliştirme
+
+`cargo test --locked` şifreli yedeğin doğrulanmasını, yanlış parolayı, bozuk yedeği, XML işleminin geri alınmasını, kayıt tekrarını ve Huawei pil paketi doğrulamasını sınar. Varsayılan testler gerçek cihaza bağlanmaz. Tek bir Band 10 BlueZ ile eşleştirilmişse, yazılım ve Huawei bağlantı parametrelerini canlı olarak sınamak için `cargo test --locked paired_band_status -- --ignored --nocapture` komutunu kullanabilirsin.
+
+Lisans AGPL-3.0-or-later. Protokol kaynakları [NOTICE](NOTICE) dosyasında.
