@@ -81,6 +81,8 @@ fn append_days(rows: &mut Vec<Record>, stage: &Record, mut start: i64, end: i64)
 
 pub fn today(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> String {
     let mut steps = None;
+    let mut calories = None;
+    let mut distance_m = None;
     let mut sleep = 0;
     let mut workouts = 0;
     let mut latest = BTreeMap::new();
@@ -102,6 +104,22 @@ pub fn today(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> String {
             "HKQuantityTypeIdentifierStepCount" if row.unit == "count" => {
                 if let Ok(n) = row.value.parse::<u32>() {
                     *steps.get_or_insert(0u64) += u64::from(n);
+                }
+            }
+            "HKQuantityTypeIdentifierActiveEnergyBurned" if row.unit == "kcal" => {
+                if let Ok(n) = row.value.parse::<f64>()
+                    && n.is_finite()
+                    && n >= 0.0
+                {
+                    *calories.get_or_insert(0.0f64) += n;
+                }
+            }
+            "HKQuantityTypeIdentifierDistanceWalkingRunning" if row.unit == "m" => {
+                if let Ok(n) = row.value.parse::<f64>()
+                    && n.is_finite()
+                    && n >= 0.0
+                {
+                    *distance_m.get_or_insert(0.0f64) += n;
                 }
             }
             BAND_WORKOUT_KIND => workouts += 1,
@@ -136,6 +154,23 @@ pub fn today(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> String {
             ),
             None => tr_format!("Steps · {n}", "Adım · {n}"),
         });
+    }
+    if let Some(kcal) = calories.filter(|&c| c > 0.0) {
+        lines.push(tr_format!(
+            "Calories · {:.0} kcal",
+            "Kalori · {:.0} kcal",
+            kcal
+        ));
+    }
+    if let Some(m) = distance_m.filter(|&d| d > 0.0) {
+        if m >= 1000.0 {
+            lines.push(
+                tr_format!("Distance · {:.2} km", "Mesafe · {:.2} km", m / 1000.0)
+                    .replace('.', tr!(".", ",")),
+            );
+        } else {
+            lines.push(tr_format!("Distance · {:.0} m", "Mesafe · {:.0} m", m));
+        }
     }
     lines.extend(latest.into_values());
     if sleep > 0 {
@@ -210,6 +245,24 @@ mod tests {
         let mut rows = vec![
             sample("HKQuantityTypeIdentifierStepCount", "500", t, t + 60),
             sample("HKQuantityTypeIdentifierStepCount", "100", t - 60, t),
+            Record {
+                unit: "kcal".into(),
+                ..sample(
+                    "HKQuantityTypeIdentifierActiveEnergyBurned",
+                    "18.50",
+                    t,
+                    t + 60,
+                )
+            },
+            Record {
+                unit: "m".into(),
+                ..sample(
+                    "HKQuantityTypeIdentifierDistanceWalkingRunning",
+                    "1250",
+                    t,
+                    t + 60,
+                )
+            },
             sample("HKQuantityTypeIdentifierHeartRate", "70", t + 100, t + 100),
             sample("HKQuantityTypeIdentifierHeartRate", "80", t + 60, t + 60),
             sample(BAND_SLEEP_KIND, "7", t - 600, t + 600),
@@ -224,6 +277,11 @@ mod tests {
             Some(1000),
         );
         assert!(summary.contains(tr!("500 / 1000 (50%)", "500 / 1000 (%50)")));
+        assert!(
+            summary.contains(tr!("Calories · 18 kcal", "Kalori · 18 kcal"))
+                || summary.contains(tr!("Calories · 19 kcal", "Kalori · 19 kcal"))
+        );
+        assert!(summary.contains(tr!("Distance · 1.25 km", "Mesafe · 1,25 km")));
         assert!(summary.contains(tr!("70 bpm", "70 atım/dk")));
         assert!(!summary.contains(tr!("80 bpm", "80 atım/dk")));
         assert!(summary.contains(tr!("0 h 10 min", "0 sa 10 dk")));

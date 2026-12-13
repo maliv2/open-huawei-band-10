@@ -42,7 +42,7 @@ Veritabanı `$XDG_DATA_HOME/huawei-band-linux/health.sqlite` altında durur. `XD
 | BlueZ üzerinden Band 10 keşfi, GATT yazılım bilgisi ve Huawei bağlantı parametreleri | Omarchy ve gerçek Band 10 ile doğrulandı |
 | Huawei pil sorgusu | Omarchy ve HiChain ile eşleştirilmiş gerçek Band 10 üzerinde doğrulandı |
 | Hesapsız HiChain eşleştirmesi ve yeniden bağlantı | Gerçek Band 10 ile kullanıcı onayı ve kayıtlı anahtarla yeniden bağlantı doğrulandı |
-| Son 24 saatin aktivite örnekleri | Gerçek Band 10 ile doğrulandı. Cihazın raporladığı adım, nabız, dinlenme nabzı ve SpO₂ |
+| Son 24 saatin aktivite örnekleri | Gerçek Band 10 ile doğrulandı. Cihazın raporladığı adım, kalori, mesafe, nabız, dinlenme nabzı ve SpO₂ |
 | Son 48 saatin temel uyku aralıkları | Gerçek Band 10 ile doğrulandı. Cihaz bildirirse hafif ve derin uyku |
 | TruSleep ayrıntıları, stres, HRV ve antrenman eşitleme | Uygulandı |
 | Alarmlar ve ölçüm ayarları | Etkinleştirme, ekleme, düzenleme, silme ve ölçüm anahtarları |

@@ -3711,6 +3711,8 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
     let mut health_count = 0;
     let mut workout_count = 0;
     let mut band_steps = BTreeMap::new();
+    let mut band_calories = BTreeMap::new();
+    let mut band_distance = BTreeMap::new();
     let mut imported_steps = BTreeMap::new();
     let mut hr_by_day: BTreeMap<i32, (f64, usize)> = BTreeMap::new();
     let mut stress_by_day: BTreeMap<i32, (f64, usize)> = BTreeMap::new();
@@ -3811,6 +3813,24 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
             };
             *days.entry(bucket).or_insert(0.0) += value;
         }
+        if row.source.starts_with("HUAWEI Band 10 (")
+            && row.kind == "HKQuantityTypeIdentifierActiveEnergyBurned"
+            && row.unit == "kcal"
+            && let Ok(value) = row.value.parse::<f64>()
+            && value.is_finite()
+            && value >= 0.0
+        {
+            *band_calories.entry(bucket).or_insert(0.0) += value;
+        }
+        if row.source.starts_with("HUAWEI Band 10 (")
+            && row.kind == "HKQuantityTypeIdentifierDistanceWalkingRunning"
+            && row.unit == "m"
+            && let Ok(value) = row.value.parse::<f64>()
+            && value.is_finite()
+            && value >= 0.0
+        {
+            *band_distance.entry(bucket).or_insert(0.0) += value;
+        }
         let series = match row.kind.as_str() {
             "HKQuantityTypeIdentifierHeartRate" => Some(&mut hr_by_day),
             "HKQuantityTypeIdentifierRestingHeartRate" => Some(&mut resting_by_day),
@@ -3838,6 +3858,10 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
         if lines.len() < 100 {
             let kind = match row.kind.as_str() {
                 "HKQuantityTypeIdentifierStepCount" => tr!("Steps", "Adım"),
+                "HKQuantityTypeIdentifierActiveEnergyBurned" => {
+                    tr!("Active calories", "Aktif kalori")
+                }
+                "HKQuantityTypeIdentifierDistanceWalkingRunning" => tr!("Distance", "Mesafe"),
                 "HKQuantityTypeIdentifierHeartRate" => tr!("Heart rate", "Nabız"),
                 "HKQuantityTypeIdentifierRestingHeartRate" => {
                     tr!("Resting heart rate", "Dinlenme nabzı")
@@ -3900,6 +3924,18 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
             Metric::Steps,
             band_steps,
             (0.19, 0.52, 0.86),
+        ),
+        (
+            tr!("Calories · Band (kcal)", "Kalori · Bileklik (kcal)"),
+            Metric::Calories,
+            band_calories,
+            (0.90, 0.43, 0.19),
+        ),
+        (
+            tr!("Distance · Band", "Mesafe · Bileklik"),
+            Metric::Distance,
+            band_distance,
+            (0.18, 0.64, 0.45),
         ),
         (
             tr!("Average heart rate · bpm", "Ortalama nabız · atım/dk"),

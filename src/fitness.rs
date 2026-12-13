@@ -78,13 +78,18 @@ pub fn records(data: &[u8], index: u16, start: u32, end: u32, source: &str) -> R
                     kind: kind.to_owned(),
                     start: i64::from(stamp),
                     end: i64::from(stamp)
-                        + if kind == "HKQuantityTypeIdentifierStepCount" {
+                        + if matches!(
+                            kind,
+                            "HKQuantityTypeIdentifierStepCount"
+                                | "HKQuantityTypeIdentifierActiveEnergyBurned"
+                                | "HKQuantityTypeIdentifierDistanceWalkingRunning"
+                        ) {
                             60
                         } else {
                             0
                         },
                     unit: unit.to_owned(),
-                    value: value.to_string(),
+                    value,
                 });
             }
         }
@@ -611,7 +616,7 @@ pub fn workout_total_record(data: &[u8], source: &str) -> Result<Option<Record>>
     }))
 }
 
-fn features(mut data: &[u8]) -> Result<Vec<(&'static str, &'static str, u16)>> {
+fn features(mut data: &[u8]) -> Result<Vec<(&'static str, &'static str, String)>> {
     let (&bitmap, tail) = data.split_first().context(tr!(
         "Missing activity header.",
         "Aktivite ölçüm başlığı eksik."
@@ -643,10 +648,27 @@ fn features(mut data: &[u8]) -> Result<Vec<(&'static str, &'static str, u16)>> {
             u16::from_be_bytes([value[0], value[1]])
         };
         match bit {
-            1 if value > 0 => values.push(("HKQuantityTypeIdentifierStepCount", "count", value)),
-            6 if (20..=250).contains(&value) => {
-                values.push(("HKQuantityTypeIdentifierHeartRate", "count/min", value))
-            }
+            1 if value > 0 => values.push((
+                "HKQuantityTypeIdentifierStepCount",
+                "count",
+                value.to_string(),
+            )),
+            // Huawei 0x07/0x0B reports per-minute active energy in 0.01 kcal (10 cal) units.
+            2 if value > 0 => values.push((
+                "HKQuantityTypeIdentifierActiveEnergyBurned",
+                "kcal",
+                format!("{:.2}", f64::from(value) / 100.0),
+            )),
+            3 if value > 0 => values.push((
+                "HKQuantityTypeIdentifierDistanceWalkingRunning",
+                "m",
+                value.to_string(),
+            )),
+            6 if (20..=250).contains(&value) => values.push((
+                "HKQuantityTypeIdentifierHeartRate",
+                "count/min",
+                value.to_string(),
+            )),
             _ => {}
         }
     }
@@ -663,14 +685,14 @@ fn features(mut data: &[u8]) -> Result<Vec<(&'static str, &'static str, u16)>> {
             values.push((
                 "HKQuantityTypeIdentifierOxygenSaturation",
                 "%",
-                u16::from(value),
+                value.to_string(),
             ));
         }
         if bit == 1 && (20..=250).contains(&value) {
             values.push((
                 "HKQuantityTypeIdentifierRestingHeartRate",
                 "count/min",
-                u16::from(value),
+                value.to_string(),
             ));
         }
     }
@@ -721,9 +743,27 @@ mod tests {
         assert_eq!(
             values
                 .iter()
-                .map(|(_, _, value)| *value)
+                .map(|(_, _, value)| value.as_str())
                 .collect::<Vec<_>>(),
-            [42, 70, 98, 60]
+            ["42", "70", "98", "60"]
+        );
+        // bitmap 0x0e = steps (0x02) + calories (0x04) + distance (0x08)
+        let active = features(&[0x0e, 0, 100, 1, 88, 0, 61])?;
+        assert_eq!(
+            active,
+            vec![
+                ("HKQuantityTypeIdentifierStepCount", "count", "100".into()),
+                (
+                    "HKQuantityTypeIdentifierActiveEnergyBurned",
+                    "kcal",
+                    "3.44".into()
+                ),
+                (
+                    "HKQuantityTypeIdentifierDistanceWalkingRunning",
+                    "m",
+                    "61".into()
+                ),
+            ]
         );
         assert!(features(&[0xc2, 3, 0, 42, 70, 98]).is_err());
         assert_eq!(count(&[0x81, 4, 2, 2, 0, 3])?, 3);

@@ -4,6 +4,8 @@ use chrono::NaiveDate;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Metric {
     Steps,
+    Calories,
+    Distance,
     Pulse,
     Oxygen,
     Stress,
@@ -14,6 +16,14 @@ impl Metric {
     fn value(self, n: f64) -> String {
         match self {
             Self::Steps => tr_format!("{n:.0} steps", "{n:.0} adım"),
+            Self::Calories => format!("{n:.0} kcal"),
+            Self::Distance => {
+                if n >= 1000.0 {
+                    format!("{:.2} km", n / 1000.0)
+                } else {
+                    format!("{n:.0} m")
+                }
+            }
             Self::Pulse => tr_format!("{n:.1} bpm", "{n:.1} atım/dk"),
             Self::Oxygen => tr_format!("{n:.1}%", "%{n:.1}"),
             Self::Stress => tr_format!("{n:.1} points", "{n:.1} puan"),
@@ -28,7 +38,7 @@ impl Metric {
     }
     fn axis(self, low: f64, high: f64) -> (f64, f64) {
         let floor = match self {
-            Self::Steps | Self::Sleep => 0.,
+            Self::Steps | Self::Calories | Self::Distance | Self::Sleep => 0.,
             _ => (low - (high - low).max(4.) * 0.2).floor().max(0.),
         };
         let step = ((high - floor) / 4.).ceil().max(1.);
