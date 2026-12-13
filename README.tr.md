@@ -44,7 +44,7 @@ Veritabanı `$XDG_DATA_HOME/huawei-band-linux/health.sqlite` altında durur. `XD
 | Hesapsız HiChain eşleştirmesi ve yeniden bağlantı | Gerçek Band 10 ile kullanıcı onayı ve kayıtlı anahtarla yeniden bağlantı doğrulandı |
 | Son 24 saatin aktivite örnekleri | Gerçek Band 10 ile doğrulandı. Cihazın raporladığı adım, kalori, mesafe, nabız, dinlenme nabzı ve SpO₂ |
 | Son 48 saatin temel uyku aralıkları | Gerçek Band 10 ile doğrulandı. Cihaz bildirirse hafif ve derin uyku |
-| TruSleep ayrıntıları, stres, HRV ve antrenman eşitleme | Uygulandı |
+| TruSleep ayrıntıları, stres, duygu durumu, HRV ve antrenman eşitleme | Uygulandı |
 | Alarmlar ve ölçüm ayarları | Etkinleştirme, ekleme, düzenleme, silme ve ölçüm anahtarları |
 | Kadranlar | Yüklü kadranlar, etkinleştirme ve etkin olmayan özel kadranları silme |
 | Hava durumu | Açılışta, şehir seçiminden sonra ve elle eşitlemede anlık, saatlik, günlük tahmin ve gündoğumu/günbatımı |

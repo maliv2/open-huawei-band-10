@@ -346,6 +346,7 @@ pub enum SyncKind {
     Sleep,
     TruSleep,
     Stress,
+    Emotions,
     Workouts,
 }
 
@@ -354,7 +355,7 @@ impl SyncKind {
         match self {
             Self::Activity => 24,
             Self::Sleep => 48,
-            Self::TruSleep | Self::Stress => 168,
+            Self::TruSleep | Self::Stress | Self::Emotions => 168,
             Self::Workouts => 720,
         }
     }
@@ -420,6 +421,7 @@ pub struct MeasurementSupport {
     pub auto_hr: bool,
     pub auto_spo2: bool,
     pub auto_stress: bool,
+    pub emotion: bool,
     pub activity_reminder: bool,
     pub notifications: bool,
     pub weather: bool,
@@ -453,6 +455,7 @@ pub enum MeasurementSetting {
     AutoHeartRate,
     AutoSpo2,
     AutoStress,
+    Emotion,
     ActivityReminder,
     ActivateOnLift,
     DoNotDisturb,
@@ -2022,10 +2025,19 @@ async fn read_features_on_channel(channel: &mut Channel, key: &[u8]) -> Result<D
         &[0x04, 0x09, 0x0a, 0x0b, 0x0c, 0x1a, 0x1b, 0x37],
     )
     .await;
-    let find_device = dev_cmds.contains(&0x37)
-        && exchange_decrypted(channel, key, 1, 0x37, &[1, 0])
+    let expand = if dev_cmds.contains(&0x37) {
+        exchange_decrypted(channel, key, 1, 0x37, &[1, 0])
             .await
-            .is_ok_and(|reply| supports_find_device(&reply));
+            .ok()
+    } else {
+        None
+    };
+    let find_device = expand
+        .as_deref()
+        .is_some_and(|reply| supports_find_device(reply));
+    let emotion = expand
+        .as_deref()
+        .is_some_and(|reply| extended_capability(reply, 83) && extended_capability(reply, 206));
     let alarms = supported_commands(channel, key, 8, &[2, 4]).await;
     let fitness_cmds =
         supported_commands(channel, key, 0x07, &[0x01, 0x02, 0x07, 0x16, 0x17, 0x24]).await;
@@ -2045,6 +2057,7 @@ async fn read_features_on_channel(channel: &mut Channel, key: &[u8]) -> Result<D
         auto_hr: fitness_cmds.contains(&0x17),
         auto_spo2: fitness_cmds.contains(&0x24),
         auto_stress: stress_cmds.contains(&0x09),
+        emotion,
         activity_reminder: fitness_cmds.contains(&0x07),
         notifications: notify_cmds.contains(&0x01),
         weather: weather_cmds.contains(&0x01),
@@ -2745,6 +2758,7 @@ async fn set_measurement_on_channel(
         MeasurementSetting::AutoHeartRate => (0x07, 0x17, vec![0x01, 0x01, u8::from(enabled)]),
         MeasurementSetting::AutoSpo2 => (0x07, 0x24, vec![0x01, 0x01, u8::from(enabled)]),
         MeasurementSetting::AutoStress => (0x20, 0x09, vec![0x01, 0x01, u8::from(enabled)]),
+        MeasurementSetting::Emotion => (0x37, 0x01, emotion_config_payload(enabled)),
         MeasurementSetting::ActivityReminder => {
             let mut inner = Vec::new();
             hichain::tlv(&mut inner, 0x02, &[u8::from(enabled)]);
@@ -3409,6 +3423,7 @@ async fn download_all(
         (SyncKind::Sleep, tr!("Sleep", "Uyku")),
         (SyncKind::TruSleep, "TruSleep"),
         (SyncKind::Stress, tr!("Stress", "Stres")),
+        (SyncKind::Emotions, tr!("Emotions", "Duygu durumu")),
         (SyncKind::Workouts, tr!("Workouts", "Antrenmanlar")),
     ] {
         let window = SyncWindow {
@@ -3439,8 +3454,242 @@ async fn download_window(
         SyncKind::Activity | SyncKind::Sleep => download_health(channel, key, window).await,
         SyncKind::TruSleep => download_trusleep(channel, key, window).await,
         SyncKind::Stress => download_stress(channel, key, window).await,
+        SyncKind::Emotions => download_emotions(channel, key, window).await,
         SyncKind::Workouts => download_workouts(channel, key, window).await,
     }
+}
+
+const SVC_P2P: u8 = 0x34;
+const P2P_CMD: u8 = 0x01;
+const P2P_FILESYNC: &str = "hw.watch.health.filesync";
+const P2P_DICT_MODULE: &str = "hw.unitedevice.datadictionarysync";
+const EMOTION_CONFIG_ID: u32 = 900_500_028;
+
+fn emotion_config_payload(enabled: bool) -> Vec<u8> {
+    let mut req = Vec::new();
+    hichain::tlv(&mut req, 1, b"hw.health.emotion");
+    hichain::tlv(&mut req, 2, b"hw.watch.health.emotion");
+    let mut item = Vec::new();
+    hichain::tlv(&mut item, 5, &EMOTION_CONFIG_ID.to_be_bytes());
+    hichain::tlv(&mut item, 6, &[1]);
+    hichain::tlv(&mut item, 7, &[1, 1, u8::from(enabled)]);
+    let mut list = Vec::new();
+    hichain::tlv(&mut list, 0x84, &item);
+    hichain::tlv(&mut req, 0x83, &list);
+    req
+}
+
+#[allow(clippy::too_many_arguments)]
+fn p2p_command_payload(
+    cmd: u8,
+    seq: u16,
+    src: &str,
+    dst: &str,
+    src_fp: Option<&str>,
+    dst_fp: Option<&str>,
+    data: Option<&[u8]>,
+    code: Option<u32>,
+) -> Vec<u8> {
+    let mut req = Vec::new();
+    hichain::tlv(&mut req, 0x01, &[cmd]);
+    hichain::tlv(&mut req, 0x02, &seq.to_be_bytes());
+    hichain::tlv(&mut req, 0x03, src.as_bytes());
+    hichain::tlv(&mut req, 0x04, dst.as_bytes());
+    if cmd == 2 {
+        if let Some(fp) = src_fp {
+            hichain::tlv(&mut req, 0x05, fp.as_bytes());
+        }
+        if let Some(fp) = dst_fp {
+            hichain::tlv(&mut req, 0x06, fp.as_bytes());
+        }
+    }
+    if let Some(bytes) = data
+        && !bytes.is_empty()
+    {
+        hichain::tlv(&mut req, 0x07, bytes);
+    }
+    if cmd == 3
+        && let Some(code) = code
+    {
+        hichain::tlv(&mut req, 0x08, &code.to_be_bytes());
+    }
+    req
+}
+
+struct P2pMessage {
+    cmd: u8,
+    seq: u16,
+    src: String,
+    dst: String,
+    data: Vec<u8>,
+    code: u32,
+}
+
+fn parse_p2p_response(plain: &[u8]) -> Result<P2pMessage> {
+    let fields = fitness::fields(plain)?;
+    let cmd = find_tlv(&fields, 0x01)
+        .and_then(|v| v.first().copied())
+        .context("Missing P2P cmd")?;
+    let seq = find_tlv(&fields, 0x02)
+        .and_then(be_uint)
+        .and_then(|v| u16::try_from(v).ok())
+        .context("Missing P2P seq")?;
+    let src = find_tlv(&fields, 0x03)
+        .map(|v| String::from_utf8_lossy(v).into_owned())
+        .unwrap_or_default();
+    let dst = find_tlv(&fields, 0x04)
+        .map(|v| String::from_utf8_lossy(v).into_owned())
+        .unwrap_or_default();
+    let data = find_tlv(&fields, 0x07).unwrap_or_default().to_vec();
+    let code = find_tlv(&fields, 0x08).and_then(be_uint).unwrap_or(0);
+    Ok(P2pMessage {
+        cmd,
+        seq,
+        src,
+        dst,
+        data,
+        code,
+    })
+}
+
+fn dict_class_bytes(class: u32) -> Vec<u8> {
+    let bytes = class.to_be_bytes();
+    let first = bytes.iter().position(|&b| b != 0).unwrap_or(3);
+    bytes[first..].to_vec()
+}
+
+async fn recv_p2p(channel: &mut Channel, key: &[u8], wait: Duration) -> Result<Option<P2pMessage>> {
+    let deadline = Instant::now() + wait;
+    while Instant::now() < deadline {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let Ok(Some(frame)) = timeout(remaining, channel.stream.next()).await else {
+            return Ok(None);
+        };
+        if frame.get(3..6) != Some(&[0, SVC_P2P, P2P_CMD]) {
+            let _ = channel.handle_event(&frame).await;
+            continue;
+        }
+        let plain = decrypt_service_frame(key, &frame, SVC_P2P, P2P_CMD)?
+            .unwrap_or_else(|| Zeroizing::new(frame[6..frame.len().saturating_sub(2)].to_vec()));
+        if let Ok(msg) = parse_p2p_response(&plain) {
+            return Ok(Some(msg));
+        }
+    }
+    Ok(None)
+}
+
+async fn download_emotions(
+    channel: &mut Channel,
+    key: &[u8],
+    window: &SyncWindow,
+) -> Result<Vec<Record>> {
+    let mut seq = 1u16;
+    let ping = p2p_command_payload(
+        1,
+        seq,
+        "com.huawei.health",
+        P2P_FILESYNC,
+        None,
+        None,
+        None,
+        None,
+    );
+    channel
+        .send(encrypted_packet(key, SVC_P2P, P2P_CMD, &ping)?)
+        .await?;
+    let mut ping_ok = false;
+    let ping_deadline = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < ping_deadline {
+        let rem = ping_deadline.saturating_duration_since(Instant::now());
+        let Some(msg) = recv_p2p(channel, key, rem).await? else {
+            break;
+        };
+        if msg.seq == seq {
+            ping_ok = (msg.code & 0xff) == 0xca;
+            break;
+        }
+    }
+    ensure!(
+        ping_ok,
+        tr!(
+            "Emotion dictionary service is unavailable on this band.",
+            "Bu bileklikte duygu durumu sözlük servisi yanıt vermedi."
+        )
+    );
+
+    let mut all = Vec::new();
+    let mut start_ms = u64::from(window.start) * 1000;
+    let end_ms = u64::from(window.end) * 1000;
+    for _ in 0..20 {
+        seq = seq.wrapping_add(1).max(1);
+        let mut tlv = Vec::new();
+        hichain::tlv(&mut tlv, 0x01, &[1]);
+        hichain::tlv(
+            &mut tlv,
+            0x02,
+            &dict_class_bytes(fitness::DICT_CLASS_EMOTION),
+        );
+        hichain::tlv(&mut tlv, 0x05, &start_ms.to_be_bytes());
+        hichain::tlv(&mut tlv, 0x06, &end_ms.to_be_bytes());
+        hichain::tlv(&mut tlv, 0x0d, &[1]);
+        let mut data = vec![1];
+        data.extend_from_slice(&tlv);
+        let req = p2p_command_payload(
+            2,
+            seq,
+            P2P_DICT_MODULE,
+            P2P_FILESYNC,
+            Some("UniteDeviceManagement"),
+            Some("SystemApp"),
+            Some(&data),
+            None,
+        );
+        channel
+            .send(encrypted_packet(key, SVC_P2P, P2P_CMD, &req)?)
+            .await?;
+        let page_deadline = Instant::now() + Duration::from_secs(8);
+        let mut got_page = None;
+        while Instant::now() < page_deadline {
+            let rem = page_deadline.saturating_duration_since(Instant::now());
+            let Some(msg) = recv_p2p(channel, key, rem).await? else {
+                break;
+            };
+            if msg.cmd == 3 {
+                continue;
+            }
+            if msg.cmd == 2 && msg.src == P2P_FILESYNC {
+                let ack = p2p_command_payload(
+                    3,
+                    msg.seq,
+                    &msg.dst,
+                    &msg.src,
+                    None,
+                    None,
+                    None,
+                    Some(0xcf),
+                );
+                let _ = channel
+                    .send(encrypted_packet(key, SVC_P2P, P2P_CMD, &ack)?)
+                    .await;
+                if let Some(parsed) = fitness::emotion_records(&msg.data, &window.source)? {
+                    got_page = Some(parsed);
+                    break;
+                }
+            }
+        }
+        let Some((rows, newest_ms)) = got_page else {
+            break;
+        };
+        if rows.is_empty() {
+            break;
+        }
+        all.extend(rows);
+        if newest_ms <= start_ms {
+            break;
+        }
+        start_ms = newest_ms + 1000;
+    }
+    Ok(all)
 }
 
 async fn download_trusleep(
@@ -3779,7 +4028,7 @@ async fn download_health(
     let (count_command, data_command, label) = match window.kind {
         SyncKind::Activity => (0x0a, 0x0b, tr!("Activity", "Aktivite")),
         SyncKind::Sleep => (0x0c, 0x0d, tr!("Sleep", "Uyku")),
-        SyncKind::TruSleep | SyncKind::Stress | SyncKind::Workouts => {
+        SyncKind::TruSleep | SyncKind::Stress | SyncKind::Emotions | SyncKind::Workouts => {
             unreachable!("handled by dedicated sync function")
         }
     };
@@ -3831,7 +4080,7 @@ async fn download_health(
                 window.end,
                 &window.source,
             )?),
-            SyncKind::TruSleep | SyncKind::Stress | SyncKind::Workouts => {
+            SyncKind::TruSleep | SyncKind::Stress | SyncKind::Emotions | SyncKind::Workouts => {
                 unreachable!("handled by dedicated sync function")
             }
         }
@@ -4148,6 +4397,45 @@ mod tests {
         assert_eq!(
             find_tlv(&fitness::fields(&payload)?, 0x0c).and_then(be_uint),
             Some(update as u32)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn emotion_config_and_p2p_payloads_match_protocol() -> Result<()> {
+        let cfg = emotion_config_payload(true);
+        let fields = fitness::fields(&cfg)?;
+        assert_eq!(find_tlv(&fields, 1), Some(b"hw.health.emotion".as_slice()));
+        assert_eq!(
+            find_tlv(&fields, 2),
+            Some(b"hw.watch.health.emotion".as_slice())
+        );
+        let list = fitness::fields(find_tlv(&fields, 0x83).context("missing 0x83")?)?;
+        let item = fitness::fields(find_tlv(&list, 0x84).context("missing 0x84")?)?;
+        assert_eq!(
+            find_tlv(&item, 5).and_then(be_uint),
+            Some(EMOTION_CONFIG_ID)
+        );
+        assert_eq!(find_tlv(&item, 6), Some([1].as_slice()));
+        assert_eq!(find_tlv(&item, 7), Some([1, 1, 1].as_slice()));
+
+        let ping = p2p_command_payload(
+            1,
+            7,
+            "com.huawei.health",
+            P2P_FILESYNC,
+            None,
+            None,
+            None,
+            None,
+        );
+        let parsed = parse_p2p_response(&ping)?;
+        assert_eq!((parsed.cmd, parsed.seq), (1, 7));
+        assert_eq!(parsed.src, "com.huawei.health");
+        assert_eq!(parsed.dst, P2P_FILESYNC);
+        assert_eq!(
+            dict_class_bytes(fitness::DICT_CLASS_EMOTION),
+            [0x07, 0xa1, 0x3f]
         );
         Ok(())
     }

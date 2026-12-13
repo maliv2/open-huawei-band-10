@@ -326,6 +326,10 @@ pub fn build(app: &adw::Application) {
             tr!("Stress · 7 days", "Stres · 7 gün"),
         ),
         (
+            band::SyncKind::Emotions,
+            tr!("Emotions · 7 days", "Duygu durumu · 7 gün"),
+        ),
+        (
             band::SyncKind::Workouts,
             tr!("Workouts · 30 days", "Antrenmanlar · 30 gün"),
         ),
@@ -2446,6 +2450,7 @@ fn measurement_key(band: &band::Band, setting: band::MeasurementSetting) -> Stri
         AutoHeartRate => "auto_hr",
         AutoSpo2 => "auto_spo2",
         AutoStress => "auto_stress",
+        Emotion => "emotion",
         ActivityReminder => "activity_reminder",
         ActivateOnLift => "activate_on_lift",
         DoNotDisturb => "dnd",
@@ -2483,6 +2488,11 @@ fn render_measurement_settings(
             tr!("Automatic stress monitoring", "Otomatik stres"),
             band::MeasurementSetting::AutoStress,
             support.auto_stress,
+        ),
+        (
+            tr!("Emotion tracking", "Duygu durumu takibi"),
+            band::MeasurementSetting::Emotion,
+            support.emotion,
         ),
         (
             tr!(
@@ -3744,6 +3754,9 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
     let mut sleep_count = 0;
     let mut stress_lines = Vec::new();
     let mut stress_scores = Vec::new();
+    let mut emotion_lines = Vec::new();
+    let mut emotion_counts = [0usize; 4]; // [other, unpleasant, calm, pleasant]
+    let mut emotion_total = 0usize;
     let mut sleep_score: Option<String> = None;
     let mut sleep_hrv: Option<String> = None;
     let mut stages = [0i64; 5];
@@ -3811,6 +3824,24 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
                     "{} · Stres puanı: {}",
                     date.format("%d.%m %H:%M"),
                     row.value,
+                ));
+            }
+            continue;
+        }
+        if row.kind == crate::fitness::BAND_EMOTION_KIND {
+            emotion_total += 1;
+            let idx = match row.value.as_str() {
+                "1" => 1,
+                "2" => 2,
+                "3" => 3,
+                _ => 0,
+            };
+            emotion_counts[idx] += 1;
+            if emotion_lines.len() < 100 {
+                emotion_lines.push(format!(
+                    "{} · {}",
+                    date.format("%d.%m %H:%M"),
+                    crate::fitness::emotion_label(&row.value)
                 ));
             }
             continue;
@@ -4071,12 +4102,45 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
             &stress_lines.join("\n"),
         );
     }
+    if emotion_total > 0 {
+        let heading = text(tr!(
+            "Emotion readings from the band",
+            "Bileklikten alınan duygu durumu ölçümleri"
+        ));
+        heading.add_css_class("title-3");
+        ui.health.append(&heading);
+        let mut parts = Vec::new();
+        if emotion_counts[3] > 0 {
+            parts.push(tr_format!("Pleasant {}", "Olumlu {}", emotion_counts[3]));
+        }
+        if emotion_counts[2] > 0 {
+            parts.push(tr_format!("Calm {}", "Sakin {}", emotion_counts[2]));
+        }
+        if emotion_counts[1] > 0 {
+            parts.push(tr_format!("Unpleasant {}", "Olumsuz {}", emotion_counts[1]));
+        }
+        if emotion_counts[0] > 0 {
+            parts.push(tr_format!("Other {}", "Diğer {}", emotion_counts[0]));
+        }
+        ui.health.append(&text(&tr_format!(
+            "{emotion_total} readings · {}",
+            "{emotion_total} ölçüm · {}",
+            parts.join(" · ")
+        )));
+        details(
+            &ui.health,
+            tr!("Show emotion readings", "Duygu durumu ölçümlerini göster"),
+            &emotion_lines.join("\n"),
+        );
+    }
     for (page, count, lines) in [
         (&ui.health, health_count, health_lines),
         (&ui.workouts, workout_count, workout_lines),
     ] {
         if count == 0 {
-            if !std::ptr::eq(page, &ui.health) || (sleep_count == 0 && stress_scores.is_empty()) {
+            if !std::ptr::eq(page, &ui.health)
+                || (sleep_count == 0 && stress_scores.is_empty() && emotion_total == 0)
+            {
                 page.append(&text(tr!(
                     "No records in this date range.",
                     "Bu tarih aralığında kayıt yok."

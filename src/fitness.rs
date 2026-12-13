@@ -102,6 +102,7 @@ pub const BAND_TRUSLEEP_KIND: &str = "HuaweiBandTruSleep";
 pub const BAND_TRUSLEEP_SCORE_KIND: &str = "HuaweiBandTruSleepScore";
 pub const BAND_TRUSLEEP_HRV_KIND: &str = "HuaweiBandTruSleepHrv";
 pub const BAND_STRESS_KIND: &str = "HuaweiBandStress";
+pub const BAND_EMOTION_KIND: &str = "HuaweiBandEmotion";
 pub const BAND_WORKOUT_KIND: &str = "HuaweiBandWorkout";
 
 pub fn sleep_records(
@@ -178,6 +179,123 @@ pub fn trusleep_label(code: &str) -> String {
         "5" => tr!("Nap", "Şekerleme").into(),
         other => tr_format!("TruSleep stage code {other}", "TruSleep evre kodu {other}"),
     }
+}
+
+pub fn emotion_label(code: &str) -> String {
+    match code {
+        "1" => tr!("Unpleasant", "Olumsuz").into(),
+        "2" => tr!("Calm", "Sakin").into(),
+        "3" => tr!("Pleasant", "Olumlu").into(),
+        other => tr_format!("Emotion code {other}", "Duygu kodu {other}"),
+    }
+}
+
+fn be_u64(bytes: &[u8]) -> Option<u64> {
+    if bytes.is_empty() || bytes.len() > 8 {
+        return None;
+    }
+    let mut buf = [0u8; 8];
+    buf[8 - bytes.len()..].copy_from_slice(bytes);
+    Some(u64::from_be_bytes(buf))
+}
+
+fn dict_number(bytes: &[u8]) -> Option<f64> {
+    match bytes.len() {
+        8 => Some(f64::from_be_bytes(bytes.try_into().ok()?)),
+        4 => Some(f64::from(i32::from_be_bytes(bytes.try_into().ok()?))),
+        2 => Some(f64::from(i16::from_be_bytes(bytes.try_into().ok()?))),
+        1 => Some(f64::from(bytes[0])),
+        _ => None,
+    }
+    .filter(|v| v.is_finite())
+}
+
+pub const DICT_CLASS_EMOTION: u32 = 500_031;
+const DICT_TYPE_EMOTION_STATE: u64 = 500_031_195;
+
+/// Parse a Huawei P2P DataDictionarySync (0x34/0x01) payload for Emotion class 500031.
+/// Returns `Ok(None)` if the payload belongs to a different dictionary class.
+pub fn emotion_records(data: &[u8], source: &str) -> Result<Option<(Vec<Record>, u64)>> {
+    if data.len() < 2 || data[0] != 1 {
+        return Ok(Some((Vec::new(), 0)));
+    }
+    let top = fields(&data[1..])?;
+    let op = top
+        .iter()
+        .find(|(t, _)| *t == 0x01)
+        .and_then(|(_, v)| be_u64(v));
+    let cls = top
+        .iter()
+        .find(|(t, _)| *t == 0x02)
+        .and_then(|(_, v)| be_u64(v));
+    if cls != Some(u64::from(DICT_CLASS_EMOTION)) {
+        return Ok(None);
+    }
+    if op != Some(1) {
+        return Ok(Some((Vec::new(), 0)));
+    }
+    let mut records = Vec::new();
+    let mut newest_ms = 0u64;
+    for (_, block) in top.iter().filter(|(t, _)| *t == 0x83) {
+        for (_, entry) in fields(block)?.into_iter().filter(|(t, _)| *t == 0x84) {
+            let ef = fields(entry)?;
+            let Some(start_ms) = ef
+                .iter()
+                .find(|(t, _)| *t == 0x05)
+                .and_then(|(_, v)| be_u64(v))
+            else {
+                continue;
+            };
+            let end_ms = ef
+                .iter()
+                .find(|(t, _)| *t == 0x06)
+                .and_then(|(_, v)| be_u64(v))
+                .unwrap_or(start_ms);
+            let mod_ms = ef
+                .iter()
+                .find(|(t, _)| *t == 0x0c)
+                .and_then(|(_, v)| be_u64(v))
+                .unwrap_or(0);
+            newest_ms = newest_ms.max(start_ms).max(end_ms).max(mod_ms);
+            let mut state_code = None;
+            for (_, vlist) in ef.iter().filter(|(t, _)| *t == 0x87) {
+                for (_, item) in fields(vlist)?.into_iter().filter(|(t, _)| *t == 0x88) {
+                    let it = fields(item)?;
+                    let kind = it
+                        .iter()
+                        .find(|(t, _)| *t == 0x09)
+                        .and_then(|(_, v)| be_u64(v));
+                    if kind == Some(DICT_TYPE_EMOTION_STATE) {
+                        let raw = it
+                            .iter()
+                            .find(|(t, _)| *t == 0x0a)
+                            .or_else(|| it.iter().find(|(t, _)| *t == 0x0b))
+                            .map(|(_, v)| *v);
+                        if let Some(code) = raw
+                            .and_then(dict_number)
+                            .map(|n| n.round() as i64)
+                            .filter(|&c| c > 0)
+                        {
+                            state_code = Some(code);
+                        }
+                    }
+                }
+            }
+            if let Some(code) = state_code {
+                let start = (start_ms / 1000) as i64;
+                let end = (end_ms.max(start_ms) / 1000) as i64;
+                records.push(Record {
+                    source: source.to_owned(),
+                    kind: BAND_EMOTION_KIND.to_owned(),
+                    start,
+                    end,
+                    unit: "state_code".to_owned(),
+                    value: code.to_string(),
+                });
+            }
+        }
+    }
+    Ok(Some((records, newest_ms)))
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -767,6 +885,36 @@ mod tests {
         );
         assert!(features(&[0xc2, 3, 0, 42, 70, 98]).is_err());
         assert_eq!(count(&[0x81, 4, 2, 2, 0, 3])?, 3);
+        Ok(())
+    }
+
+    #[test]
+    fn parses_p2p_emotion_dictionary_records() -> Result<()> {
+        let mut item = Vec::new();
+        crate::hichain::tlv(&mut item, 0x09, &DICT_TYPE_EMOTION_STATE.to_be_bytes()[4..]);
+        crate::hichain::tlv(&mut item, 0x0a, &3.0f64.to_be_bytes());
+        let mut vlist = Vec::new();
+        crate::hichain::tlv(&mut vlist, 0x88, &item);
+        let mut entry = Vec::new();
+        crate::hichain::tlv(&mut entry, 0x05, &1_760_000_000_000u64.to_be_bytes());
+        crate::hichain::tlv(&mut entry, 0x06, &1_760_000_300_000u64.to_be_bytes());
+        crate::hichain::tlv(&mut entry, 0x87, &vlist);
+        let mut block = Vec::new();
+        crate::hichain::tlv(&mut block, 0x84, &entry);
+        let mut body = Vec::new();
+        crate::hichain::tlv(&mut body, 0x01, &[1]);
+        crate::hichain::tlv(&mut body, 0x02, &[0x07, 0xa1, 0x3f]);
+        crate::hichain::tlv(&mut body, 0x83, &block);
+        let mut data = vec![1];
+        data.extend_from_slice(&body);
+        let (rows, newest) = emotion_records(&data, "Test Band")?.context("class matched")?;
+        assert_eq!(newest, 1_760_000_300_000);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].kind, BAND_EMOTION_KIND);
+        assert_eq!(rows[0].value, "3");
+        assert_eq!(rows[0].start, 1_760_000_000);
+        assert_eq!(rows[0].end, 1_760_000_300);
+        assert_eq!(emotion_label(&rows[0].value), tr!("Pleasant", "Olumlu"));
         Ok(())
     }
 

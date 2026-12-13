@@ -135,6 +135,17 @@ pub fn today(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> String {
                     ),
                     "HKQuantityTypeIdentifierOxygenSaturation" => (3, "SpO₂", "%"),
                     BAND_STRESS_KIND => (4, tr!("Stress", "Stres"), tr!("points", "puan")),
+                    BAND_EMOTION_KIND => {
+                        latest.entry(5).or_insert_with(|| {
+                            tr_format!(
+                                "Emotion · {} ({})",
+                                "Duygu durumu · {} ({})",
+                                emotion_label(&row.value),
+                                time.format("%H:%M")
+                            )
+                        });
+                        continue;
+                    }
                     _ => continue,
                 };
                 // The archive and normalized display are newest first.
