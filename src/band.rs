@@ -830,7 +830,7 @@ pub async fn sync(band: Band, kind: SyncKind) -> Result<Vec<Record>> {
 }
 
 mod connection;
-pub use connection::{connected, start_worker, stop_worker};
+pub use connection::{connected, session_expired, start_worker, stop_worker};
 
 async fn status_with_task(band: Band, pair: bool, task: SessionTask) -> Result<Status> {
     if let Some(sender) = connection::WORKER.get() {
@@ -851,31 +851,18 @@ async fn run_request(
         175
     };
     if let Some(active) = link {
-        if !pair && active.device.address() == band.address && active.alive().await {
-            // Probe with a tiny encrypted command (0x01/0x03) because battery
-            // reads can reply in cleartext even after the band dropped HiChain auth.
-            let session_ok = !matches!(
-                timeout(
-                    Duration::from_secs(6),
-                    exchange_decrypted(
-                        &mut active.channel,
-                        &active.key,
-                        1,
-                        0x03,
-                        &[0x81, 0x05, 0x02, 0x01, 0x01, 0x03, 0x01, 0x08],
-                    ),
-                )
-                .await,
-                Ok(Err(err)) if is_session_rejected(&err)
-            );
-            if session_ok {
-                return timeout(Duration::from_secs(duration), active.execute(task))
-                    .await
-                    .context(tr!(
-                        "Band operation timed out.",
-                        "Bileklik işlemi zaman aşımına uğradı."
-                    ))?;
-            }
+        if !pair
+            && !active.expired
+            && active.device.address() == band.address
+            && active.alive().await
+            && !active.session_rejected(Duration::from_secs(6)).await
+        {
+            return timeout(Duration::from_secs(duration), active.execute(task))
+                .await
+                .context(tr!(
+                    "Band operation timed out.",
+                    "Bileklik işlemi zaman aşımına uğradı."
+                ))?;
         }
         connection::close(link).await;
     }
@@ -938,7 +925,9 @@ async fn run_request(
             if authenticate {
                 let (channel,key) = authenticate_channel(writer, reader, &account, stored, pair).await?;
                 let active = link.insert(connection::Link {
-                    device: device.clone(), owned: !was_connected, channel, key, firmware: status.firmware, initialized: false,
+                    device: device.clone(), device_name: band.name.clone(), owned: !was_connected,
+                    channel, key, firmware: status.firmware, initialized: false,
+                    check_at: Some(Instant::now() + Duration::from_secs(35)), expired: false,
                 });
                 return active.execute(task).await;
             }
@@ -4330,6 +4319,24 @@ async fn download_health(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn band_10_phone_info_preserves_field_order_and_skips_reserved_tag() -> Result<()> {
+        let request = [
+            2, 0, 4, 0, 8, 0, 0xf, 0, 0x10, 0, 0x11, 0, 0x13, 0, 0x14, 0, 0x15, 0, 0x16, 0,
+        ];
+        let reply = phone_reply(&request)?;
+        let fields = fitness::fields(&reply)?;
+        assert_eq!(
+            fields.iter().map(|(tag, _)| *tag).collect::<Vec<_>>(),
+            [2, 4, 8, 0x10, 0x11, 0x13, 0x14, 0x15, 0x16]
+        );
+        assert_eq!(
+            find_tlv(&fields, 0x11).and_then(be_uint),
+            Some(1_600_103_320)
+        );
+        Ok(())
+    }
 
     #[test]
     fn phone_reply_never_echoes_identifiers_or_acknowledgements() -> Result<()> {

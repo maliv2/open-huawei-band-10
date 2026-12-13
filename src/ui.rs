@@ -279,7 +279,13 @@ pub fn build(app: &adw::Application) {
             return glib::ControlFlow::Break;
         };
         let now = std::time::Instant::now();
-        let message = if band::connected() {
+        let message = if band::session_expired() {
+            retry_at = now + Duration::from_secs(12);
+            tr!(
+                "Bluetooth connected · HiChain will reconnect on the next request",
+                "Bluetooth bağlı · HiChain oturumu sonraki işlemde yenilenecek"
+            )
+        } else if band::connected() {
             retry_at = now + Duration::from_secs(12);
             tr!(
                 "Bluetooth connected · HiChain session active",
@@ -3779,7 +3785,7 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                                 )),
                             )
                         });
-                    let reconnect = !band::connected();
+                    let reconnect = !band::connected() || band::session_expired();
                     let mut all = runtime.block_on(band::sync_all(band.clone(), weather))?;
                     all.warnings.extend(weather_error);
                     if reconnect

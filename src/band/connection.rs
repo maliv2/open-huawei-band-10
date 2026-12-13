@@ -2,7 +2,21 @@ use super::*;
 use std::sync::OnceLock;
 use tokio::sync::{mpsc, oneshot};
 
-pub(super) async fn initialize(channel: &mut Channel, key: &[u8]) {
+fn reverse_capabilities_payload() -> Vec<u8> {
+    let mut payload = Vec::new();
+    hichain::tlv(&mut payload, 0x01, &[0xFD, 0xF7, 0x33, 0xFA, 0x29, 0x37]);
+    payload
+}
+
+fn setup_device_status_payload(device_name: &str) -> Vec<u8> {
+    let mut payload = Vec::new();
+    hichain::tlv(&mut payload, 0x01, &[0x01]);
+    hichain::tlv(&mut payload, 0x02, device_name.as_bytes());
+    hichain::tlv(&mut payload, 0x03, &[0x00]);
+    payload
+}
+
+pub(super) async fn initialize(channel: &mut Channel, key: &[u8], device_name: &str) {
     let commands = supported_commands(channel, key, 1, &[0x31, 0x35, 0x37]).await;
     if commands.contains(&0x31) {
         let _ =
@@ -10,11 +24,22 @@ pub(super) async fn initialize(channel: &mut Channel, key: &[u8]) {
     }
     if commands.contains(&0x37)
         && let Ok(ext) = exchange_decrypted(channel, key, 1, 0x37, &[1, 0]).await
-        && extended_capability(&ext, 109)
     {
-        // Read wear status on multi-device firmware. The tested Band 10 does
-        // not acknowledge the separate 0x3e device relationship command.
-        let _ = exchange_decrypted(channel, key, 1, 0x3d, &[1, 0]).await;
+        if extended_capability(&ext, 182) {
+            let payload = reverse_capabilities_payload();
+            let _ = exchange_decrypted(channel, key, 1, 0x3f, &payload).await;
+        }
+        if extended_capability(&ext, 109) {
+            // The band does not send a response to 0x01/0x3e (SetUpDeviceStatus);
+            // send it fire-and-forget with a short pause before reading wear status.
+            if let Ok(packet) =
+                encrypted_packet(key, 1, 0x3e, &setup_device_status_payload(device_name))
+            {
+                let _ = channel.send(packet).await;
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            let _ = exchange_decrypted(channel, key, 1, 0x3d, &[1, 0]).await;
+        }
     }
     if commands.contains(&0x35) {
         let _ = exchange_decrypted(channel, key, 1, 0x35, &[1, 1, 1]).await;
@@ -23,14 +48,39 @@ pub(super) async fn initialize(channel: &mut Channel, key: &[u8]) {
 
 pub(super) struct Link {
     pub device: bluer::Device,
+    pub device_name: String,
     pub owned: bool,
     pub initialized: bool,
+    pub check_at: Option<Instant>,
+    pub expired: bool,
     pub channel: Channel,
     pub key: Zeroizing<Vec<u8>>,
     pub firmware: Option<String>,
 }
 
 impl Link {
+    // Battery reads can succeed in cleartext after HiChain expires.
+    async fn probe_session(&mut self) -> Result<()> {
+        let reply = exchange_decrypted(
+            &mut self.channel,
+            &self.key,
+            1,
+            0x03,
+            &[0x81, 0x05, 0x02, 0x01, 0x01, 0x03, 0x01, 0x08],
+        )
+        .await?;
+        ensure!(
+            find_tlv(&fitness::fields(&reply)?, 0x81).is_some(),
+            tr!("Missing capability reply.", "Yetenek yanıtı eksik.")
+        );
+        Ok(())
+    }
+
+    pub(super) async fn session_rejected(&mut self, wait: Duration) -> bool {
+        matches!(timeout(wait, self.probe_session()).await,
+            Ok(Err(err)) if is_session_rejected(&err))
+    }
+
     pub async fn alive(&self) -> bool {
         matches!(
             timeout(Duration::from_secs(2), self.device.is_connected()).await,
@@ -40,7 +90,7 @@ impl Link {
     pub async fn execute(&mut self, task: SessionTask) -> Result<Status> {
         // Stop an alert before optional capability queries on a fresh link.
         if !self.initialized && !matches!(task, SessionTask::StopAlert) {
-            initialize(&mut self.channel, &self.key).await;
+            initialize(&mut self.channel, &self.key, &self.device_name).await;
             self.initialized = true;
         }
         let (battery, detail, activity) = execute_task(&mut self.channel, &self.key, task).await?;
@@ -59,6 +109,7 @@ impl Link {
 
 pub(super) async fn close(link: &mut Option<Link>) {
     CONNECTED.store(false, Ordering::Relaxed);
+    EXPIRED.store(false, Ordering::Relaxed);
     if let Some(active) = link.take()
         && active.owned
     {
@@ -75,6 +126,10 @@ pub(super) struct Request {
 
 type Sender = mpsc::UnboundedSender<Option<Request>>;
 pub(super) static WORKER: OnceLock<Sender> = OnceLock::new();
+static EXPIRED: AtomicBool = AtomicBool::new(false);
+pub fn session_expired() -> bool {
+    EXPIRED.load(Ordering::Relaxed)
+}
 static CONNECTED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN: tokio::sync::Notify = tokio::sync::Notify::const_new();
 static STOPPED: AtomicBool = AtomicBool::new(false);
@@ -235,12 +290,23 @@ async fn serve(mut receiver: mpsc::UnboundedReceiver<Option<Request>>) {
     let mut link: Option<Link> = None;
     loop {
         let request = if let Some(active) = link.as_mut() {
+            let check_at = active.check_at;
             tokio::select! {
                 request = receiver.recv() => request,
                 frame = active.channel.stream.next() => {
                     if let Some(frame)=frame {
                         let _ = active.channel.handle_event(&frame).await;
                     } else {close(&mut link).await;}
+                    continue;
+                }
+                // Check once after setup. A rejected session can still have a live
+                // Bluetooth link. Avoid an endless automatic full-sync loop.
+                _ = tokio::time::sleep_until(check_at.unwrap_or_else(Instant::now)), if check_at.is_some() => {
+                    active.check_at = None;
+                    if active.session_rejected(Duration::from_secs(3)).await {
+                        active.expired = true;
+                        EXPIRED.store(true, Ordering::Relaxed);
+                    }
                     continue;
                 }
                 _ = tokio::time::sleep(Duration::from_secs(5)) => {
@@ -275,6 +341,10 @@ async fn serve(mut receiver: mpsc::UnboundedReceiver<Option<Request>>) {
         {
             close(&mut link).await;
         }
+        EXPIRED.store(
+            link.as_ref().is_some_and(|active| active.expired),
+            Ordering::Relaxed,
+        );
         CONNECTED.store(link.is_some(), Ordering::Relaxed);
         let _ = request.reply.send(result);
     }
@@ -284,6 +354,23 @@ async fn serve(mut receiver: mpsc::UnboundedReceiver<Option<Request>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn init_handshake_payloads_encode_expected_tlvs() -> Result<()> {
+        let rev_bytes = reverse_capabilities_payload();
+        let rev = fitness::fields(&rev_bytes)?;
+        assert_eq!(
+            find_tlv(&rev, 0x01),
+            Some(&[0xFD, 0xF7, 0x33, 0xFA, 0x29, 0x37][..])
+        );
+        let setup_bytes = setup_device_status_payload("Band Test");
+        let setup = fitness::fields(&setup_bytes)?;
+        assert_eq!(find_tlv(&setup, 0x01), Some(&[0x01][..]));
+        assert_eq!(find_tlv(&setup, 0x02), Some(&b"Band Test"[..]));
+        assert_eq!(find_tlv(&setup, 0x03), Some(&[0x00][..]));
+        Ok(())
+    }
+
     #[tokio::test(start_paused = true)]
     async fn lost_stop_retries_only_stop_and_clears_on_ack() -> Result<()> {
         let mut pending = PendingStops::default();
@@ -325,7 +412,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "keeps an authenticated connection open across two reads"]
+    #[ignore = "checks encrypted session reuse or recovery after 35 seconds"]
     fn paired_band_persistent_connection() -> Result<()> {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -338,16 +425,88 @@ mod tests {
                 let response = async {
                     run_request(&band, false, SessionTask::Battery, &mut link).await?;
                     let active = link.as_mut().context("HiChain oturumu kurulamadı.")?;
-                    tokio::time::sleep(Duration::from_secs(15)).await;
+                    active.probe_session().await?;
+                    let deadline = Instant::now() + Duration::from_secs(35);
+                    while let Ok(Some(frame)) =
+                        timeout_at(deadline, active.channel.stream.next()).await
+                    {
+                        active.channel.handle_event(&frame).await?;
+                        if Instant::now() >= deadline {
+                            break;
+                        }
+                    }
                     ensure!(active.alive().await, "Bağlantı kesildi.");
+                    active.expired = active.session_rejected(Duration::from_secs(3)).await;
                     ensure!(
-                        active
-                            .execute(SessionTask::Battery)
+                        run_request(&band, false, SessionTask::Battery, &mut link)
                             .await?
                             .battery
                             .is_some(),
                         "İkinci pil sorgusu yanıtlanmadı."
                     );
+                    link.as_mut()
+                        .context("HiChain oturumu yok.")?
+                        .probe_session()
+                        .await?;
+                    Ok(())
+                }
+                .await;
+                close(&mut link).await;
+                response
+            })
+    }
+
+    #[test]
+    #[ignore = "probes Band 10 service 0x01 init handshake commands and async events"]
+    fn paired_band_init_handshake_probe() -> Result<()> {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(async {
+                let mut devices = discover().await?.into_iter().filter(|b| b.paired);
+                let band = devices.next().context("Bileklik bulunamadı.")?;
+                ensure!(devices.next().is_none(), "Tek bileklik gerekli.");
+                let mut link = None;
+                let response = async {
+                    run_request(&band, false, SessionTask::Battery, &mut link).await?;
+                    let active = link.as_mut().context("HiChain oturumu kurulamadı.")?;
+                    let cmds = supported_commands(
+                        &mut active.channel,
+                        &active.key,
+                        1,
+                        &[0x30, 0x31, 0x32, 0x35, 0x37, 0x38, 0x3d, 0x3e, 0x3f],
+                    )
+                    .await;
+                    println!("supported 0x01 cmds: {cmds:02x?}");
+                    if let Ok(ext) =
+                        exchange_decrypted(&mut active.channel, &active.key, 1, 0x37, &[1, 0]).await
+                    {
+                        println!(
+                            "ext bits: 109={}, 182={}",
+                            extended_capability(&ext, 109),
+                            extended_capability(&ext, 182)
+                        );
+                    }
+                    // Listen briefly for any unsolicited frames from the band.
+                    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+                    while let Ok(Some(frame)) = timeout(
+                        deadline.saturating_duration_since(tokio::time::Instant::now()),
+                        active.channel.stream.next(),
+                    )
+                    .await
+                    {
+                        if let Some(&[0, svc, cmd]) = frame.get(3..6) {
+                            println!(
+                                "async frame: svc=0x{svc:02x} cmd=0x{cmd:02x} len={}",
+                                frame.len()
+                            );
+                        }
+                        let _ = active.channel.handle_event(&frame).await;
+                    }
+                    active.probe_session().await?;
+                    let bat = active.execute(SessionTask::Battery).await?;
+
+                    ensure!(bat.battery.is_some(), "Sonraki pil okuması başarısız.");
                     Ok(())
                 }
                 .await;

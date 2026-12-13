@@ -33,6 +33,8 @@ For Debian or Ubuntu, use a release with the required GTK and libadwaita version
 3. **Review your data.** Open **Today** for steps, goal progress, recent readings and sleep. **Health** shows trends and individual values. Gaps mean no samples were recorded. Band and Apple Health steps are shown separately.
 4. **Refresh as needed.** Use **Sync all** for a full refresh. **Sync selected** retries one category without updating time or weather. A partial sync keeps completed categories.
 
+The band can reject an encrypted HiChain session while Bluetooth stays connected. The app checks once after 35 seconds and before reusing the session. If the band rejects it, the next request renews the session using the saved key. The phone icon on the band may stay gray.
+
 ## Features and device testing
 
 The following results are from a Band 10 on Linux. Available commands depend on firmware.

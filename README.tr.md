@@ -57,7 +57,7 @@ Veritabanı `$XDG_DATA_HOME/huawei-band-linux/health.sqlite` altında durur. `XD
 
 **Bileklik → Tek bir veri türünü eşitle → Seçileni eşitle** ile yalnızca aktivite (24 saat), temel uyku (48 saat), TruSleep (7 gün), stres (7 gün) veya antrenmanları (30 gün) aktarabilirsin. Bu işlem saat ve hava durumunu değiştirmez. Toplu eşitleme yarıda kesilirse tamamlanmış kategoriler kaydedilir.
 
-Uygulama açıkken HiChain oturumu korunur. Bağlantı kesilirse uygulama yeniden bağlanmayı dener. **Bileklik** sayfasında durumu görebilirsin. Kopma uyarısı daha önce açıldıysa yeniden bağlantıdaki toplu eşitlemenin ardından ayar tekrar gönderilir. Bileklikteki telefon simgesi Huawei Health bağlantısını da yansıtır. Linux ile veri aktarımı çalışırken simge gri kalabilir.
+Bluetooth bağlıyken bileklik şifreli HiChain oturumunu reddedebilir. Uygulama oturumu 35 saniye sonra bir kez ve sonraki işlemlerden önce kontrol eder. Bileklik oturumu reddederse uygulama sonraki işlemde kayıtlı anahtarla oturumu yeniler. Bağlantı kesilirse uygulama yeniden bağlanmayı dener. **Bileklik** sayfasında durumu görebilirsin. Kopma uyarısı daha önce açıldıysa yeniden bağlantıdaki toplu eşitlemenin ardından ayar tekrar gönderilir. Linux ile veri aktarımı çalışırken simge gri kalabilir.
 
 **Sağlık** başlangıçta son yedi günü gösterir. Grafik üzerinde gezinerek bir güne ait değeri inceleyebilir veya **Değerleri listele** bölümünü açabilirsin. Bugün filtresinde adımlar ve ölçümler saatlik, uyku günlük gösterilir. Boşluklar veri olmayan zamanlardır.
 
