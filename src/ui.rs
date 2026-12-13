@@ -1716,15 +1716,12 @@ fn heart_outcome_text(outcome: band::HeartOutcome) -> String {
 }
 
 fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) {
-    let heading = text(tr!(
-        "Heart rate measurement (experimental)",
-        "Nabız ölçümü (deneysel)"
-    ));
+    let heading = text(tr!("Heart rate measurement", "Nabız ölçümü"));
     heading.add_css_class("title-3");
     container.append(&heading);
     let hint = text(tr!(
-        "Experimental. On some Band 10 firmware the band ends live readings with an error code (for example 0x0001E84A) and the app falls back to the latest recorded sample from the past 30 minutes.",
-        "Deneysel. Bazı Band 10 sürümlerinde bileklik anlık ölçümü hata koduyla (ör. 0x0001E84A) sonlandırır ve uygulama son 30 dakikanın kayıtlı nabız örneğini gösterir."
+        "Measures live heart rate while worn. If a live signal cannot be read, the app falls back to the latest recorded sample from the past 30 minutes.",
+        "Bileklik takılıyken anlık nabzı ölçer. Geçerli canlı sinyal alınamazsa son 30 dakikanın kayıtlı nabız örneğini gösterir."
     ));
     hint.add_css_class("dim-label");
     container.append(&hint);

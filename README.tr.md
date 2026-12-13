@@ -56,7 +56,7 @@ Bilekliği sıfırlayıp dil seçimini yaptıktan sonra (QR kurulum ekranındayk
 | Hava durumu | Açılışta, şehir seçiminden sonra ve elle eşitlemede anlık, hissedilen, nem, rüzgâr, UV, yağış olasılığı, saatlik/günlük tahmin ve güneş/ay bilgileri |
 | Bilekliği bul | Gerçek Band 10 başlatma ve durdurma komutlarını kabul etti |
 | Bildirim | Elle gönderme gerçek Band 10 ile doğrulandı |
-| Nabız ölçümü | Deneysel. Test edilen Band 10 sürümünde bileklik akışı `0x0001E84A` ile sonlandırabiliyor; uygulama son 30 dakikanın kayıtlı nabız yedeğini gösterir |
+| Nabız ölçümü | Donanımda doğrulandı (bileklik takılıyken canlı ölçüm yapar; geçerli sinyal alınamazsa son 30 dakikanın kayıtlı örneğini gösterir) |
 | Ekran, bileklik, profil ve nabız bölgeleri | Bilek seçimi, saat/tarih biçimi, çevirme/kopma/takılı değilken susturma, boy/kilo/doğum/cinsiyet, adım hedefi ve nabız bölgeleri/uyarı eşiği (komut desteğine bağlı) |
 
 Önce Band 10’u Omarchy Bluetooth menüsünden eşleştir. İlk kurulumda **Bileklik → HiChain eşleştirmesini başlat** düğmesini kullan ve bileklikteki onayı kabul et. HiChain anahtarı sistem anahtarlığında saklanır. Uygulama sonraki açılışlarda eşleşmiş bilekliği bulunca sağlığı, saati, alarmları ve kadranları otomatik eşitler. Elle yenilemek için **Bileklik → Tümünü eşitle** düğmesini kullan. **Sağlık** sekmesinde bileklikten gelen adımlar ve Apple Sağlık arşivindeki adımlar ayrı grafiklerde gösterilir.
@@ -75,7 +75,7 @@ Bluetooth bağlıyken bileklik şifreli HiChain oturumunu reddedebilir. Uygulama
 
 Deneysel müzik kontrolünü açmak için uygulama kapalıyken `HUAWEI_BAND_MUSIC=1 cargo run --locked` kullan. MPRIS destekli bir müzik oynatıcısında parça başlat. **Bileklik** sayfasının sonundaki sanatçı ve şarkı alanlarını boş bırakıp **Başlat** düğmesine bas. Oturum boyunca Bluetooth diğer işlemlere kapalıdır. Bileklikte Müzik ekranından çıkıp geri döndüğünde parça bilgisi yeniden istenebilir. Oturumu tamamen kapatmak için uygulamada **Durdur** düğmesine bas.
 
-**Bileklik → Nabız ölçümü (deneysel)** bölümünde **Nabzı ölç** düğmesi 60 saniyeye kadar sürebilen tek seferlik ölçüm başlatır. Yeterli geçerli kalp atımı (`sqi > 0`) toplandığında aykırı aralıkları medyan çevresinde süzerek ortalamayı hesaplar ve yerel sağlık arşivine ekler. Test edilen Band 10 sürümünde bileklik akışı `0x0001E84A` ile sonlandırabilir; geçerli sinyal alınamazsa uygulama son 30 dakikanın kayıtlı nabız örneğini gösterir. **Durdur** ile ölçümü erken sonlandırabilirsin.
+**Bileklik → Nabız ölçümü** bölümünde **Nabzı ölç** düğmesi 60 saniyeye kadar sürebilen tek seferlik ölçüm başlatır. Yeterli geçerli kalp atımı (`sqi > 0`) toplandığında aykırı aralıkları medyan çevresinde süzerek ortalamayı hesaplar ve yerel sağlık arşivine ekler. Geçerli canlı sinyal alınamazsa uygulama son 30 dakikanın kayıtlı nabız örneğini gösterir. **Durdur** ile ölçümü erken sonlandırabilirsin.
 
 **Kadranlar** sekmesinde yüklü ve etkin kadranları görebilirsin. Etkin olmayan özel kadranları bu sekmeden silebilirsin.
 
