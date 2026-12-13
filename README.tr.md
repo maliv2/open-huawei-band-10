@@ -6,6 +6,10 @@ Rust ve GTK 4 ile geliştirilen, verileri yerel diskte tutan bir Linux masaüst�
 
 Uygulama İngilizce açılır. Sağ üstteki dişliden **Settings → App language → Türkçe → Apply and restart** seç. Dil tercihi sonraki açılışlarda korunur. Bilekliğin kendi dili ayrı ayarlanır.
 
+## İndir
+
+[GitHub Releases](https://github.com/maliv2/open-huawei-band-10/releases/latest) sayfasından Ubuntu 24.04 amd64 için DEB paketini veya Linux x86_64 için tar.gz arşivini indirebilirsin. Arşiv uyumlu sistem kitaplıkları gerektirir. İki paketi ve SHA256SUMS dosyasını aynı dizine indirirsen `sha256sum -c SHA256SUMS` ile doğrulayabilirsin.
+
 ## Kurulum
 
 Omarchy ve Arch Linux üzerinde BlueZ, GTK 4, libadwaita, libsecret ve OpenSSL gerekir. Secret Service sağlayıcısı olarak GNOME Keyring veya KWallet kullanabilirsin. BlueZ çalışıyor olmalı.
@@ -61,7 +65,7 @@ Uygulama açıkken HiChain oturumu korunur. Bağlantı kesilirse uygulama yenide
 
 **Bileklik → Alarmlar** bölümünde alarm ekleyebilir, silebilir veya adını, saatini ve tekrar günlerini düzenleyebilirsin. Gün seçilmezse alarm bir kez çalar.
 
-**Bileklik → Bilekliği bul · 5 sn** uyarıyı başlatır. Beş saniye sonra uygulama durdurma komutunu gönderir. Erken kapatmak veya durdurmayı tekrar denemek için **Uyarıyı kapat** düğmesine bas. Bu sırada uygulamayı açık tut.
+**Bileklik → Bilekliği bul · 5 sn** uyarıyı başlatır. Beş saniye sonra uygulama durdurma komutunu gönderir. Erken kapatmak veya durdurmayı tekrar denemek için **Uyarıyı kapat** düğmesine bas. Bağlantı koparsa durdurma gecikebilir. Uyarı devam ederse bileklikten kapat. Uygulamayı açık tutarsan bağlantı geri geldiğinde durdurma işlemini yeniden dener.
 
 Deneysel müzik kontrolünü açmak için uygulama kapalıyken `HUAWEI_BAND_MUSIC=1 cargo run --locked` kullan. MPRIS destekli bir müzik oynatıcısında parça başlat. **Bileklik** sayfasının sonundaki sanatçı ve şarkı alanlarını boş bırakıp **Başlat** düğmesine bas. Oturum boyunca Bluetooth diğer işlemlere kapalıdır. Bileklikte Müzik ekranından çıkıp geri döndüğünde parça bilgisi yeniden istenebilir. Oturumu tamamen kapatmak için uygulamada **Durdur** düğmesine bas.
 
@@ -107,6 +111,8 @@ Deneysel müzik kontrolünü açmak için uygulama kapalıyken `HUAWEI_BAND_MUSI
 | Mobil istemci | Ayrı uygulama çalışması |
 
 ## Geliştirme
+
+GitHub Actions, main dalı ve çekme isteklerinde biçim, paketleme, Clippy ve her iki dilde testlerden sonra Linux paketlerini oluşturur. Cargo sürümüyle eşleşen bir etiket gönderildiğinde aynı kontrollerin ardından paketler GitHub Releases bölümünde yayımlanır.
 
 `cargo test --locked` şifreli yedeğin doğrulanmasını, yanlış parolayı, bozuk yedeği, XML işleminin geri alınmasını, kayıt tekrarını ve Huawei pil paketi doğrulamasını sınar. Varsayılan testler gerçek cihaza bağlanmaz. Tek bir Band 10 BlueZ ile eşleştirilmişse, yazılım ve Huawei bağlantı parametrelerini canlı olarak sınamak için `cargo test --locked paired_band_status -- --ignored --nocapture` komutunu kullanabilirsin.
 

@@ -4,6 +4,10 @@ English · [Türkçe](README.tr.md)
 
 A Linux desktop companion for Huawei Band 10 built with Rust, GTK 4 and libadwaita. Pair over Bluetooth, review activity and sleep, and keep a local health archive without a Huawei account. This is an independent project, unaffiliated with Huawei.
 
+## Downloads
+
+[GitHub Releases](https://github.com/maliv2/open-huawei-band-10/releases/latest) provides an Ubuntu 24.04 amd64 package, a Linux x86_64 tarball and SHA256SUMS. The tarball requires compatible system libraries. Download both files and the checksum list into one directory to verify them with `sha256sum -c SHA256SUMS`. On Ubuntu, install the downloaded package with `sudo apt install ./huawei-band-linux_*_amd64.deb`.
+
 ## Run from source
 
 You need a Bluetooth LE adapter, BlueZ, D-Bus, GTK 4.10+, libadwaita 1.5+, OpenSSL, a C compiler, pkg-config and Rust. The project pins Rust 1.99.1 in [mise.toml](mise.toml). Install `secret-tool` and unlock a Secret Service keyring such as GNOME Keyring for pairing. Automatic weather uses `curl`.
@@ -43,6 +47,8 @@ The following results are from a Band 10 on Linux. Available commands depend on 
 | Music controls | Experimental and hidden by default. The latest hardware test failed. Returning to the music screen can cause error `0x000186A4`. |
 | Custom watch face uploads, Do Not Disturb and smart alarms | Unsupported on the tested firmware |
 
+**Find my band** sends a stop command after five seconds or when you press **Stop alert**. A Bluetooth outage can delay the stop. If the alert continues, dismiss it on the band. Keep the app open so it can retry the stop when the connection returns.
+
 To try music controls, close the app and run `HUAWEI_BAND_MUSIC=1 cargo run --locked`. Start playback in an MPRIS player. Under **Band**, leave the artist and title blank and start the music session. Stop the session before other Bluetooth operations.
 
 ## Privacy and backups
@@ -72,6 +78,8 @@ Without a selected city, the app can read `weather.json` next to the database. R
 Supported conditions are `clear`, `partly_cloudy`, `cloudy`, `rain`, `thunderstorm`, `snow` and `fog`. Daily lows and highs are optional.
 
 ## Development
+
+[CI](https://github.com/maliv2/open-huawei-band-10/actions/workflows/ci.yml) checks formatting, desktop packaging, Clippy and both languages, then builds Linux artifacts for pull requests and pushes to main. Pushing a tag matching the Cargo version (for example `v0.1.0`) runs the same checks and publishes the verified packages via the [release workflow](.github/workflows/release.yml).
 
 ```sh
 cargo fmt --check

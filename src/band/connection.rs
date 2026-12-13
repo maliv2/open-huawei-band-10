@@ -24,6 +24,7 @@ pub(super) async fn initialize(channel: &mut Channel, key: &[u8]) {
 pub(super) struct Link {
     pub device: bluer::Device,
     pub owned: bool,
+    pub initialized: bool,
     pub channel: Channel,
     pub key: Zeroizing<Vec<u8>>,
     pub firmware: Option<String>,
@@ -37,6 +38,11 @@ impl Link {
         )
     }
     pub async fn execute(&mut self, task: SessionTask) -> Result<Status> {
+        // Stop an alert before optional capability queries on a fresh link.
+        if !self.initialized && !matches!(task, SessionTask::StopAlert) {
+            initialize(&mut self.channel, &self.key).await;
+            self.initialized = true;
+        }
         let (battery, detail, activity) = execute_task(&mut self.channel, &self.key, task).await?;
         Ok(Status {
             battery,
@@ -131,7 +137,101 @@ pub(super) async fn submit(
     ))?
 }
 
+// A lost response must never cause a second start. Keep outstanding stops
+// scoped to the original band across requests, even when BlueZ is powered off.
+#[derive(Default)]
+struct PendingStops(std::collections::BTreeSet<bluer::Address>);
+
+impl PendingStops {
+    fn needs_stop(&self, address: bluer::Address) -> bool {
+        self.0.contains(&address)
+    }
+
+    async fn retry<T>(
+        &mut self,
+        address: bluer::Address,
+        mut send: impl AsyncFnMut(SessionTask) -> Result<T>,
+    ) -> Result<T> {
+        self.0.insert(address);
+        let mut last = None;
+        for delay in [0, 750, 2000] {
+            tokio::time::sleep(Duration::from_millis(delay)).await;
+            match send(SessionTask::StopAlert).await {
+                Ok(status) => {
+                    self.0.remove(&address);
+                    return Ok(status);
+                }
+                Err(error) => last = Some(error),
+            }
+        }
+        Err(last.expect("at least one stop attempt")).context(tr!(
+            "Could not confirm the alert stopped. Stop it on the band. The app will retry on reconnect.",
+            "Uyarının durduğu doğrulanamadı. Bileklikten kapat. Bağlanınca tekrar denenecek."
+        ))
+    }
+}
+
+async fn recover_stop(
+    band: &Band,
+    link: &mut Option<Link>,
+    pending: &mut PendingStops,
+) -> Result<Status> {
+    pending
+        .retry(band.address, async |task| {
+            let attempt = timeout(
+                Duration::from_secs(15),
+                run_request(band, false, task, link),
+            )
+            .await;
+            match attempt {
+                Ok(Ok(status)) => Ok(status),
+                failed => {
+                    close(link).await;
+                    failed?
+                }
+            }
+        })
+        .await
+}
+
+pub(super) async fn standalone(band: &Band, pair: bool, task: SessionTask) -> Result<Status> {
+    let mut link = None;
+    let result = dispatch(band, pair, task, &mut link, &mut PendingStops::default()).await;
+    close(&mut link).await;
+    result
+}
+
+async fn dispatch(
+    band: &Band,
+    pair: bool,
+    task: SessionTask,
+    link: &mut Option<Link>,
+    pending: &mut PendingStops,
+) -> Result<Status> {
+    if matches!(task, SessionTask::StopAlert) {
+        return recover_stop(band, link, pending).await;
+    }
+    if pending.needs_stop(band.address) {
+        let recovery = recover_stop(band, link, pending).await;
+        // Never start another alert while a stop is unconfirmed. A firmware
+        // rejection must not permanently block other features such as sync.
+        if matches!(task, SessionTask::FindDevice { .. }) {
+            recovery?;
+        }
+    }
+    let alert = match &task {
+        SessionTask::FindDevice { pending, .. } => Some(pending.clone()),
+        _ => None,
+    };
+    let result = run_request(band, pair, task, link).await;
+    if alert.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        return recover_stop(band, link, pending).await;
+    }
+    result
+}
+
 async fn serve(mut receiver: mpsc::UnboundedReceiver<Option<Request>>) {
+    let mut pending = PendingStops::default();
     let mut link: Option<Link> = None;
     loop {
         let request = if let Some(active) = link.as_mut() {
@@ -152,11 +252,26 @@ async fn serve(mut receiver: mpsc::UnboundedReceiver<Option<Request>>) {
             receiver.recv().await
         };
         let Some(Some(request)) = request else { break };
+        let finding = matches!(
+            request.task,
+            SessionTask::FindDevice { .. } | SessionTask::StopAlert
+        ) || pending.needs_stop(request.band.address);
         let result = tokio::select! {
-            result=run_request(&request.band,request.pair,request.task,&mut link)=>result,
-            _=SHUTDOWN.notified()=>break,
+            result = dispatch(&request.band, request.pair, request.task, &mut link, &mut pending) => result,
+            _ = SHUTDOWN.notified() => {
+                if finding && let Some(active) = link.as_mut() && active.device.address() == request.band.address {
+                    let _ = timeout(Duration::from_millis(1500), stop_alert(&mut active.channel, &active.key)).await;
+                }
+                break;
+            },
         };
-        if result.is_err() {
+        // A rejected setting or music command need not tear down a working BLE session.
+        if let Err(error) = &result
+            && let Some(active) = &link
+            && (error.is::<bluer::Error>()
+                || error.is::<tokio::time::error::Elapsed>()
+                || !active.alive().await)
+        {
             close(&mut link).await;
         }
         CONNECTED.store(link.is_some(), Ordering::Relaxed);
@@ -168,6 +283,46 @@ async fn serve(mut receiver: mpsc::UnboundedReceiver<Option<Request>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test(start_paused = true)]
+    async fn lost_stop_retries_only_stop_and_clears_on_ack() -> Result<()> {
+        let mut pending = PendingStops::default();
+        let band = bluer::Address([1; 6]);
+        let mut attempts = 0;
+        pending
+            .retry(band, async |task| {
+                assert!(matches!(task, SessionTask::StopAlert));
+                attempts += 1;
+                ensure!(attempts == 3, "offline");
+                Ok(())
+            })
+            .await?;
+        assert_eq!(attempts, 3);
+        assert!(!pending.needs_stop(band));
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn failed_stops_remain_pending_only_for_the_original_band() -> Result<()> {
+        let mut pending = PendingStops::default();
+        let first = bluer::Address([1; 6]);
+        let second = bluer::Address([2; 6]);
+        let mut attempts = 0;
+        let failed: Result<()> = pending
+            .retry(first, async |_| {
+                attempts += 1;
+                anyhow::bail!("offline")
+            })
+            .await;
+        assert!(failed.is_err());
+        assert_eq!(attempts, 3);
+        assert!(!pending.needs_stop(second));
+        pending.retry(second, async |_| Ok(())).await?;
+        assert!(pending.needs_stop(first));
+        pending.retry(first, async |_| Ok(())).await?;
+        assert!(!pending.needs_stop(first));
+        Ok(())
+    }
+
     #[test]
     #[ignore = "keeps an authenticated connection open across two reads"]
     fn paired_band_persistent_connection() -> Result<()> {

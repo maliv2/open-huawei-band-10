@@ -534,7 +534,11 @@ enum SessionTask {
     },
     SetLanguage(&'static str, bool),
     SendWeather(weather::Observation),
-    FindDevice(Arc<AtomicBool>),
+    FindDevice {
+        stop: Arc<AtomicBool>,
+        pending: Arc<AtomicBool>,
+    },
+    StopAlert,
     SendNotification(String, String),
     MusicSession(MusicInfo, MusicSessionEnd),
 }
@@ -758,10 +762,7 @@ async fn status_with_task(band: Band, pair: bool, task: SessionTask) -> Result<S
     if let Some(sender) = connection::WORKER.get() {
         return connection::submit(sender, band, pair, task).await;
     }
-    let mut link = None;
-    let result = run_request(&band, pair, task, &mut link).await;
-    connection::close(&mut link).await;
-    result
+    connection::standalone(&band, pair, task).await
 }
 
 async fn run_request(
@@ -845,7 +846,7 @@ async fn run_request(
             if authenticate {
                 let (channel,key) = authenticate_channel(writer, reader, &account, stored, pair).await?;
                 let active = link.insert(connection::Link {
-                    device: device.clone(), owned: !was_connected, channel, key, firmware: status.firmware,
+                    device: device.clone(), owned: !was_connected, channel, key, firmware: status.firmware, initialized: false,
                 });
                 return active.execute(task).await;
             }
@@ -1238,7 +1239,8 @@ async fn authenticate_channel(
         reader
             .notify()
             .await?
-            .flat_map(move |bytes| futures_util::stream::iter(notifications.push(&bytes))),
+            .flat_map(move |bytes| futures_util::stream::iter(notifications.push(&bytes)))
+            .fuse(),
     );
     let flags = writer.flags().await?;
     let mut channel = Channel {
@@ -1371,7 +1373,6 @@ async fn authenticate_channel(
         .await
         .context(tr!("Opening encrypted session", "Şifreli oturumu açma"))?;
     channel.event_key = Some(key.clone());
-    connection::initialize(&mut channel, &key).await;
     Ok((channel, key))
 }
 
@@ -1435,25 +1436,16 @@ async fn execute_task(
             }
             return Ok((battery, None, Vec::new()));
         }
-        SessionTask::FindDevice(stop) => {
-            if !stop.load(Ordering::Relaxed) {
-                let started = find_command(channel, key, true).await;
-                if started.is_ok() {
-                    let deadline = Instant::now() + Duration::from_secs(5);
-                    while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
-                        tokio::time::sleep(Duration::from_millis(100)).await;
-                    }
-                }
-                // Stop even if the start acknowledgement was lost.
-                let stopped = find_command(channel, key, false).await;
-                stopped.context(tr!(
-                    "Could not confirm the alert stopped. Stop it on the band or press Stop alert.",
-                    "Durdurma doğrulanamadı. Bileklikten veya Durdur düğmesinden kapat."
-                ))?;
-                started?;
-            } else {
-                find_command(channel, key, false).await?;
-            }
+        SessionTask::FindDevice { stop, pending } => {
+            pending.store(true, Ordering::Relaxed);
+            let started = run_find_alert(channel, key, &stop).await;
+            stop_alert(channel, key).await?;
+            pending.store(false, Ordering::Relaxed);
+            started?;
+            return Ok((None, None, Vec::new()));
+        }
+        SessionTask::StopAlert => {
+            stop_alert(channel, key).await?;
             return Ok((None, None, Vec::new()));
         }
         SessionTask::SendNotification(title, body) => {
@@ -1935,8 +1927,59 @@ async fn find_command(channel: &mut Channel, key: &[u8], start: bool) -> Result<
     check_find_response(&data)
 }
 
+const FIND_DURATION: Duration = Duration::from_secs(5);
+
+async fn wait_for_stop(stop: &AtomicBool, deadline: Instant) {
+    while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
+        tokio::time::sleep_until(deadline.min(Instant::now() + Duration::from_millis(100))).await;
+    }
+}
+
+async fn within_find_window(
+    stop: &AtomicBool,
+    operation: impl Future<Output = Result<()>>,
+) -> Result<()> {
+    tokio::select! {
+        biased;
+        _ = wait_for_stop(stop, Instant::now() + FIND_DURATION) => Ok(()),
+        result = operation => result,
+    }
+}
+
+async fn run_find_alert(channel: &mut Channel, key: &[u8], stop: &AtomicBool) -> Result<()> {
+    // Include acknowledgement latency and keep servicing unsolicited packets.
+    within_find_window(stop, async {
+        find_command(channel, key, true).await?;
+        while let Some(frame) = channel.stream.next().await {
+            let _ = channel.handle_event(&frame).await;
+        }
+        anyhow::bail!(tr!(
+            "Bluetooth disconnected.",
+            "Bluetooth bağlantısı kesildi."
+        ))
+    })
+    .await
+}
+
+async fn stop_alert(channel: &mut Channel, key: &[u8]) -> Result<()> {
+    timeout(Duration::from_secs(3), find_command(channel, key, false))
+        .await
+        .context(tr!(
+            "Stop acknowledgement timed out.",
+            "Durdurma yanıtı zaman aşımına uğradı."
+        ))?
+}
+
 pub async fn find_device(band: Band, stop: Arc<AtomicBool>) -> Result<()> {
-    status_with_task(band, false, SessionTask::FindDevice(stop)).await?;
+    let task = if stop.load(Ordering::Relaxed) {
+        SessionTask::StopAlert
+    } else {
+        SessionTask::FindDevice {
+            stop,
+            pending: Arc::default(),
+        }
+    };
+    status_with_task(band, false, task).await?;
     Ok(())
 }
 
@@ -4172,6 +4215,49 @@ mod tests {
                 );
                 Ok(())
             })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn find_window_includes_delayed_or_missing_ack() -> Result<()> {
+        for ack_delay in [2, 10] {
+            let start = Instant::now();
+            within_find_window(&AtomicBool::new(false), async {
+                tokio::time::sleep(Duration::from_secs(ack_delay)).await;
+                std::future::pending().await
+            })
+            .await?;
+            assert_eq!(start.elapsed(), Duration::from_secs(5));
+        }
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn find_cancel_interrupts_pending_start_and_prevents_restart() -> Result<()> {
+        let stop = AtomicBool::new(false);
+        let start = Instant::now();
+        within_find_window(&stop, async {
+            tokio::time::sleep(Duration::from_millis(550)).await;
+            stop.store(true, Ordering::Relaxed);
+            std::future::pending().await
+        })
+        .await?;
+        assert!(start.elapsed() <= Duration::from_millis(650));
+        within_find_window(&stop, async {
+            panic!("cancelled request restarted the alert")
+        })
+        .await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn find_disconnect_exits_window_immediately() {
+        let start = Instant::now();
+        let result = within_find_window(&AtomicBool::new(false), async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            anyhow::bail!("disconnected")
+        })
+        .await;
+        assert!(result.is_err());
+        assert_eq!(start.elapsed(), Duration::from_secs(1));
     }
 
     #[test]

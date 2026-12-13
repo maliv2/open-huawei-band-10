@@ -1333,6 +1333,18 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
                 let active = active.clone();
                 let stop = Arc::new(AtomicBool::new(!start));
                 active.replace(Some(stop.clone()));
+                let current = Arc::downgrade(&stop);
+                let notice = status.downgrade();
+                glib::timeout_add_local_once(Duration::from_secs(6), move || {
+                    if current.upgrade().is_some()
+                        && let Some(notice) = notice.upgrade()
+                    {
+                        notice.set_text(tr!(
+                            "Waiting for stop confirmation. If disconnected, stop the alert on the band.",
+                            "Durdurma onayı bekleniyor. Bağlantı koptuysa uyarıyı bileklikten kapat."
+                        ));
+                    }
+                });
                 status.set_text(if start {
                     tr!("Locating band…", "Bileklik aranıyor…")
                 } else {
