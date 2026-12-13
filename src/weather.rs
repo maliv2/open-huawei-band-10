@@ -38,6 +38,10 @@ pub struct DailyForecast {
     pub low_c: i8,
     pub high_c: i8,
     pub condition: Condition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sunrise: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sunset: Option<i64>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -201,6 +205,10 @@ struct Daily {
     temperature_2m_max: Vec<Option<f64>>,
     #[serde(default)]
     weather_code: Vec<Option<u8>>,
+    #[serde(default)]
+    sunrise: Vec<Option<i64>>,
+    #[serde(default)]
+    sunset: Vec<Option<i64>>,
 }
 
 impl Forecast {
@@ -252,7 +260,7 @@ impl Forecast {
         }
         let mut daily = Vec::new();
         let local_seconds = i64::from(observed_at.num_seconds_from_midnight());
-        for (((day_start, low), high), code) in self
+        for (index, (((day_start, low), high), code)) in self
             .daily
             .time
             .into_iter()
@@ -260,6 +268,7 @@ impl Forecast {
             .zip(self.daily.temperature_2m_max)
             .zip(self.daily.weather_code)
             .take(DAILY_COUNT)
+            .enumerate()
         {
             if let (Some(low), Some(high)) = (low, high)
                 && low <= high
@@ -269,11 +278,27 @@ impl Forecast {
                     "Invalid forecast time.",
                     "Hava durumu tahmin zamanı geçersiz."
                 ))?;
+                let sunrise = self
+                    .daily
+                    .sunrise
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .filter(|&t| t > 0);
+                let sunset = self
+                    .daily
+                    .sunset
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .filter(|&t| t > 0);
                 daily.push(DailyForecast {
                     timestamp,
                     low_c: celsius(low)?,
                     high_c: celsius(high)?,
                     condition: code.map_or(Condition::Unknown, Condition::from_wmo),
+                    sunrise,
+                    sunset,
                 });
             }
         }
@@ -300,7 +325,7 @@ pub fn forecast(location: &Location) -> Result<Observation> {
             ("hourly", "temperature_2m,weather_code"),
             (
                 "daily",
-                "temperature_2m_min,temperature_2m_max,weather_code",
+                "temperature_2m_min,temperature_2m_max,weather_code,sunrise,sunset",
             ),
             ("forecast_days", "8"),
             ("timezone", "auto"),
@@ -474,7 +499,9 @@ mod tests {
                 "time":[1759957200,1760043600],
                 "temperature_2m_min":[-3.4,0.9],
                 "temperature_2m_max":[5.6,9],
-                "weather_code":[71,61]
+                "weather_code":[71,61],
+                "sunrise":[1759982400,1760068860],
+                "sunset":[1760022000,1760108340]
             }
         }"#,
         )?;
@@ -500,6 +527,8 @@ mod tests {
             86400
         );
         assert!(matches!(observation.daily[1].condition, Condition::Rain));
+        assert_eq!(observation.daily[0].sunrise, Some(1759982400));
+        assert_eq!(observation.daily[0].sunset, Some(1760022000));
         Ok(())
     }
 }

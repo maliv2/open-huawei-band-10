@@ -3203,6 +3203,7 @@ fn weather_forecast_payload(
     weather: &weather::Observation,
     basic: u32,
     extended: u32,
+    sun_rise_set: bool,
 ) -> Result<Vec<u8>> {
     let timestamp = |epoch: i64| {
         u32::try_from(epoch).map(u32::to_be_bytes).context(tr!(
@@ -3233,6 +3234,14 @@ fn weather_forecast_payload(
             hichain::tlv(&mut item, 0x14, &forecast.high_c.to_be_bytes());
             hichain::tlv(&mut item, 0x15, &forecast.low_c.to_be_bytes());
         }
+        if sun_rise_set {
+            if let Some(sunrise) = forecast.sunrise {
+                hichain::tlv(&mut item, 0x16, &timestamp(sunrise)?);
+            }
+            if let Some(sunset) = forecast.sunset {
+                hichain::tlv(&mut item, 0x17, &timestamp(sunset)?);
+            }
+        }
         hichain::tlv(&mut days, 0x91, &item);
     }
     let mut payload = Vec::new();
@@ -3251,8 +3260,13 @@ async fn send_weather_on_channel(
     weather: &weather::Observation,
     updated_at: Option<i64>,
 ) -> Result<()> {
-    let commands =
-        supported_commands(channel, key, SVC_WEATHER, &[0x02, 0x05, 0x06, 0x08, 0x09]).await;
+    let commands = supported_commands(
+        channel,
+        key,
+        SVC_WEATHER,
+        &[0x02, 0x05, 0x06, 0x08, 0x09, 0x0a],
+    )
+    .await;
     if commands.contains(&0x09) {
         let reply = exchange_weather(channel, key, 0x09, &[1, 1, 3]).await?;
         let code = find_tlv(&fitness::fields(&reply)?, 0x7f).and_then(be_uint);
@@ -3282,6 +3296,19 @@ async fn send_weather_on_channel(
     } else {
         0
     };
+    let sun_rise_set = if commands.contains(&0x0a) {
+        exchange_weather(channel, key, 0x0a, &[1, 0])
+            .await
+            .ok()
+            .and_then(|reply| {
+                fitness::fields(&reply)
+                    .ok()
+                    .and_then(|fields| find_tlv(&fields, 0x01).and_then(be_uint))
+            })
+            .is_some_and(|bitmap| bitmap & 0x01 != 0)
+    } else {
+        false
+    };
     let payload = weather_payload(weather, basic, extended, updated_at)?;
     ensure!(
         !payload.is_empty(),
@@ -3308,7 +3335,7 @@ async fn send_weather_on_channel(
                 "Bileklik saatlik ve günlük tahmin komutunu bildirmedi."
             )
         );
-        let forecast = weather_forecast_payload(weather, basic, extended)?;
+        let forecast = weather_forecast_payload(weather, basic, extended, sun_rise_set)?;
         let reply = exchange_weather(channel, key, 0x08, &forecast)
             .await
             .context(tr!(
@@ -4132,10 +4159,10 @@ mod tests {
             "location":"Deneme", "current_c":2, "condition":"snow",
             "observed_at":"2026-12-12T10:00:00+03:00",
             "hourly":[{"timestamp":1760000400,"temperature_c":-2,"condition":"snow"}],
-            "daily":[{"timestamp":1760083200,"low_c":-4,"high_c":5,"condition":"cloudy"}]
+            "daily":[{"timestamp":1760083200,"low_c":-4,"high_c":5,"condition":"cloudy","sunrise":1760068800,"sunset":1760108400}]
         }"#,
         )?;
-        let payload = weather_forecast_payload(&weather, 0x28, 0x04)?;
+        let payload = weather_forecast_payload(&weather, 0x28, 0x04, true)?;
         let fields = fitness::fields(&payload)?;
         let hours = fitness::fields(find_tlv(&fields, 0x81).context("Saat listesi eksik.")?)?;
         let hour = fitness::fields(find_tlv(&hours, 0x82).context("Saat tahmini eksik.")?)?;
@@ -4148,6 +4175,8 @@ mod tests {
         assert_eq!(find_tlv(&day, 0x13), Some([0x02].as_slice()));
         assert_eq!(find_tlv(&day, 0x14), Some([5].as_slice()));
         assert_eq!(find_tlv(&day, 0x15), Some([252].as_slice()));
+        assert_eq!(find_tlv(&day, 0x16).and_then(be_uint), Some(1760068800));
+        assert_eq!(find_tlv(&day, 0x17).and_then(be_uint), Some(1760108400));
         Ok(())
     }
 

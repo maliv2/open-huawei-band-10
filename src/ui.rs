@@ -1899,13 +1899,34 @@ impl WeatherPanel {
                 (Some(low), Some(high)) => format!(" · {low}–{high} °C"),
                 _ => String::new(),
             };
+            let sun = match observation
+                .daily
+                .first()
+                .and_then(|today| today.sunrise.zip(today.sunset))
+            {
+                Some((rise, set)) => {
+                    let offset = *observation.observed_at.offset();
+                    let fmt = |epoch: i64| {
+                        DateTime::from_timestamp(epoch, 0)
+                            .map(|t| t.with_timezone(&offset).format("%H:%M").to_string())
+                            .unwrap_or_else(|| "--:--".into())
+                    };
+                    tr_format!(
+                        " · Sunrise {} · Sunset {}",
+                        " · Gündoğumu {} · Günbatımı {}",
+                        fmt(rise),
+                        fmt(set)
+                    )
+                }
+                None => String::new(),
+            };
             let source = if location.is_some() {
                 "Open-Meteo"
             } else {
                 tr!("Local data", "Yerel veri")
             };
             self.summary.set_text(&format!(
-                "{} · {} °C · {}{range} · {source} · {}",
+                "{} · {} °C · {}{range}{sun} · {source} · {}",
                 observation.location,
                 observation.current_c,
                 observation.condition.label(),

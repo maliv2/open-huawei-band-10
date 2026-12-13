@@ -47,7 +47,7 @@ Veritabanı `$XDG_DATA_HOME/huawei-band-linux/health.sqlite` altında durur. `XD
 | TruSleep ayrıntıları, stres, HRV ve antrenman eşitleme | Uygulandı |
 | Alarmlar ve ölçüm ayarları | Etkinleştirme, ekleme, düzenleme, silme ve ölçüm anahtarları |
 | Kadranlar | Yüklü kadranlar, etkinleştirme ve etkin olmayan özel kadranları silme |
-| Hava durumu | Açılışta, şehir seçiminden sonra ve elle eşitlemede anlık, saatlik ve günlük tahmin |
+| Hava durumu | Açılışta, şehir seçiminden sonra ve elle eşitlemede anlık, saatlik, günlük tahmin ve gündoğumu/günbatımı |
 | Bilekliği bul | Gerçek Band 10 başlatma ve durdurma komutlarını kabul etti |
 | Bildirim | Elle gönderme gerçek Band 10 ile doğrulandı |
 | Nabız ölçümü | Deneysel. Test edilen Band 10 sürümünde bileklik akışı `0x0001E84A` ile sonlandırabiliyor; uygulama son 30 dakikanın kayıtlı nabız yedeğini gösterir |

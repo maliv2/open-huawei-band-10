@@ -60,7 +60,7 @@ To try music controls, close the app and run `HUAWEI_BAND_MUSIC=1 cargo run --lo
 
 ### Optional weather
 
-Use **Band → Weather → Choose city**. City searches and forecasts send the search text or selected coordinates to [Open-Meteo](https://open-meteo.com/). Weather refreshes on launch, on full sync and every 30 minutes while the app is open. Use **Refresh now** for an immediate update. The band display may take a few seconds to catch up.
+Use **Band → Weather → Choose city**. City searches and forecasts send the search text or selected coordinates to [Open-Meteo](https://open-meteo.com/). Weather refreshes on launch, on full sync and every 30 minutes while the app is open, including sunrise and sunset times when supported by the band. Use **Refresh now** for an immediate update. The band display may take a few seconds to catch up.
 
 Without a selected city, the app can read `weather.json` next to the database. Replace the sample values and timestamp with current observations.
 
