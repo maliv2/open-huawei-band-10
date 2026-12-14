@@ -1501,6 +1501,7 @@ fn scan(ui: &Rc<Ui>) {
         "preferences-desktop-wallpaper-symbolic",
         "sleep",
     ));
+    watchface::add_store(ui, None);
     ui.watchfaces.append(&design::empty_state(
         ui,
         tr!(

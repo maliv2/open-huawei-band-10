@@ -2,6 +2,7 @@
 mod i18n;
 mod archive;
 mod band;
+mod catalog;
 mod fitness;
 mod hichain;
 mod history;

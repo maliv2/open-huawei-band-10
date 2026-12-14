@@ -50,6 +50,8 @@ Open **Band** to edit alarms, set a step goal or adjust health tracking. Expand 
 | <img src="docs/weather-en.png" width="340" alt="Expanded weather for İzmir showing 12 °C, wind and sunset"> | <img src="docs/watchface-en.png" width="340" alt="Preview of the Gece watch face with the Install and activate button"> |
 | **Band → Weather → Choose city** sends your search or coordinates to [Open-Meteo](https://open-meteo.com/). Forecasts refresh at launch, on full sync and every 30 minutes while open. | After syncing, open **Watch faces → Choose .hwt…**. Select a trusted Band 10 file (194 × 368), review the preview and choose **Install & activate**. Keep the band nearby. |
 
+**Watch faces → Watch face store → Browse** opens 12 community designs by [noname-03](https://github.com/noname-03/huawei-band10). Opening the store downloads missing packages from GitHub (about 1 MiB total). The app verifies each package against a pinned SHA-256 digest and caches it for offline use. No band or health data is sent. Select a cover to preview it. Sync the band before opening the store to enable **Install & activate**.
+
 Installation is experimental. The Terminal face was installed and activated on a real Band 10. Other packages may be rejected. If the app cannot verify compatibility, only preview is available. If confirmation fails, refresh the list before retrying. The app never deletes faces to make room.
 
 ### From your desktop or your wrist

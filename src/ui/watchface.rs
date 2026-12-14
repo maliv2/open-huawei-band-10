@@ -10,6 +10,7 @@ pub(super) fn add_picker(
     has_list: bool,
 ) {
     let available = screen == Some(band::hwt::SCREEN) && kind.is_some_and(|v| v != 0) && has_list;
+    add_store(ui, available.then(|| target.clone()));
     let group = adw::PreferencesGroup::new();
     let button = gtk::Button::with_label(tr!("Choose .hwt…", ".hwt seç…"));
     let detail = if available {
@@ -57,7 +58,7 @@ pub(super) fn add_picker(
                 })
                 .await;
                 match result {
-                    Ok(Ok(package)) => confirm(&ui, target, package, available),
+                    Ok(Ok(package)) => confirm(&ui, available.then_some(target), package),
                     Ok(Err(e)) => error(&ui, &format!("{e:#}")),
                     Err(_) => error(
                         &ui,
@@ -78,6 +79,18 @@ fn error(ui: &Ui, reason: &str) {
     dialog.present(Some(&ui.window));
 }
 
+fn cover(image: image::RgbaImage) -> gtk::Picture {
+    let (width, height) = image.dimensions();
+    let texture = gtk::gdk::MemoryTexture::new(
+        width as i32,
+        height as i32,
+        gtk::gdk::MemoryFormat::R8g8b8a8,
+        &glib::Bytes::from_owned(image.into_raw()),
+        width as usize * 4,
+    );
+    gtk::Picture::for_paintable(&texture)
+}
+
 fn preview(package: &mut Package, available: bool) -> adw::AlertDialog {
     let heading = if package.title.is_empty() {
         tr!("Watch face preview", "Kadran önizlemesi")
@@ -87,15 +100,7 @@ fn preview(package: &mut Package, available: bool) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::new(Some(heading), None);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 10);
     if let Some(image) = package.preview.take() {
-        let (width, height) = image.dimensions();
-        let texture = gtk::gdk::MemoryTexture::new(
-            width as i32,
-            height as i32,
-            gtk::gdk::MemoryFormat::R8g8b8a8,
-            &glib::Bytes::from_owned(image.into_raw()),
-            width as usize * 4,
-        );
-        let picture = gtk::Picture::for_paintable(&texture);
+        let picture = cover(image);
         picture.set_size_request(118, 224);
         picture.set_halign(gtk::Align::Center);
         content.append(&picture);
@@ -134,8 +139,12 @@ fn preview(package: &mut Package, available: bool) -> adw::AlertDialog {
     dialog
 }
 
-fn confirm(ui: &Rc<Ui>, target: BandSync, mut package: Package, available: bool) {
-    let dialog = preview(&mut package, available);
+fn confirm(ui: &Rc<Ui>, target: Option<BandSync>, mut package: Package) {
+    let dialog = preview(&mut package, target.is_some());
+    let Some(target) = target else {
+        dialog.present(Some(&ui.window));
+        return;
+    };
     let holder = RefCell::new(Some(package));
     let weak = Rc::downgrade(ui);
     dialog.connect_response(Some("install"), move |_, _| {
@@ -234,4 +243,152 @@ fn upload(ui: Rc<Ui>, target: BandSync, package: Package) {
             load_device_features(&ui, target);
         }
     });
+}
+
+pub(super) fn add_store(ui: &Rc<Ui>, target: Option<BandSync>) {
+    let group = adw::PreferencesGroup::new();
+    let browse = gtk::Button::with_label(tr!("Browse", "Keşfet"));
+    browse.add_css_class("suggested-action");
+    let count = crate::catalog::FACES.len();
+    action_row(
+        &group,
+        tr!("Watch face store", "Kadran mağazası"),
+        &tr_format!(
+            "{count} community faces · Downloads from GitHub when opened.",
+            "{count} topluluk kadranı · Açıldığında GitHub’dan indirilir."
+        ),
+        "view-grid-symbolic",
+        "sleep",
+        &browse,
+    );
+    ui.watchfaces.append(&group);
+    let weak = Rc::downgrade(ui);
+    browse.connect_clicked(move |_| {
+        let Some(ui) = weak.upgrade() else { return };
+        let weak = Rc::downgrade(&ui);
+        let target = target.clone();
+        store(move |package| {
+            if let Some(ui) = weak.upgrade() {
+                confirm(&ui, target.clone(), package);
+            }
+        })
+        .present(Some(&ui.window));
+    });
+}
+
+fn store(select: impl Fn(Package) + 'static) -> adw::Dialog {
+    let dialog = adw::Dialog::builder()
+        .title(tr!("Watch face store", "Kadran mağazası"))
+        .content_width(560)
+        .content_height(640)
+        .build();
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&adw::HeaderBar::new());
+    let (scroll, content) = page_clamped(560);
+    let source = gtk::LinkButton::with_label(
+        "https://github.com/noname-03/huawei-band10",
+        "noname-03 · GitHub",
+    );
+    source.set_halign(gtk::Align::Center);
+    content.append(&source);
+    let grid = gtk::FlowBox::builder()
+        .homogeneous(true)
+        .selection_mode(gtk::SelectionMode::None)
+        .min_children_per_line(2)
+        .max_children_per_line(3)
+        .column_spacing(6)
+        .row_spacing(6)
+        .build();
+    content.append(&grid);
+    toolbar.set_content(Some(&scroll));
+    dialog.set_child(Some(&toolbar));
+
+    let select: Rc<dyn Fn(Package)> = Rc::new(select);
+    populate(&dialog, &content, &grid, select);
+    dialog
+}
+
+fn populate(
+    dialog: &adw::Dialog,
+    content: &gtk::Box,
+    grid: &gtk::FlowBox,
+    select: Rc<dyn Fn(Package)>,
+) {
+    use futures_util::{StreamExt, stream};
+    let cache = glib::user_cache_dir().join("huawei-band-linux/watchfaces");
+    let mut jobs = Vec::new();
+    for face in crate::catalog::FACES {
+        let card = gtk::Button::new();
+        card.add_css_class("card");
+        card.set_sensitive(false);
+        let stack = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        stack.set_margin_top(12);
+        stack.set_margin_bottom(12);
+        let spinner = gtk::Spinner::new();
+        spinner.set_height_request(168);
+        spinner.start();
+        stack.append(&spinner);
+        let label = gtk::Label::new(Some(face.name));
+        label.add_css_class("heading");
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        label.set_width_chars(11);
+        stack.append(&label);
+        card.set_child(Some(&stack));
+        grid.insert(&card, -1);
+        let select = select.clone();
+        let cache = cache.clone();
+        jobs.push(async move {
+            let result = gio::spawn_blocking(move || face.load(&cache)).await;
+            stack.remove(&spinner);
+            match result {
+                Ok(Ok(package)) => {
+                    if let Some(image) = &package.preview {
+                        let picture = cover(image::imageops::thumbnail(image, 89, 168));
+                        picture.set_size_request(89, 168);
+                        picture.set_halign(gtk::Align::Center);
+                        stack.prepend(&picture);
+                    }
+                    card.set_sensitive(true);
+                    card.connect_clicked(move |_| select(package.clone()));
+                    true
+                }
+                _ => {
+                    let failed = gtk::Label::new(Some(tr!("Unavailable", "Alınamadı")));
+                    failed.set_height_request(168);
+                    stack.prepend(&failed);
+                    false
+                }
+            }
+        });
+    }
+    let retry = gtk::Button::with_label(tr!(
+        "Retry failed downloads",
+        "İndirilemeyenleri tekrar dene"
+    ));
+    retry.set_visible(false);
+    retry.set_halign(gtk::Align::Center);
+    content.insert_child_after(&retry, content.first_child().as_ref());
+    let weak = dialog.downgrade();
+    let grid = grid.downgrade();
+    let content = content.downgrade();
+    retry.connect_clicked(move |retry| {
+        if let (Some(dialog), Some(content), Some(grid)) =
+            (weak.upgrade(), content.upgrade(), grid.upgrade())
+        {
+            content.remove(retry);
+            while let Some(child) = grid.first_child() {
+                grid.remove(&child);
+            }
+            populate(&dialog, &content, &grid, select.clone());
+        }
+    });
+    let task = glib::spawn_future_local(async move {
+        let mut pending = stream::iter(jobs).buffer_unordered(3);
+        let mut failed = false;
+        while let Some(ok) = pending.next().await {
+            failed |= !ok;
+        }
+        retry.set_visible(failed);
+    });
+    dialog.connect_closed(move |_| task.abort());
 }

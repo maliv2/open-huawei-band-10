@@ -50,6 +50,8 @@ Alarm kurmak, adım hedefini değiştirmek veya sağlık takibini ayarlamak içi
 | <img src="docs/weather-tr.png" width="340" alt="İzmir için 12 °C sıcaklık, rüzgâr ve gün batımı bilgileri"> | <img src="docs/watchface-tr.png" width="340" alt="Gece kadranının önizlemesi ve Yükle ve etkinleştir düğmesi"> |
 | **Bileklik → Hava durumu → Şehir seç** ile arama metnin veya seçtiğin konumun koordinatları [Open-Meteo](https://open-meteo.com/) hizmetine gönderilir. Tahminler açılışta, tam eşitlemede ve uygulama açıkken 30 dakikada bir yenilenir. | Eşitlemeden sonra **Kadranlar → .hwt seç…** ile güvendiğin bir Band 10 dosyasını (194 × 368) aç. Önizlemeyi kontrol edip **Yükle ve etkinleştir** düğmesine bas. Aktarım boyunca bilekliği yakında tut. |
 
+**Kadranlar → Kadran mağazası → Keşfet** ile [noname-03](https://github.com/noname-03/huawei-band10) tarafından hazırlanan 12 topluluk kadranını inceleyebilirsin. Mağaza açılınca eksik paketler GitHub’dan indirilir (toplam yaklaşık 1 MiB). Uygulama her paketi kayıtlı SHA-256 değeriyle doğrular ve çevrimdışı kullanım için önbelleğe alır. Bileklik veya sağlık verisi gönderilmez. Önizleme için kapağa tıkla. **Yükle ve etkinleştir** seçeneği için mağazayı açmadan önce bilekliği eşitle.
+
 Kadran yükleme deneyseldir. Terminal kadranı gerçek bir Band 10’da yüklenip etkinleştirildi. Bileklik başka paketleri reddedebilir. Uyumluluk doğrulanamazsa yalnızca önizleme açılır. Yükleme onayı gelmezse yeniden denemeden önce listeyi yenile. Uygulama yer açmak için kadran silmez.
 
 ### Masaüstünden ve bileğinden kontrol et
