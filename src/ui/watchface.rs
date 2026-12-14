@@ -267,8 +267,8 @@ pub(super) fn add_store(ui: &Rc<Ui>, target: Option<BandSync>) {
         &group,
         tr!("Watch face store", "Kadran mağazası"),
         tr!(
-            "Explore web catalogs or install a featured face.",
-            "Web kataloglarını keşfet veya öne çıkan kadranlardan birini yükle."
+            "Explore web catalogs or open a downloaded .hwt file.",
+            "Web kataloglarını keşfet veya indirdiğin .hwt dosyasını aç."
         ),
         "view-grid-symbolic",
         "sleep",
@@ -278,12 +278,10 @@ pub(super) fn add_store(ui: &Rc<Ui>, target: Option<BandSync>) {
     let weak = Rc::downgrade(ui);
     browse.connect_clicked(move |_| {
         let Some(ui) = weak.upgrade() else { return };
-        let weak = Rc::downgrade(&ui);
-        let target = target.clone();
         let import = gtk::Button::with_label(tr!("Open .hwt…", ".hwt aç…"));
         bind_picker(&import, &ui, target.clone());
         let drop = gtk::DropTarget::new(gio::File::static_type(), gtk::gdk::DragAction::COPY);
-        let receiver = weak.clone();
+        let receiver = Rc::downgrade(&ui);
         let destination = target.clone();
         drop.connect_drop(move |_, value, _, _| {
             let (Some(ui), Ok(file)) = (receiver.upgrade(), value.get::<gio::File>()) else {
@@ -292,11 +290,7 @@ pub(super) fn add_store(ui: &Rc<Ui>, target: Option<BandSync>) {
             open_file(ui, destination.clone(), file);
             true
         });
-        let dialog = store(&import, move |package| {
-            if let Some(ui) = weak.upgrade() {
-                confirm(&ui, target.clone(), package);
-            }
-        });
+        let dialog = store(&import);
         dialog.add_controller(drop);
         dialog.present(Some(&ui.window));
     });
@@ -383,7 +377,7 @@ fn web_catalogs(import: &gtk::Button) -> gtk::ScrolledWindow {
     scroll
 }
 
-fn store(import: &gtk::Button, select: impl Fn(Package) + 'static) -> adw::Dialog {
+fn store(import: &gtk::Button) -> adw::Dialog {
     let dialog = adw::Dialog::builder()
         .title(tr!("Watch face store", "Kadran mağazası"))
         .content_width(560)
@@ -391,140 +385,7 @@ fn store(import: &gtk::Button, select: impl Fn(Package) + 'static) -> adw::Dialo
         .build();
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
-    let pages = gtk::Stack::new();
-    pages.add_titled(
-        &web_catalogs(import),
-        Some("web"),
-        tr!("Web catalogs", "Web katalogları"),
-    );
-    let (scroll, content) = page_clamped(560);
-    let count = crate::catalog::FACES.len();
-    pages.add_titled(
-        &scroll,
-        Some("featured"),
-        &tr_format!(
-            "Featured ({count}) · GitHub",
-            "Öne çıkanlar ({count}) · GitHub"
-        ),
-    );
-    let tabs = gtk::StackSwitcher::builder()
-        .stack(&pages)
-        .halign(gtk::Align::Center)
-        .margin_bottom(8)
-        .build();
-    toolbar.add_top_bar(&tabs);
-    let source = gtk::LinkButton::with_label(
-        "https://github.com/noname-03/huawei-band10",
-        "noname-03 · GitHub",
-    );
-    source.set_halign(gtk::Align::Center);
-    content.append(&source);
-    let grid = gtk::FlowBox::builder()
-        .homogeneous(true)
-        .selection_mode(gtk::SelectionMode::None)
-        .min_children_per_line(2)
-        .max_children_per_line(3)
-        .column_spacing(6)
-        .row_spacing(6)
-        .build();
-    content.append(&grid);
-    toolbar.set_content(Some(&pages));
+    toolbar.set_content(Some(&web_catalogs(import)));
     dialog.set_child(Some(&toolbar));
-
-    let select: Rc<dyn Fn(Package)> = Rc::new(select);
-    let weak = dialog.downgrade();
-    pages.connect_visible_child_name_notify(move |pages| {
-        if pages.visible_child_name().as_deref() == Some("featured")
-            && grid.first_child().is_none()
-            && let Some(dialog) = weak.upgrade()
-        {
-            populate(&dialog, &content, &grid, select.clone());
-        }
-    });
     dialog
-}
-
-fn populate(
-    dialog: &adw::Dialog,
-    content: &gtk::Box,
-    grid: &gtk::FlowBox,
-    select: Rc<dyn Fn(Package)>,
-) {
-    use futures_util::{StreamExt, stream};
-    let cache = glib::user_cache_dir().join("huawei-band-linux/watchfaces");
-    let mut jobs = Vec::new();
-    for face in crate::catalog::FACES {
-        let card = gtk::Button::new();
-        card.add_css_class("card");
-        card.set_sensitive(false);
-        let stack = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        stack.set_margin_top(12);
-        stack.set_margin_bottom(12);
-        let spinner = gtk::Spinner::new();
-        spinner.set_height_request(168);
-        spinner.start();
-        stack.append(&spinner);
-        let label = gtk::Label::new(Some(face.name));
-        label.add_css_class("heading");
-        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        label.set_width_chars(11);
-        stack.append(&label);
-        card.set_child(Some(&stack));
-        grid.insert(&card, -1);
-        let select = select.clone();
-        let cache = cache.clone();
-        jobs.push(async move {
-            let result = gio::spawn_blocking(move || face.load(&cache)).await;
-            stack.remove(&spinner);
-            match result {
-                Ok(Ok(package)) => {
-                    if let Some(image) = &package.preview {
-                        let picture = cover(image::imageops::thumbnail(image, 89, 168));
-                        picture.set_size_request(89, 168);
-                        picture.set_halign(gtk::Align::Center);
-                        stack.prepend(&picture);
-                    }
-                    card.set_sensitive(true);
-                    card.connect_clicked(move |_| select(package.clone()));
-                    true
-                }
-                _ => {
-                    let failed = gtk::Label::new(Some(tr!("Unavailable", "Alınamadı")));
-                    failed.set_height_request(168);
-                    stack.prepend(&failed);
-                    false
-                }
-            }
-        });
-    }
-    let retry = gtk::Button::with_label(tr!(
-        "Retry failed downloads",
-        "İndirilemeyenleri tekrar dene"
-    ));
-    retry.set_visible(false);
-    retry.set_halign(gtk::Align::Center);
-    content.insert_child_after(&retry, content.first_child().as_ref());
-    let weak = dialog.downgrade();
-    let grid = grid.downgrade();
-    let content = content.downgrade();
-    retry.connect_clicked(move |retry| {
-        if let (Some(dialog), Some(content), Some(grid)) =
-            (weak.upgrade(), content.upgrade(), grid.upgrade())
-        {
-            content.remove(retry);
-            while let Some(child) = grid.first_child() {
-                grid.remove(&child);
-            }
-            populate(&dialog, &content, &grid, select.clone());
-        }
-    });
-    let task = glib::spawn_future_local(async move {
-        let mut pending = stream::iter(jobs).buffer_unordered(3);
-        let mut failed = false;
-        while let Some(ok) = pending.next().await {
-            failed |= !ok;
-        }
-        retry.set_visible(failed);
-    });
-    dialog.connect_closed(move |_| task.abort());
 }

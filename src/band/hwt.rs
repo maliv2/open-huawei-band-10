@@ -11,7 +11,6 @@ use zip::ZipArchive;
 const MIB: u64 = 1024 * 1024;
 pub const SCREEN: (u32, u32) = (194, 368);
 
-#[derive(Clone)]
 pub struct Package {
     pub title: String,
     pub preview: Option<image::RgbaImage>,
@@ -37,7 +36,7 @@ impl Package {
         Self::parse(&bounded(file, 32 * MIB)?)
     }
 
-    pub(crate) fn parse(bytes: &[u8]) -> Result<Self> {
+    fn parse(bytes: &[u8]) -> Result<Self> {
         let mut archive = read_archive(bytes)?;
         let xml = member(&mut archive, "description.xml", 128 * 1024)?;
         let title = metadata(&xml)?;
