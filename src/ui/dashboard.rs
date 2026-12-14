@@ -165,20 +165,41 @@ fn sleep(summary: &history::TodaySummary) -> gtk::Box {
     date.add_css_class("dim-label");
     date.set_hexpand(true);
     header.append(&date);
-    let copy = gtk::Button::with_label(tr!("Copy sleep summary", "Uyku özetini kopyala"));
+    let copy_label = tr!("Copy sleep summary", "Uyku özetini kopyala");
+    let copy = gtk::Button::with_label(copy_label);
     copy.add_css_class("flat");
+    copy.set_tooltip_text(Some(tr!(
+        "Copy stages, session averages and all recorded readings with timestamps. Clipboard history may retain this health data.",
+        "Evreleri, oturum ortalamalarını ve tüm kayıtlı ölçümleri saatleriyle kopyala. Sağlık verileri pano geçmişinde kalabilir."
+    )));
     copy.set_sensitive(summary.sleep_seconds > 0);
     header.append(&copy);
     card.append(&header);
     let stages = super::sleep::content(&card, summary);
     let val = duration(summary.sleep_seconds);
+    let details = &summary.sleep_details;
     let report = tr_format!(
-        "{day} · Total sleep {val} (excluding awake time)\n{stages}\nHours:minutes",
-        "{day} · Toplam uyku {val} (uyanık süre hariç)\n{stages}\nSaat:dakika"
+        "{day} · Total sleep {val} (hours:minutes, excluding awake time)\n{stages}\n\n{details}",
+        "{day} · Toplam uyku {val} (saat:dakika, uyanık süre hariç)\n{stages}\n\n{details}"
     );
+    let reset = Rc::new(Cell::new(None::<glib::SourceId>));
     copy.connect_clicked(move |button| {
         button.clipboard().set_text(&report);
         button.set_label(tr!("Copied", "Kopyalandı"));
+        if let Some(timer) = reset.take() {
+            timer.remove();
+        }
+        let weak = button.downgrade();
+        let pending = reset.clone();
+        reset.set(Some(glib::timeout_add_local_once(
+            Duration::from_secs(3),
+            move || {
+                pending.take();
+                if let Some(button) = weak.upgrade() {
+                    button.set_label(copy_label);
+                }
+            },
+        )));
     });
     card
 }

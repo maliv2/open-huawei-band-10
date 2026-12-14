@@ -103,7 +103,7 @@ fn schema_version(db: &Connection) -> Result<i32> {
 
 pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
     let mut statement = db.prepare(
-        "SELECT source, kind, start, end, unit, value FROM records WHERE start < ?2 AND (start >= ?1 OR (kind IN (?3, ?4, ?5, ?6, ?7, ?8) AND end > ?1)) ORDER BY start DESC",
+        "SELECT source, kind, start, end, unit, value FROM records WHERE start < ?2 AND (start >= ?1 OR ((kind = ?3 OR kind GLOB ?4) AND end > ?1)) ORDER BY start DESC",
     )?;
     Ok(statement
         .query_map(
@@ -111,11 +111,7 @@ pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
                 start,
                 end,
                 crate::fitness::BAND_SLEEP_KIND,
-                crate::fitness::BAND_TRUSLEEP_KIND,
-                crate::fitness::BAND_TRUSLEEP_SCORE_KIND,
-                crate::fitness::BAND_TRUSLEEP_HRV_KIND,
-                crate::fitness::BAND_TRUSLEEP_HEART_KIND,
-                crate::fitness::BAND_TRUSLEEP_OXYGEN_KIND,
+                format!("{}*", crate::fitness::BAND_TRUSLEEP_KIND),
             ],
             |r| {
                 Ok(Record {

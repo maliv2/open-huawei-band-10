@@ -1,3 +1,4 @@
+mod sleep_report;
 use crate::{archive::Record, fitness::*};
 use chrono::{DateTime, Local, NaiveDate};
 use std::collections::{BTreeMap, BTreeSet};
@@ -166,6 +167,7 @@ pub fn dashboard_summary(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> 
     }
     out.sleep_seconds = out.stages.iter().sum::<i64>() - out.stages[3];
     out.sleep_averages = sleep_averages(rows, source, &spans);
+    out.sleep_details = sleep_report::details(rows, source, &spans);
     out.timeline = spans;
     out
 }
@@ -248,6 +250,7 @@ pub struct TodaySummary {
     pub sleep_seconds: i64,
     pub stages: [i64; 5],
     pub timeline: Vec<SleepSpan>,
+    pub sleep_details: String,
     pub sleep_averages: [Option<SleepAverage>; 3],
     pub workouts: usize,
     pub heart_rate: Option<(String, String)>,

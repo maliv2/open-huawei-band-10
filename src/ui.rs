@@ -5183,21 +5183,13 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
                 "HKQuantityTypeIdentifierOxygenSaturation" => tr!("Blood oxygen", "Kan oksijeni"),
                 "HKQuantityTypeIdentifierHeartRateVariabilitySDNN" => "HRV",
                 "HKCategoryTypeIdentifierSleepAnalysis" => tr!("Sleep stage", "Uyku evresi"),
-                crate::fitness::BAND_TRUSLEEP_SCORE_KIND => {
-                    tr!("TruSleep score", "TruSleep uyku puanı")
-                }
-                crate::fitness::BAND_TRUSLEEP_HRV_KIND => tr!("Overnight HRV", "Gece HRV"),
-                crate::fitness::BAND_TRUSLEEP_HEART_KIND => {
-                    tr!("Average sleep heart rate", "Uykuda ortalama KAH")
-                }
-                crate::fitness::BAND_TRUSLEEP_OXYGEN_KIND => {
-                    tr!("Average sleep SpO₂", "Uykuda ortalama SpO₂")
-                }
                 crate::fitness::BAND_STRESS_KIND => tr!("Stress score", "Stres puanı"),
                 crate::fitness::BAND_WORKOUT_KIND => tr!("Workout", "Antrenman"),
-                other => other
-                    .trim_start_matches("HKQuantityTypeIdentifier")
-                    .trim_start_matches("HKWorkoutActivityType"),
+                other => crate::fitness::trusleep_metric_label(other).unwrap_or_else(|| {
+                    other
+                        .trim_start_matches("HKQuantityTypeIdentifier")
+                        .trim_start_matches("HKWorkoutActivityType")
+                }),
             };
             lines.push(format!(
                 "{} · {} · {} {}",
@@ -5211,6 +5203,8 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
                 match row.unit.as_str() {
                     "count/min" => tr!("bpm", "atım/dk"),
                     "count" | "summary" => "",
+                    "breaths/min" => tr!("breaths/min", "soluk/dk"),
+                    "raw" => tr!("(raw)", "(ham değer)"),
                     "score" => tr!("points", "puan"),
                     other => other,
                 }

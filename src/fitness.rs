@@ -103,6 +103,31 @@ pub const BAND_TRUSLEEP_SCORE_KIND: &str = "HuaweiBandTruSleepScore";
 pub const BAND_TRUSLEEP_HEART_KIND: &str = "HuaweiBandTruSleepHeartRate";
 pub const BAND_TRUSLEEP_OXYGEN_KIND: &str = "HuaweiBandTruSleepOxygen";
 pub const BAND_TRUSLEEP_HRV_KIND: &str = "HuaweiBandTruSleepHrv";
+const SLEEP_BREATH: &str = "HuaweiBandTruSleepBreathingRate";
+const SLEEP_WAKES: &str = "HuaweiBandTruSleepWakeCount";
+const SLEEP_EFFICIENCY: &str = "HuaweiBandTruSleepEfficiency";
+const SLEEP_LATENCY: &str = "HuaweiBandTruSleepLatency";
+const HRV_BASE_LOW: &str = "HuaweiBandTruSleepHrvBaselineMin";
+const HRV_BASE_HIGH: &str = "HuaweiBandTruSleepHrvBaselineMax";
+const HRV_CHANGE: &str = "HuaweiBandTruSleepHrvDayToBaseline";
+
+pub fn trusleep_metric_label(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        BAND_TRUSLEEP_SCORE_KIND => tr!("TruSleep score", "TruSleep uyku puanı"),
+        BAND_TRUSLEEP_HRV_KIND => tr!("Average sleep HRV", "Ortalama uyku HRV"),
+        BAND_TRUSLEEP_HEART_KIND => tr!("Average sleep heart rate", "Uykuda ortalama KAH"),
+        BAND_TRUSLEEP_OXYGEN_KIND => tr!("Average sleep SpO₂", "Uykuda ortalama SpO₂"),
+        SLEEP_BREATH => tr!("Average breathing rate", "Ortalama solunum hızı"),
+        SLEEP_WAKES => tr!("Awakenings", "Uyanma sayısı"),
+        SLEEP_EFFICIENCY => tr!("Sleep efficiency", "Uyku verimliliği"),
+        SLEEP_LATENCY => tr!("Sleep latency", "Uykuya dalma süresi"),
+        HRV_BASE_LOW => tr!("HRV baseline minimum", "HRV referans alt sınırı"),
+        HRV_BASE_HIGH => tr!("HRV baseline maximum", "HRV referans üst sınırı"),
+        HRV_CHANGE => tr!("HRV relative to baseline", "Referansa göre HRV"),
+        _ => return None,
+    })
+}
+
 pub const BAND_STRESS_KIND: &str = "HuaweiBandStress";
 pub const BAND_EMOTION_KIND: &str = "HuaweiBandEmotion";
 pub const BAND_WORKOUT_KIND: &str = "HuaweiBandWorkout";
@@ -542,17 +567,12 @@ pub fn trusleep_records(data: &[u8], start: u32, end: u32, source: &str) -> Resu
             });
         }
         if s_end > win_start && s_start < win_end && s_start > 0 && s_end >= s_start {
-            if let Some(score) = session.summary.sleep_score.filter(|&s| s > 0) {
-                records.push(Record {
-                    source: source.into(),
-                    kind: BAND_TRUSLEEP_SCORE_KIND.into(),
-                    start: s_start,
-                    end: s_end,
-                    unit: "score".into(),
-                    value: score.to_string(),
-                });
-            }
             for (kind, unit, value) in [
+                (
+                    BAND_TRUSLEEP_SCORE_KIND,
+                    "score",
+                    session.summary.sleep_score.filter(|&n| n > 0),
+                ),
                 (
                     BAND_TRUSLEEP_HRV_KIND,
                     "ms",
@@ -574,6 +594,30 @@ pub fn trusleep_records(data: &[u8], start: u32, end: u32, source: &str) -> Resu
                         .avg_oxygen_saturation
                         .filter(|n| (1..=100).contains(n)),
                 ),
+                (
+                    SLEEP_BREATH,
+                    "breaths/min",
+                    session.summary.avg_breath_rate.filter(|&n| n > 0),
+                ),
+                (SLEEP_WAKES, "count", session.summary.wake_count),
+                (
+                    SLEEP_EFFICIENCY,
+                    "%",
+                    session.summary.sleep_efficiency.filter(|&n| n <= 100),
+                ),
+                (
+                    HRV_BASE_LOW,
+                    "ms",
+                    session.summary.min_hrv_baseline.filter(|&n| n > 0),
+                ),
+                (
+                    HRV_BASE_HIGH,
+                    "ms",
+                    session.summary.max_hrv_baseline.filter(|&n| n > 0),
+                ),
+                // Keep the device values without assuming a unit or scale.
+                (SLEEP_LATENCY, "raw", session.summary.sleep_latency),
+                (HRV_CHANGE, "raw", session.summary.hrv_day_to_baseline),
             ] {
                 if let Some(value) = value {
                     records.push(Record {
@@ -966,7 +1010,13 @@ mod tests {
         crate::hichain::tlv(&mut container, 0x82, &item2);
         crate::hichain::tlv(&mut container, 0x82, &item3);
 
-        for (id, value) in [(700013580u32, 61), (700013468, 97)] {
+        for (id, value) in [
+            (700013580u32, 61),
+            (700013468, 97),
+            (700013886, 15),
+            (700013635, 0),
+            (700013232, 93),
+        ] {
             let mut item = Vec::new();
             crate::hichain::tlv(&mut item, 0x03, &id.to_be_bytes());
             crate::hichain::tlv(&mut item, 0x04, &[1]);
@@ -1016,7 +1066,7 @@ mod tests {
         );
 
         let rows = trusleep_records(&file, 1_700_000_000, 1_700_001_000, "Test Band")?;
-        assert_eq!(rows.len(), 5);
+        assert_eq!(rows.len(), 8);
         assert_eq!(rows[0].kind, BAND_TRUSLEEP_KIND);
         assert_eq!(rows[1].kind, BAND_TRUSLEEP_KIND);
         assert_eq!(rows[2].kind, BAND_TRUSLEEP_HRV_KIND);
@@ -1025,6 +1075,9 @@ mod tests {
         assert_eq!(rows[3].value, "61");
         assert_eq!(rows[4].kind, BAND_TRUSLEEP_OXYGEN_KIND);
         assert_eq!(rows[4].value, "97");
+        assert_eq!(rows[5].kind, SLEEP_BREATH);
+        assert_eq!(rows[6].value, "0");
+        assert_eq!(rows[7].kind, SLEEP_EFFICIENCY);
         assert!(trusleep_records(&[], 0, 100, "Test Band")?.is_empty());
         Ok(())
     }
