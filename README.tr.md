@@ -58,8 +58,8 @@ Kadran yükleme deneyseldir. Terminal kadranı gerçek bir Band 10’da yükleni
 
 ### Masaüstünden ve bileğinden kontrol et
 
-- **Masaüstü paneli** — İlk açılışta **Sistem tepsisi** veya **Simge gösterme** seçeneklerinden birini seç. Quickshell kullanan Omarchy’de üst çubuk seçeneği de var. Tercihini **Ayarlar → Masaüstü paneli** bölümünden değiştirebilirsin. Tepsi simgesi açıkken pencereyi kapatmak uygulamayı gizler. Tamamen çıkmak için **Ctrl+Q** kullan.
-- **Bildirimler ve müzik** — **Bileklik → Bildirimler** veya **Ayarlar** bölümünde otomatik iletimi aç veya kapat, ardından **Kaydet** düğmesine bas. **Ayarlar** bölümünde yoksayılacak uygulamaları da seçebilirsin. Bağlantı açıkken bileklikten müziği duraklatabilir, parça değiştirebilir ve sesi ayarlayabilirsin.
+- **Masaüstü paneli** — İlk açılışta **Sistem tepsisi** veya **Simge gösterme** seçeneklerinden birini seç. Quickshell kullanan Omarchy’de üst çubuk seçeneği de var. **Ayarlar → Masaüstü paneli** anahtarını aç veya kapat, ardından **Kaydet** düğmesine bas. Omarchy’de simgenin üst çubukta mı yoksa sistem tepsisinde mi görüneceğini seçebilirsin. Tepsi simgesi açıkken pencereyi kapatmak uygulamayı gizler. Tamamen çıkmak için **Ctrl+Q** kullan.
+- **Bildirimler ve müzik** — **Ayarlar** üzerinden bildirim iletmeyi açabilir, bildirimlerini bileğinde görmek istemediğin uygulamaları hariç tutabilirsin. Bağlantı açıkken bileklikten müziği duraklatabilir, parça değiştirebilir ve sesi ayarlayabilirsin.
 - **Cihazını bul** — **Bileklik → Bilekliği bul** beş saniyelik uyarı başlatır. Erken bitirmek için **Durdur** düğmesine bas. Bağlantı koparsa uyarıyı bileklikten kapat ve uygulamayı açık bırak. Yeniden bağlanınca durdurmayı tekrar dener. Bileklikteki **Telefonu bul** ise bilgisayarda uyarı verir veya **Ayarlar** bölümünde belirlediğin komutu çalıştırır.
 
 ## Geçmişini koru

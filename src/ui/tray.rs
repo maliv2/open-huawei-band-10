@@ -324,6 +324,179 @@ fn native(ui: &Ui) -> bool {
                 .is_some_and(|layout| has_widget(&layout)))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Panel {
+    Off,
+    Tray,
+    Omarchy,
+}
+
+pub(super) struct PanelControl {
+    initial: Panel,
+    switch: gtk::Switch,
+    location: gtk::DropDown,
+}
+
+impl PanelControl {
+    pub(super) fn new(ui: &Ui, parent: &gtk::Box) -> Self {
+        let initial = if native(ui) {
+            Panel::Omarchy
+        } else if ui.settings.borrow().tray == Some(true) {
+            Panel::Tray
+        } else {
+            Panel::Off
+        };
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let label = text(tr!("Desktop panel", "Masaüstü paneli"));
+        label.set_selectable(false);
+        label.set_hexpand(true);
+        let switch = gtk::Switch::builder()
+            .active(initial != Panel::Off)
+            .valign(gtk::Align::Center)
+            .build();
+        label.set_mnemonic_widget(Some(&switch));
+        let location = gtk::DropDown::from_strings(&[
+            tr!("Omarchy bar", "Omarchy çubuğu"),
+            tr!("System tray", "Sistem tepsisi"),
+        ]);
+        let selectable = omarchy() || initial == Panel::Omarchy;
+        location.set_selected(u32::from(!selectable || initial == Panel::Tray));
+        location.set_visible(selectable);
+        switch
+            .bind_property("active", &location, "sensitive")
+            .sync_create()
+            .build();
+        row.append(&label);
+        row.append(&location);
+        row.append(&switch);
+        row.set_sensitive(!ui.tray.installing.get());
+        parent.append(&row);
+        Self {
+            initial,
+            switch,
+            location,
+        }
+    }
+
+    fn selected(&self) -> Panel {
+        if !self.switch.is_active() {
+            Panel::Off
+        } else if self.location.selected() == 0 {
+            Panel::Omarchy
+        } else {
+            Panel::Tray
+        }
+    }
+
+    pub(super) fn save(&self, ui: &Rc<Ui>, mut updated: settings::AppSettings) -> Result<()> {
+        let selected = self.selected();
+        if selected == self.initial {
+            settings::save(&updated)?;
+            ui.settings.replace(updated);
+            return Ok(());
+        }
+        updated.tray = Some(selected == Panel::Tray);
+        let previous = ui.settings.borrow().clone();
+        let config = glib::user_config_dir().join("omarchy");
+        let install_needed = selected == Panel::Omarchy
+            && !config
+                .join("plugins/mali.band-panel/manifest.json")
+                .is_file();
+        if install_needed {
+            // The installer switches away from the tray only after a successful install.
+            updated.tray = previous.tray;
+        }
+        if !install_needed && (self.initial == Panel::Omarchy || selected == Panel::Omarchy) {
+            let file = gio::File::for_path(config.join("shell.json"));
+            let (bytes, etag) = file.load_contents(gio::Cancellable::NONE)?;
+            let mut layout = serde_json::from_slice(&bytes)?;
+            edit_layout(
+                &mut layout,
+                selected == Panel::Omarchy,
+                &mut updated.panel_position,
+            )?;
+            let contents = serde_json::to_vec_pretty(&layout)?;
+            settings::save(&updated)?;
+            if let Err(err) = file.replace_contents(
+                &contents,
+                etag.as_deref(),
+                false,
+                gio::FileCreateFlags::NONE,
+                gio::Cancellable::NONE,
+            ) {
+                settings::save(&previous)?;
+                return Err(err.into());
+            }
+        } else {
+            settings::save(&updated)?;
+        }
+        ui.settings.replace(updated);
+        if self.initial == Panel::Omarchy {
+            ui.bar.disable();
+        }
+        match selected {
+            Panel::Off => stop(ui),
+            Panel::Tray => start(ui),
+            Panel::Omarchy if install_needed => install(ui),
+            Panel::Omarchy => {
+                stop(ui);
+                bar::command(ui, None);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn edit_layout(
+    layout: &mut serde_json::Value,
+    enabled: bool,
+    position: &mut Option<settings::PanelPosition>,
+) -> Result<()> {
+    if enabled && has_widget(layout) {
+        return Ok(());
+    }
+    let sections = layout["bar"]["layout"]
+        .as_object_mut()
+        .context("Omarchy layout")?;
+    if enabled {
+        let saved = position
+            .take()
+            .filter(|p| p.widget["id"] == "mali.band-panel");
+        let section = saved
+            .as_ref()
+            .map(|p| p.section.as_str())
+            .filter(|key| sections.contains_key(*key))
+            .unwrap_or("right");
+        let items = sections
+            .get_mut(section)
+            .and_then(|list| list.as_array_mut())
+            .context("Omarchy section")?;
+        if let Some(saved) = saved {
+            items.insert(saved.index.min(items.len()), saved.widget);
+        } else {
+            items.push(serde_json::json!({"id":"mali.band-panel"}));
+        }
+    } else {
+        for (section, list) in sections {
+            let Some(items) = list.as_array_mut() else {
+                continue;
+            };
+            if let Some(index) = items
+                .iter()
+                .position(|item| item["id"] == "mali.band-panel")
+            {
+                *position = Some(settings::PanelPosition {
+                    section: section.clone(),
+                    index,
+                    widget: items[index].clone(),
+                });
+                items.retain(|item| item["id"] != "mali.band-panel");
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn startup(ui: &Rc<Ui>) {
     if ui.tray.started.replace(true) {
         return;
@@ -355,21 +528,9 @@ fn remember(ui: &Ui, enabled: bool) {
     }
 }
 
-pub(super) fn choose(ui: &Rc<Ui>) {
-    if ui.tray.installing.get() {
-        return;
-    }
-    let installed = native(ui);
-    let offer = omarchy() && !installed;
-    let (title, body) = if installed {
-        (
-            tr!("Omarchy panel is active", "Omarchy paneli etkin"),
-            tr!(
-                "Remove the widget in Omarchy bar settings and restart the app to use the system tray instead.",
-                "Sistem tepsisine geçmek için Omarchy çubuk ayarlarından bileklik simgesini kaldırıp uygulamayı yeniden başlat."
-            ),
-        )
-    } else if offer {
+fn choose(ui: &Rc<Ui>) {
+    let offer = omarchy();
+    let (title, body) = if offer {
         (
             tr!(
                 "Add the band to the Omarchy bar?",
@@ -394,18 +555,14 @@ pub(super) fn choose(ui: &Rc<Ui>) {
     };
     let dialog = adw::AlertDialog::new(Some(title), Some(body));
     dialog.set_close_response("cancel");
-    if installed {
-        dialog.add_response("cancel", tr!("OK", "Tamam"));
-    } else {
-        dialog.add_response("off", tr!("No icon", "Simge gösterme"));
-        dialog.add_response("tray", tr!("System tray", "Sistem tepsisi"));
-        if offer {
-            dialog.add_response("native", tr!("Omarchy bar", "Omarchy çubuğu"));
-        }
-        let suggested = if offer { "native" } else { "tray" };
-        dialog.set_response_appearance(suggested, adw::ResponseAppearance::Suggested);
-        dialog.set_default_response(Some(suggested));
+    dialog.add_response("off", tr!("No icon", "Simge gösterme"));
+    dialog.add_response("tray", tr!("System tray", "Sistem tepsisi"));
+    if offer {
+        dialog.add_response("native", tr!("Omarchy bar", "Omarchy çubuğu"));
     }
+    let suggested = if offer { "native" } else { "tray" };
+    dialog.set_response_appearance(suggested, adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some(suggested));
     let weak = Rc::downgrade(ui);
     dialog.connect_response(None, move |_, response| {
         let Some(ui) = weak.upgrade() else { return };
@@ -501,6 +658,27 @@ fn unpack(root: &std::path::Path, exe: &std::path::Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn panel_switch_restores_position_and_preserves_other_widgets() -> Result<()> {
+        let original = serde_json::json!({"bar":{"layout":{
+            "left":[{"id":"first"},{"id":"mali.band-panel","custom":true},{"id":"last"}],
+            "right":[{"id":"other"}]
+        }},"idle":{"lock":600}});
+        let mut layout = original.clone();
+        let mut position = None;
+        edit_layout(&mut layout, false, &mut position)?;
+        assert!(!has_widget(&layout));
+        assert_eq!(
+            layout["bar"]["layout"]["left"],
+            serde_json::json!([{"id":"first"},{"id":"last"}])
+        );
+        let mut position = serde_json::from_slice(&serde_json::to_vec(&position)?)?;
+        edit_layout(&mut layout, true, &mut position)?;
+        edit_layout(&mut layout, true, &mut position)?;
+        assert_eq!(layout, original);
+        Ok(())
+    }
+
     #[test]
     fn finds_existing_panel_in_any_section() {
         assert!(has_widget(

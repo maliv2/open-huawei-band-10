@@ -58,8 +58,8 @@ Installation is experimental. The Terminal face was installed and activated on a
 
 ### From your desktop or your wrist
 
-- **Desktop panel** — Choose **System tray** or **No icon** at first launch. On Omarchy with Quickshell you can also choose **Omarchy bar**. Change this later in **Settings → Desktop panel**. With the tray active, closing the window hides the app. Press **Ctrl+Q** to quit.
-- **Notifications and music** — Toggle automatic forwarding in **Band → Notifications** or **Settings**, then select **Save**. In **Settings**, you can also edit the list of ignored apps. While connected, use the band to pause playback, skip tracks or change volume.
+- **Desktop panel** — Choose **System tray** or **No icon** at first launch. On Omarchy with Quickshell you can also choose **Omarchy bar**. Turn **Settings → Desktop panel** on or off and select **Save**. On Omarchy, choose whether the icon appears in the bar or in the system tray. With the tray active, closing the window hides the app. Press **Ctrl+Q** to quit.
+- **Notifications and music** — In **Settings**, turn on notification forwarding and exclude any apps you want to keep private. While connected, use the band to pause playback, skip tracks or change volume.
 - **Find a device** — **Band → Find my band** plays an alert for five seconds. Press **Stop** to end it early. If Bluetooth drops, dismiss the alert on the band and keep the app open so it can retry. The band's **Find Phone** action alerts your computer or runs a command you set in **Settings**.
 
 ## Keep your history safe

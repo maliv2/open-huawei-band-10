@@ -112,6 +112,12 @@ impl Bar {
         self.publish();
     }
 
+    pub(super) fn disable(&self) {
+        self.enabled.set(false);
+        self.previous.take();
+        cleanup();
+    }
+
     fn publish(&self) {
         if !self.enabled.get() {
             return;

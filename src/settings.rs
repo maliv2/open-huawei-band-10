@@ -42,11 +42,20 @@ impl Theme {
 
 pub const AUTO_SYNC_OPTIONS: [u32; 4] = [0, 15, 30, 60];
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PanelPosition {
+    pub section: String,
+    pub index: usize,
+    pub widget: serde_json::Value,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     pub theme: Theme,
     pub tray: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub panel_position: Option<PanelPosition>,
     pub auto_sync_minutes: u32,
     pub forward_notifications: bool,
     pub excluded_notification_apps: String,
@@ -109,6 +118,7 @@ mod tests {
         let custom = AppSettings {
             theme: Theme::Dark,
             tray: Some(true),
+            panel_position: None,
             auto_sync_minutes: 30,
             forward_notifications: true,
             excluded_notification_apps: "spotify, discord".into(),
