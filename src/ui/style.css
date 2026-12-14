@@ -4,6 +4,10 @@
 .band-shell viewswitcher button:checked { background: alpha(@steps,.13); color: @steps; }
 .card, .boxed-list { border-radius: 18px; }
 .section-card { padding: 18px; }
+.settings-form .section-card { padding: 12px 16px; }
+.settings-form textview { background-color: alpha(currentColor, .08); border-radius: 10px; }
+.settings-form textview text { background-color: transparent; }
+.settings-form textview:focus { outline: 2px solid @accent_color; }
 .section-card.sleep-summary { padding: 10px 18px; }
 .section-card expander > title { font-weight: 600; padding: 4px 0; }
 .section-card button, .boxed-list button { border-radius: 12px; }

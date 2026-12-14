@@ -213,9 +213,9 @@ fn show_settings(ui: &Rc<Ui>) {
     let current = ui.settings.borrow().clone();
     let dialog = adw::Dialog::new();
     dialog.set_title(tr!("Settings", "Ayarlar"));
-    dialog.set_content_height(570);
     let form = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    dialog.set_content_width(500);
+    dialog.set_follows_content_size(true);
+    form.add_css_class("settings-form");
     form.set_margin_top(12);
     form.set_margin_bottom(18);
     form.set_margin_start(18);
@@ -223,9 +223,10 @@ fn show_settings(ui: &Rc<Ui>) {
     let preferences = section_card();
     let automation = section_card();
     let command = section_card();
-    form.append(&preferences);
-    form.append(&automation);
-    form.append(&command);
+    for card in [&preferences, &automation, &command] {
+        card.set_spacing(6);
+        form.append(card);
+    }
     let lang_label = text(tr!(
         "App language (does not change band language)",
         "Uygulama dili (bileklik dilini değiştirmez)"
@@ -300,14 +301,26 @@ fn show_settings(ui: &Rc<Ui>) {
     let find_cmd_label = text(tr!("Find Phone command", "Telefonu bul komutu"));
     find_cmd_label.add_css_class("heading");
     command.append(&find_cmd_label);
-    let find_cmd_entry = gtk::Entry::builder()
-        .placeholder_text(tr!(
-            "Leave empty for the default alert",
-            "Varsayılan uyarı için boş bırak"
-        ))
-        .text(&current.find_phone_command)
+    let find_cmd_entry = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .accepts_tab(false)
+        .left_margin(10)
+        .right_margin(10)
+        .top_margin(7)
+        .bottom_margin(7)
         .build();
+    let find_cmd_buffer = find_cmd_entry.buffer();
+    find_cmd_buffer.set_text(&current.find_phone_command);
+    let hint = text(tr!(
+        "Leave empty for the default alert",
+        "Varsayılan uyarı için boş bırak"
+    ));
+    hint.add_css_class("dim-label");
+    hint.set_selectable(false);
+    hint.set_visible(find_cmd_buffer.char_count() == 0);
     command.append(&find_cmd_entry);
+    command.append(&hint);
+    find_cmd_buffer.connect_changed(move |buffer| hint.set_visible(buffer.char_count() == 0));
 
     for title in [
         &lang_label,
@@ -324,6 +337,9 @@ fn show_settings(ui: &Rc<Ui>) {
     find_cmd_label.add_css_class("stress");
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_width(true)
+        .max_content_width(560)
+        .propagate_natural_height(true)
         .child(&form)
         .build();
     let toolbar = adw::ToolbarView::new();
@@ -347,15 +363,18 @@ fn show_settings(ui: &Rc<Ui>) {
     let close = dialog.downgrade();
     let weak = Rc::downgrade(ui);
     save.connect_clicked(move |_| {
-        if let Some(dialog)=close.upgrade(){dialog.close();}
+        if let Some(dialog) = close.upgrade() {
+            dialog.close();
+        }
         let Some(ui) = weak.upgrade() else { return };
+        let (start, end) = find_cmd_buffer.bounds();
         let updated = settings::AppSettings {
             tray: ui.settings.borrow().tray,
             theme: settings::Theme::from_index(theme_picker.selected()),
             auto_sync_minutes: settings::AppSettings::auto_sync_from_index(sync_picker.selected()),
             forward_notifications: notif_switch.is_active(),
             excluded_notification_apps: exclude_entry.text().trim().to_owned(),
-            find_phone_command: find_cmd_entry.text().trim().to_owned(),
+            find_phone_command: find_cmd_buffer.text(&start, &end, true).trim().to_owned(),
         };
         updated.theme.apply();
         if let Err(e) = settings::save(&updated) {
