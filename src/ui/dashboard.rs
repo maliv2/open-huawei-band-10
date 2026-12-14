@@ -70,7 +70,7 @@ pub(super) fn update_battery(row: &gtk::Box, level: Option<u8>) {
 fn device(ui: &Ui) -> gtk::Button {
     let column = gtk::Box::new(gtk::Orientation::Vertical, 8);
     column.set_valign(gtk::Align::Center);
-    let image = design::artwork(202);
+    let image = design::artwork(176);
     column.append(&image);
     column.append(&ui.battery);
     let button = gtk::Button::builder()
@@ -127,9 +127,9 @@ fn tile(
     value: Option<String>,
     note: &str,
 ) -> gtk::Button {
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 3);
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
     col.set_valign(gtk::Align::Center);
-    col.append(&metric.icon(31));
+    col.append(&metric.icon(26));
     let reading = gtk::Label::new(Some(value.as_deref().unwrap_or("–")));
     reading.add_css_class("reading");
     col.append(&reading);
@@ -178,6 +178,8 @@ fn tile(
 
 fn sleep(summary: &history::TodaySummary) -> gtk::Box {
     let card = section_card();
+    card.set_spacing(6);
+    card.add_css_class("sleep-summary");
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     header.append(&Metric::Sleep.icon(24));
     let day = Local::now().date_naive();
@@ -235,7 +237,7 @@ pub(super) fn render(ui: &Rc<Ui>, s: &history::TodaySummary, total: i64) {
     let grid = gtk::Grid::builder()
         .column_homogeneous(true)
         .column_spacing(12)
-        .row_spacing(12)
+        .row_spacing(8)
         .build();
     grid.attach(&device(ui), 0, 0, 1, 2);
     let sample = |v: &Option<(String, String)>| v.as_ref().map(|x| x.0.clone());

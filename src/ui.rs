@@ -534,6 +534,9 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         content
     };
     let today = add("today", tr!("Today", "Bugün"), "go-home-symbolic", 850);
+    today.set_margin_top(12);
+    today.set_margin_bottom(10);
+    today.set_spacing(9);
     let health_page = add("health", tr!("Health", "Sağlık"), "view-grid-symbolic", 900);
     let workouts_page = add(
         "workouts",
@@ -624,7 +627,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     measurement.set_visible(false);
     measurement.connect_label_notify(|label| label.set_visible(!label.text().is_empty()));
     today.append(&measurement);
-    let today_content = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    let today_content = gtk::Box::new(gtk::Orientation::Vertical, 8);
     today_content.append(&text(tr!(
         "Opening local archive…",
         "Yerel arşiv açılıyor…"
