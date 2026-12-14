@@ -2,11 +2,30 @@ use crate::{archive::Record, fitness::*};
 use chrono::{DateTime, Local, NaiveDate};
 use std::collections::{BTreeMap, BTreeSet};
 
+// Shared order for the health view, today's summary and the bar.
+pub fn sleep_stage(row: &Record) -> Option<usize> {
+    match (row.kind.as_str(), row.value.as_str()) {
+        (BAND_SLEEP_KIND, "6") | (BAND_TRUSLEEP_KIND, "1") => Some(0),
+        (BAND_SLEEP_KIND, "7") | (BAND_TRUSLEEP_KIND, "3") => Some(1),
+        (BAND_TRUSLEEP_KIND, "2") => Some(2),
+        (BAND_TRUSLEEP_KIND, "4") => Some(3),
+        (BAND_TRUSLEEP_KIND, "5") => Some(4),
+        _ => None,
+    }
+}
+
 pub fn asleep(row: &Record) -> bool {
-    matches!(
-        (row.kind.as_str(), row.value.as_str()),
-        (BAND_SLEEP_KIND, "6" | "7") | (BAND_TRUSLEEP_KIND, "1" | "2" | "3" | "5")
-    )
+    matches!(sleep_stage(row), Some(0..=2 | 4))
+}
+
+pub fn stage_labels() -> [&'static str; 5] {
+    [
+        tr!("Light", "Hafif"),
+        tr!("Deep", "Derin"),
+        "REM",
+        tr!("Awake", "Uyanık"),
+        tr!("Nap", "Şekerleme"),
+    ]
 }
 
 // Only change the display copy. Use the highest-priority active stage between
@@ -86,6 +105,7 @@ pub struct TodaySummary {
     pub calories: Option<f64>,
     pub distance_m: Option<f64>,
     pub sleep_seconds: i64,
+    pub stages: [i64; 5],
     pub workouts: usize,
     pub heart_rate: Option<(String, String)>,
     pub resting_heart_rate: Option<(String, String)>,
@@ -124,6 +144,9 @@ pub fn today_summary(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> Toda
         };
         if time.date_naive() != day {
             continue;
+        }
+        if let Some(i) = sleep_stage(row) {
+            out.stages[i] += row.end - row.start;
         }
         if asleep(row) {
             out.sleep_seconds += row.end - row.start;
@@ -332,6 +355,26 @@ mod tests {
             .timestamp()
     }
     #[test]
+    fn daily_stages_include_naps_and_exclude_awake_time_from_sleep() {
+        let t = midnight();
+        let day = DateTime::from_timestamp(t, 0)
+            .unwrap()
+            .with_timezone(&Local)
+            .date_naive();
+        let mut rows = vec![
+            sample(BAND_SLEEP_KIND, "6", t, t + 3600),
+            sample(BAND_TRUSLEEP_KIND, "3", t + 600, t + 1200),
+            sample(BAND_TRUSLEEP_KIND, "2", t + 1200, t + 2100),
+            sample(BAND_TRUSLEEP_KIND, "4", t + 2100, t + 2400),
+            sample(BAND_TRUSLEEP_KIND, "5", t + 7200, t + 7800),
+        ];
+        normalize_sleep(&mut rows, t, t + 86400);
+        let summary = today_summary(&rows, day, None);
+        assert_eq!(summary.stages, [1800, 600, 900, 300, 600]);
+        assert_eq!(summary.sleep_seconds, 3900);
+    }
+
+    #[test]
     fn sleep_is_clipped_split_and_only_replaced_where_covered() {
         let t = midnight();
         let mut rows = vec![
@@ -347,6 +390,13 @@ mod tests {
                 .sum::<i64>(),
             2400
         );
+        let day = DateTime::from_timestamp(t, 0)
+            .unwrap()
+            .with_timezone(&Local)
+            .date_naive();
+        let summary = today_summary(&rows, day, None);
+        assert_eq!(summary.stages, [1200, 600, 0, 600, 0]);
+        assert_eq!(summary.sleep_seconds, 1800);
         assert_eq!(rows.last().map(|r| (r.start, r.end)), Some((t - 600, t)));
         assert_eq!(rows.first().unwrap().end, t + 2400);
         assert!(!asleep(&sample(BAND_SLEEP_KIND, "99", t, t + 1)));

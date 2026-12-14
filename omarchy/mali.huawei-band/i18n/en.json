@@ -5,5 +5,18 @@
   "stop": "Measuring… Click to stop", "waiting": "Queued · Click to cancel",
   "syncing": "Syncing…", "failed": "No new result", "success": "Done",
   "open": "Right-click to open Huawei Band", "offline": "Band disconnected",
-  "missing": "No record", "busy": "Another reading is queued"
+  "missing": "No record", "busy": "Another reading is queued",
+  "light": "Light",
+  "deep": "Deep",
+  "rem": "REM",
+  "awake": "Awake",
+  "nap": "Nap",
+  "connected": "Connected",
+  "sleepShort": "Sleep",
+  "app": "Open app",
+  "heartShort": "Heart rate",
+  "stressShort": "Stress",
+  "oxygenShort": "Oxygen",
+  "stepsShort": "Steps",
+  "caloriesShort": "Calories"
 }

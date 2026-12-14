@@ -4828,7 +4828,7 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                     " Otomatik yedek alınamadı. {error}"
                 )),
             }
-            Ok((message, all.features))
+            Ok((message, all.features, all.battery))
         })
         .await;
         ui.device_busy.set(false);
@@ -4836,7 +4836,16 @@ fn start_pending_sync(ui: &Rc<Ui>) {
         ui.set_sync_sensitive(true);
         ui.bar.finish(matches!(&response, Ok(Ok(_))));
         let message = match response {
-            Ok(Ok((message, features))) => {
+            Ok(Ok((message, features, battery))) => {
+                if let Some(level) = battery
+                    && ui
+                        .sync_target
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|s| s.band.address == target.band.address)
+                {
+                    ui.bar.battery.set(Some(level));
+                }
                 if let Some(features) = features
                     && ui
                         .sync_target
@@ -4957,18 +4966,6 @@ fn render_today(ui: &Ui, summary: &history::TodaySummary, total: i64) {
                 -1,
             );
         }
-        if summary.sleep_seconds > 0 {
-            let val = tr_format!(
-                "{} h {} min",
-                "{} sa {} dk",
-                summary.sleep_seconds / 3600,
-                summary.sleep_seconds / 60 % 60
-            );
-            grid.insert(
-                &metric_card(tr!("Sleep today", "Bugünkü uyku"), &val, None),
-                -1,
-            );
-        }
         if let Some((score, at)) = &summary.stress {
             let level = score
                 .parse::<u8>()
@@ -4992,6 +4989,44 @@ fn render_today(ui: &Ui, summary: &history::TodaySummary, total: i64) {
             );
         }
         ui.today_content.append(&grid);
+        if summary.sleep_seconds > 0 {
+            let val = tr_format!(
+                "{} h {} min",
+                "{} sa {} dk",
+                summary.sleep_seconds / 3600,
+                summary.sleep_seconds / 60 % 60
+            );
+            let stages = history::stage_labels()
+                .into_iter()
+                .zip(summary.stages)
+                .map(|(name, seconds)| {
+                    if seconds == 0 {
+                        format!("{name}  –")
+                    } else {
+                        format!("{name}  {}:{:02}", seconds / 3600, seconds / 60 % 60)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            let card = metric_card(
+                tr!("Sleep today", "Bugünkü uyku"),
+                &val,
+                Some(&stages.replace('\n', "   ·   ")),
+            );
+            let copy = gtk::Button::with_label(tr!("Copy sleep summary", "Uyku özetini kopyala"));
+            copy.add_css_class("flat");
+            let day = Local::now().date_naive();
+            let report = tr_format!(
+                "{day} · Total sleep {val} (excluding awake time)\n{stages}\nHours:minutes · – no record",
+                "{day} · Toplam uyku {val} (uyanık süre hariç)\n{stages}\nSaat:dakika · – kayıt yok"
+            );
+            copy.connect_clicked(move |button| {
+                button.clipboard().set_text(&report);
+                button.set_label(tr!("Copied", "Kopyalandı"));
+            });
+            card.append(&copy);
+            ui.today_content.append(&card);
+        }
     }
 
     let footer = text(&tr_format!(
@@ -5108,15 +5143,7 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
         if detailed || row.kind == crate::fitness::BAND_SLEEP_KIND {
             sleep_count += 1;
             let seconds = row.end - row.start;
-            let stage = match (detailed, row.value.as_str()) {
-                (true, "1") | (false, "6") => Some(0),
-                (true, "3") | (false, "7") => Some(1),
-                (true, "2") => Some(2),
-                (true, "4") => Some(3),
-                (true, "5") => Some(4),
-                _ => None,
-            };
-            if let Some(index) = stage {
+            if let Some(index) = history::sleep_stage(&row) {
                 stages[index] += seconds;
             }
             if crate::history::asleep(&row) {
@@ -5380,18 +5407,12 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
         ));
         heading.add_css_class("title-3");
         ui.health.append(&heading);
-        let mut summary_parts: Vec<_> = [
-            tr!("Light", "Hafif"),
-            tr!("Deep", "Derin"),
-            "REM",
-            tr!("Awake", "Uyanık"),
-            tr!("Nap", "Şekerleme"),
-        ]
-        .into_iter()
-        .zip(stages)
-        .filter(|(_, seconds)| *seconds > 0)
-        .map(|(name, seconds)| tr_format!("{name} {} min", "{name} {} dk", seconds / 60))
-        .collect();
+        let mut summary_parts: Vec<_> = history::stage_labels()
+            .into_iter()
+            .zip(stages)
+            .filter(|(_, seconds)| *seconds > 0)
+            .map(|(name, seconds)| tr_format!("{name} {} min", "{name} {} dk", seconds / 60))
+            .collect();
         if let Some(score) = sleep_score {
             summary_parts.push(tr_format!("Score {score}", "Puan {score}"));
         }

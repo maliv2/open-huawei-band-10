@@ -37,3 +37,4 @@ apple_health_export/
 # Static Omarchy plugin metadata and translations
 !/omarchy/mali.huawei-band/manifest.json
 !/omarchy/mali.huawei-band/i18n/*.json
+!/omarchy/mali.huawei-band/panel.json

@@ -28,3 +28,12 @@ function label(key, n, format) {
   if (n >= 10000) return format(n / 1000, n >= 100000 ? 0 : 1) + "k"
   return format(n) + (key === "oxygen" ? "%" : "")
 }
+
+const keys = ["heart", "stress", "oxygen", "sleep", "steps", "calories"]
+const icons = ["󰋑", "󰧑", "󰖌", "󰖔", "󰽒", "󰈸"]
+const stages = ["light", "deep", "rem", "awake", "nap"]
+
+function stageLabel(values, index, format) {
+  const minutes = values && Array.isArray(values.stages) ? values.stages[index] : null
+  return valid(minutes, 1500) ? label("sleep", minutes, format) : "–"
+}

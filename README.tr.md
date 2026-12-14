@@ -24,13 +24,15 @@ Debian ve Ubuntu'da geliştirme için güncel Rust, bir C derleyicisi, `pkg-conf
 
 ## Omarchy üst çubuğu
 
-Quickshell kullanan Omarchy’de açık uygulamayı Ctrl+Q ile kapatıp proje dizininde `./omarchy/install.sh` çalıştır. Betik uygulamayı `~/.local/bin` altına kurar ve simgeleri saatin soluna ekler. Eklenti uygulamayı arka planda başlatır ve mevcut otomatik eşitleme ayarını kullanır. Pencereyi kapatınca uygulama gizlenir. Ctrl+Q ile uygulamadan çıkabilirsin.
+Quickshell kullanan Omarchy’de açık uygulamayı Ctrl+Q ile kapatıp proje dizininde `./omarchy/install.sh` çalıştır. Betik uygulamayı `~/.local/bin` altına kurar ve altı göstergeyi hava durumunun sağına, bileklik simgesini de varsa FreeBuds simgesinin yanına ekler. Eklenti uygulamayı arka planda başlatır ve mevcut otomatik eşitleme ayarını kullanır. Pencereyi kapatınca uygulama gizlenir. Ctrl+Q ile uygulamadan çıkabilirsin.
 
+- Bileklik simgesine tıklayınca son eşitlemedeki pil düzeyi ve altı renkli düğme görünür. Panelde ve ay simgesinin üzerinde hafif uyku, derin uyku, REM, uyanıklık ve şekerleme süreleri yer alır. Günlük toplam şekerlemeyi içerir, uyanık süreyi dışarıda tutar. Kayıt bulunmayan evreler çizgiyle gösterilir.
+- **Bugün → Uyku özetini kopyala** ile tarihli dökümü saat ve dakika olarak alabilirsin. Sistem panosuna kopyalanan sağlık verileri pano geçmişinde kalabilir.
 - Kalbe tıklayınca nabız, beyin simgesine tıklayınca stres ölçülür. Tekrar tıklayarak durdurabilir veya sıradaki isteği iptal edebilirsin.
 - Damla, ayak izi ve alev simgeleri kayıtlı SpO₂, adım ve aktif kalori verilerini eşitler. Ay simgesi uyku ve TruSleep kayıtlarını eşitler.
 - Üzerine gelince tarih, birim ve tam değer görünür. Sağ tık uygulamayı açar. Adım ve kalori bugünün toplamıdır. Diğer değerler son yedi gün içinde kayıt bulunan en güncel güne aittir. Çizgi, kayıt bulunmadığını gösterir.
 
-Uygulama çalışırken yalnızca kısa bir özet ve işlem durumu `$XDG_RUNTIME_DIR` altında kullanıcıya özel bir dosyada paylaşılır. Ekranı görebilen kişiler çubuktaki değerleri okuyabilir. Arka planda çalışmayı sonlandırmak için Omarchy çubuğu ayarlarından eklentiyi kaldırıp uygulamadan çık.
+Uygulama çalışırken yalnızca kısa bir özet ve işlem durumu `$XDG_RUNTIME_DIR` altında kullanıcıya özel bir dosyada paylaşılır. Ekranı görebilen kişiler çubuktaki değerleri okuyabilir. Arka planda çalışmayı sonlandırmak için Omarchy çubuğu ayarlarından iki eklentiyi de kaldırıp uygulamadan çık.
 
 ## Arşiv ve yedekler
 

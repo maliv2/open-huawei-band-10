@@ -5,5 +5,18 @@
   "stop": "Ölçülüyor… Durdurmak için tıkla", "waiting": "Sırada · İptal etmek için tıkla",
   "syncing": "Eşitleniyor…", "failed": "Yeni sonuç alınamadı", "success": "Tamamlandı",
   "open": "Sağ tıkla Huawei Band’i aç", "offline": "Bileklik bağlı değil",
-  "missing": "Kayıt yok", "busy": "Sırada başka bir işlem var"
+  "missing": "Kayıt yok", "busy": "Sırada başka bir işlem var",
+  "light": "Hafif",
+  "deep": "Derin",
+  "rem": "REM",
+  "awake": "Uyanık",
+  "nap": "Şekerleme",
+  "connected": "Bağlı",
+  "sleepShort": "Uyku",
+  "app": "Uygulamayı aç",
+  "heartShort": "Nabız",
+  "stressShort": "Stres",
+  "oxygenShort": "Oksijen",
+  "stepsShort": "Adım",
+  "caloriesShort": "Kalori"
 }

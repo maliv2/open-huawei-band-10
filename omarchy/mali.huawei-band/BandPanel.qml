@@ -1,0 +1,212 @@
+import QtQuick
+import qs.Commons as Commons
+import "Model.js" as Model
+
+Column {
+  id: root
+  required property var sourceData
+  signal openApp()
+  readonly property var snapshot: sourceData.snapshot
+  readonly property var values: snapshot.values
+  readonly property var sleep: Model.reading(values, "sleep")
+  readonly property color ink: Commons.Color.popups.text
+  readonly property color base: Commons.Color.popups.background
+  readonly property bool dark: base.hslLightness < 0.55
+  readonly property color subtle: Qt.alpha(ink, 0.65)
+  readonly property var colors: dark ? ["#ff7587","#f7bf67","#59caff","#ac9bff","#60dec0","#ff9558"]
+                                     : ["#c62b48","#a25a04","#007db1","#7150cb","#00836c","#c54a0a"]
+  readonly property var phaseColors: dark ? ["#69c8ff","#747bff","#d393ff","#ffb672","#65d7bf"]
+                                          : ["#168ac9","#454dc4","#9345be","#b96215","#198d7a"]
+  function dp(n) { return Commons.Style.space(n) }
+  function t(key) { return sourceData.t(key) }
+  function format(n, decimals) { return Commons.I18n.formatNumber(n, decimals) }
+  spacing: dp(12)
+
+  component Label: Text {
+    textFormat: Text.PlainText
+    color: root.ink
+    font.family: "sans-serif"
+    font.pixelSize: root.dp(12)
+    verticalAlignment: Text.AlignVCenter
+  }
+
+  Item {
+    width: parent.width
+    height: root.dp(22)
+    Row {
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: root.dp(8)
+      Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        width: root.dp(7); height: width; radius: width / 2
+        color: root.snapshot.connected ? root.colors[4] : root.subtle
+      }
+      Label {
+        text: "HUAWEI Band 10"
+        font.pixelSize: root.dp(15)
+        font.weight: Font.DemiBold
+      }
+    }
+    Label {
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      color: launch.containsMouse ? root.ink : root.subtle
+      text: root.t("app") + "  ↗"
+      MouseArea {
+        id: launch
+        anchors.fill: parent
+        anchors.margins: -root.dp(5)
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.openApp()
+      }
+    }
+  }
+
+  Row {
+    width: parent.width
+    spacing: root.dp(12)
+    Column {
+      id: device
+      width: Math.round(parent.width * 0.26)
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: root.dp(7)
+      Image {
+        anchors.horizontalCenter: parent.horizontalCenter
+        source: Qt.resolvedUrl("band.png")
+        width: parent.width
+        height: root.dp(119)
+        fillMode: Image.PreserveAspectFit
+        smooth: true
+        mipmap: true
+      }
+      Row {
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: root.dp(6)
+        readonly property var level: root.snapshot.battery
+        readonly property bool available: Model.valid(level, 100)
+        Rectangle {
+          anchors.verticalCenter: parent.verticalCenter
+          width: root.dp(21); height: root.dp(10); radius: root.dp(3)
+          color: "transparent"
+          border.width: 1; border.color: root.subtle
+          Rectangle {
+            anchors.left: parent.right; anchors.verticalCenter: parent.verticalCenter
+            width: root.dp(2); height: root.dp(4); radius: 1; color: root.subtle
+          }
+          Rectangle {
+            x: 2; y: 2; height: parent.height - 4; radius: 1
+            width: parent.parent.available ? (parent.width - 4) * parent.parent.level / 100 : 0
+            color: parent.parent.level <= 15 ? root.colors[0] : root.colors[4]
+          }
+        }
+        Label {
+          text: parent.available ? root.format(parent.level) + "%" : "–"
+          font.weight: Font.DemiBold
+        }
+      }
+    }
+    Grid {
+      columns: 3
+      spacing: root.dp(6)
+      width: parent.width - device.width - parent.spacing
+      Repeater {
+        model: Model.keys
+        delegate: Rectangle {
+          id: tile
+          required property string modelData
+          required property int index
+          readonly property var sample: Model.reading(root.values, modelData)
+          readonly property bool running: root.snapshot.active === modelData
+          readonly property bool queued: root.snapshot.waiting === modelData
+          readonly property bool failed: root.snapshot.failed === modelData
+          readonly property color tint: root.colors[index]
+          width: Math.floor((parent.width - 2 * parent.spacing) / 3)
+          height: root.dp(73)
+          radius: root.dp(12)
+          color: Qt.alpha(tint, mouse.containsMouse || running ? 0.17 : 0.075)
+          border.color: running || queued || root.snapshot.success === modelData ? tint : "transparent"
+          Column {
+            anchors.centerIn: parent
+            spacing: root.dp(1)
+            Label {
+              anchors.horizontalCenter: parent.horizontalCenter
+              font.family: Commons.Style.font.family
+              font.pixelSize: root.dp(22)
+              text: Model.icons[tile.index]
+              color: tile.tint
+            }
+            Label {
+              anchors.horizontalCenter: parent.horizontalCenter
+              font.pixelSize: root.dp(16)
+              font.weight: Font.DemiBold
+              text: tile.running ? "•••" : tile.queued ? "…" : tile.failed ? "!" :
+                !tile.sample ? "–" : tile.index >= 4 ? root.format(tile.sample.n)
+                : Model.label(tile.modelData, tile.sample.n, root.format)
+            }
+            Label {
+              anchors.horizontalCenter: parent.horizontalCenter
+              font.pixelSize: root.dp(10)
+              color: root.subtle
+              text: root.t(tile.modelData + "Short")
+            }
+          }
+          MouseArea {
+            id: mouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.sourceData.run(tile.modelData)
+          }
+        }
+      }
+    }
+  }
+
+  Rectangle { color: Qt.alpha(root.ink, 0.12); width: parent.width; height: 1 }
+  Item {
+    width: parent.width
+    height: root.dp(16)
+    Label {
+      text: root.t("sleepShort") + (root.sleep ? "  ·  " + Qt.locale(Commons.I18n.formatLocale).toString(new Date(root.sleep.stamp + "T12:00"), "dd.MM.yyyy") : "")
+      font.weight: Font.DemiBold
+    }
+    Label {
+      anchors.right: parent.right
+      text: root.snapshot.connected ? root.t("connected") : root.t("offline")
+      color: root.subtle
+      font.pixelSize: root.dp(11)
+    }
+  }
+  Row {
+    width: parent.width
+    Repeater {
+      model: Model.stages
+      delegate: Column {
+        required property string modelData
+        required property int index
+        width: parent.width / 5
+        spacing: root.dp(4)
+        Rectangle {
+          anchors.horizontalCenter: parent.horizontalCenter
+          color: root.phaseColors[parent.index]
+          width: parent.width - root.dp(4); height: root.dp(3); radius: height / 2
+          opacity: duration.text === "–" ? 0.2 : 1
+        }
+        Label {
+          anchors.horizontalCenter: parent.horizontalCenter
+          color: root.subtle
+          font.pixelSize: root.dp(10)
+          text: root.t(parent.modelData)
+        }
+        Label {
+          id: duration
+          anchors.horizontalCenter: parent.horizontalCenter
+          font.weight: Font.DemiBold
+          font.pixelSize: root.dp(13)
+          text: Model.stageLabel(root.values, parent.index, root.format)
+        }
+      }
+    }
+  }
+}

@@ -37,13 +37,15 @@ The band can reject an encrypted HiChain session while Bluetooth stays connected
 
 ## Omarchy top bar
 
-On Omarchy with Quickshell, quit any running copy with Ctrl+Q and run `./omarchy/install.sh` from this checkout. It installs the release binary in `~/.local/bin` and adds the widget before the clock. The widget starts the app in the background and uses the existing auto-sync preference. Closing the window hides it. Ctrl+Q quits the app.
+On Omarchy with Quickshell, quit any running copy with Ctrl+Q and run `./omarchy/install.sh` from this checkout. It installs the release binary in `~/.local/bin` and places the six readings after the weather and a band icon next to FreeBuds when available. The widget starts the app in the background and uses the existing auto-sync preference. Closing the window hides it. Ctrl+Q quits the app.
 
+- Click the band icon for the last synced battery level and six color controls. Hover over the moon or open the panel for light, deep, REM, awake and nap durations. The daily total includes naps and excludes awake time. Missing stages appear as dashes.
+- Use **Today → Copy sleep summary** for a dated breakdown in hours and minutes. This places health data on your system clipboard, where a clipboard manager may retain it.
 - Click the heart or brain to measure heart rate or stress. Click again to stop or cancel a queued request.
 - Click the droplet, footprint or flame to sync activity including recorded SpO₂, steps and active calories. Click the moon to sync sleep and TruSleep.
 - Hover for the date, units and exact counts. Right-click to open the app. Steps and calories are daily totals. Other values use the latest available day in the last seven days. A dash means no record.
 
-The running app shares only a compact summary and operation status in a user-only file under `$XDG_RUNTIME_DIR`. The bar is visible to anyone viewing your screen. Remove the widget in Omarchy bar settings and quit the app to stop background use.
+The running app shares only a compact summary and operation status in a user-only file under `$XDG_RUNTIME_DIR`. The bar is visible to anyone viewing your screen. Remove both widgets in Omarchy bar settings and quit the app to stop background use.
 
 ## Before a factory reset
 

@@ -6,6 +6,7 @@ use std::{io::Write, time::Instant};
 #[derive(Default)]
 pub(super) struct Bar {
     enabled: Cell<bool>,
+    pub battery: Cell<Option<u8>>,
     pub heart: RefCell<glib::WeakRef<gtk::Button>>,
     pub stress: RefCell<glib::WeakRef<gtk::Button>>,
     readings: RefCell<Value>,
@@ -28,7 +29,7 @@ pub(super) fn readings(
         "day": today.to_string(), "steps": summary.steps, "goal": summary.step_goal,
         "calories": summary.calories.map(f64::round)
     });
-    let mut sleep = 0;
+
     let mut sleep_day = None;
     // normalize_sleep returns newest first and splits intervals at local midnight.
     for row in rows {
@@ -45,8 +46,8 @@ pub(super) fn readings(
         if day > today {
             continue;
         }
-        if history::asleep(row) && row.end > row.start && *sleep_day.get_or_insert(day) == day {
-            sleep += row.end - row.start;
+        if sleep_day.is_none() && history::asleep(row) && row.end > row.start {
+            sleep_day = Some(day);
         }
         let (key, max) = match row.kind.as_str() {
             "HKQuantityTypeIdentifierHeartRate" => ("heart", 250),
@@ -62,13 +63,26 @@ pub(super) fn readings(
         }
     }
     if let Some(day) = sleep_day {
-        data["sleep"] = json!([sleep / 60, day.to_string()]);
+        let fallback;
+        let sleep = if day == today {
+            summary
+        } else {
+            fallback = history::today_summary(rows, day, None);
+            &fallback
+        };
+        data["sleep"] = json!([sleep.sleep_seconds / 60, day.to_string()]);
+        data["stages"] = json!(
+            sleep
+                .stages
+                .map(|seconds| (seconds > 0).then_some(seconds / 60))
+        );
     }
     data
 }
 
 impl Bar {
     pub fn reset_target(&self) {
+        self.battery.take();
         self.heart.take();
         self.stress.take();
         self.pending.take();
@@ -89,6 +103,7 @@ impl Bar {
             .get()
             .filter(|(_, _, at)| at.elapsed() < Duration::from_secs(8));
         let data = json!({
+            "battery": self.battery.get(), "turkish": crate::i18n::turkish(),
             "values": *self.readings.borrow(), "connected": band::connected(),
             "waiting": self.pending.get().map(|p| p.0), "active": self.active.get(),
             "success": result.filter(|r| r.1).map(|r| r.0),
@@ -243,6 +258,7 @@ mod tests {
         assert_eq!(values["heart"][0], 72);
         assert_eq!(values["oxygen"][0], 98);
         assert_eq!(values["sleep"][0], 10);
+        assert_eq!(values["stages"], json!([null, null, 10, null, null]));
         assert_eq!(values["goal"], 8000);
         assert!(values["steps"].is_null() && values["stress"].is_null());
         assert!(!values.to_string().contains("fixture"));

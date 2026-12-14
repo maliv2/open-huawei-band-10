@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -8,20 +7,13 @@ import "Model.js" as Model
 BarWidget {
   id: root
   moduleName: "mali.huawei-band"
-  readonly property string executable: Quickshell.env("HOME") + "/.local/bin/huawei-band-linux"
   readonly property int slotSize: Math.max(barSize, Style.space(31))
   implicitWidth: vertical ? barSize : slotSize * 6
   implicitHeight: vertical ? slotSize * 6 : barSize
-  property var snapshot: Model.parse(file.text)
-  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
-  Commons.WatchedFile {
-    id: file
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/huawei-band-linux-bar.json"
-  }
-  onBarChanged: if (bar) Quickshell.execDetached([executable, "bar"])
-
+  BandData { id: bandData; host: root.bar }
+  property var snapshot: bandData.snapshot
   Repeater {
-    model: ["heart", "stress", "oxygen", "sleep", "steps", "calories"]
+    model: Model.keys
     delegate: WidgetButton {
       id: button
       required property int index
@@ -44,27 +36,31 @@ BarWidget {
       readonly property color ink: failed ? Commons.Color.urgent
         : running || queued || done || tooltipHovered ? Commons.Color.accent : foreground
       tooltipText: {
-        let lines = [strings.t(modelData)]
+        let lines = [bandData.t(modelData)]
         if (sample) {
           const value = modelData === "sleep" || modelData === "oxygen" ? number : Commons.I18n.formatNumber(sample.n)
           const date = new Date(sample.stamp.replace(" ", "T") + (sample.stamp.length === 10 ? "T12:00" : ""))
           const locale = Qt.locale(Commons.I18n.formatLocale)
           const stamp = locale.toString(date, sample.stamp.length === 10 ? "d MMM" : "d MMM HH:mm")
           lines.push(value + " · " + stamp)
+          if (modelData === "sleep") {
+            for (let i = 0; i < Model.stages.length; i++)
+              lines.push(bandData.t(Model.stages[i]) + "  " + Model.stageLabel(dataSource.values, i, Commons.I18n.formatNumber))
+          }
           const goal = dataSource.values.goal
           if (modelData === "steps" && Model.valid(goal, 999999) && goal > 0)
-            lines.push(strings.t("goal").arg(Commons.I18n.formatNumber(goal)))
-        } else lines.push(strings.t("missing"))
-        if (!dataSource.connected) lines.push(strings.t("offline"))
-        if (failed || done) lines.push(strings.t(failed ? "failed" : "success"))
-        lines.push(strings.t(running ? (live ? "stop" : "syncing") : queued ? "waiting"
+            lines.push(bandData.t("goal").arg(Commons.I18n.formatNumber(goal)))
+        } else lines.push(bandData.t("missing"))
+        if (!dataSource.connected) lines.push(bandData.t("offline"))
+        if (failed || done) lines.push(bandData.t(failed ? "failed" : "success"))
+        lines.push(bandData.t(running ? (live ? "stop" : "syncing") : queued ? "waiting"
           : dataSource.waiting ? "busy" : live ? "measure" : "sync"))
-        lines.push(strings.t("open"))
+        lines.push(bandData.t("open"))
         return lines.join("\n")
       }
       onPressed: function(mouseButton) {
-        if (mouseButton === Qt.RightButton) Quickshell.execDetached([root.executable, "bar", "open"])
-        if (mouseButton === Qt.LeftButton) Quickshell.execDetached([root.executable, "bar", modelData])
+        if (mouseButton === Qt.RightButton) bandData.run("open")
+        if (mouseButton === Qt.LeftButton) bandData.run(modelData)
       }
 
       Item {
@@ -72,7 +68,7 @@ BarWidget {
         scale: button.pressScale
         Text {
           textFormat: Text.PlainText
-          text: ["󰋑", "󰧑", "󰖌", "󰖔", "󰽒", "󰈸"][button.index]
+          text: Model.icons[button.index]
           anchors.horizontalCenter: parent.horizontalCenter
           y: Math.round(parent.height * 0.27 - height / 2)
           color: button.ink
