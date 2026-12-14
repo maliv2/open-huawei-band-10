@@ -172,7 +172,7 @@ impl Metric {
 }
 
 pub(super) fn artwork(height: i32) -> gtk::Picture {
-    let bytes = glib::Bytes::from_static(include_bytes!("../../omarchy/mali.huawei-band/band.png"));
+    let bytes = glib::Bytes::from_static(include_bytes!("../../omarchy/mali.band-panel/band.png"));
     let texture = gtk::gdk::Texture::from_bytes(&bytes).expect("embedded band artwork");
     let image = gtk::Picture::for_paintable(&texture);
     image.set_size_request(height * 2 / 3, height);

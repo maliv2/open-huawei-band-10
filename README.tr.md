@@ -34,15 +34,15 @@ Debian ve Ubuntu'da geliştirme için güncel Rust, bir C derleyicisi, `pkg-conf
 
 ## Omarchy üst çubuğu
 
-Quickshell kullanan Omarchy’de açık uygulamayı Ctrl+Q ile kapatıp proje dizininde `./omarchy/install.sh` çalıştır. Betik uygulamayı `~/.local/bin` altına kurar ve altı göstergeyi hava durumunun sağına, bileklik simgesini de varsa FreeBuds simgesinin yanına ekler. Eklenti uygulamayı arka planda başlatır ve mevcut otomatik eşitleme ayarını kullanır. Pencereyi kapatınca uygulama gizlenir. Ctrl+Q ile uygulamadan çıkabilirsin.
+Quickshell kullanan Omarchy’de açık uygulamayı Ctrl+Q ile kapatıp proje dizininde `./omarchy/install.sh` çalıştır. Betik uygulamayı `~/.local/bin` altına kurar ve sağ tarafa tek bir bileklik simgesi ekler. FreeBuds simgesi varsa bileklik onun yanında görünür. Eklenti uygulamayı arka planda başlatır ve mevcut otomatik eşitleme ayarını kullanır. Pencereyi kapatınca uygulama gizlenir. Ctrl+Q ile uygulamadan çıkabilirsin.
 
-- Bileklik simgesine tıklayınca son eşitlemedeki pil düzeyi ve altı renkli düğme görünür. Panelde ve ay simgesinin üzerinde hafif uyku, derin uyku, REM, uyanıklık ve şekerleme süreleri yer alır. Günlük toplam şekerlemeyi içerir, uyanık süreyi dışarıda tutar. Paneldeki renkli çubuk, her evrenin kayıtlı süre içindeki payını gösterir. Kayıt bulunmayan evreler çizgiyle gösterilir. Bağlantı kesildiğinde sol üstteki nokta kırmızıya döner. Sağ üstteki ok uygulamayı açar.
+- Bileklik simgesine tıklayınca son eşitlemedeki pil düzeyi ve altı renkli düğme görünür. Panelde hafif uyku, derin uyku, REM, uyanıklık ve şekerleme süreleri yer alır. Günlük toplam şekerlemeyi içerir, uyanık süreyi dışarıda tutar. Paneldeki renkli çubuk, her evrenin kayıtlı süre içindeki payını gösterir. Kayıt bulunmayan evreler çizgiyle gösterilir. Bağlantı kesildiğinde sol üstteki nokta kırmızıya döner. Sağ üstteki ok uygulamayı açar.
 - **Bugün → Uyku özetini kopyala** ile evrelerin başlangıç ve bitiş saatlerini, sürelerini ve her evredeki kayıtları zaman sırasıyla alabilirsin. KAH, SpO₂ ve diğer ölçümler kendi kayıt saatleriyle listelenir. TruSleep oturum ortalamaları ve uyku puanı ayrı gösterilir. Tekil HRV ölçümü yoksa ortalama HRV dakikalara dağıtılmaz. Birimi doğrulanmamış cihaz alanları ham değer olarak işaretlenir. “Kopyalandı” yazısı son tıklamadan üç saniye sonra kaybolur. Sağlık verileri pano geçmişinde kalabilir.
 - Kalbe tıklayınca nabız, beyin simgesine tıklayınca stres ölçülür. Tekrar tıklayarak durdurabilir veya sıradaki isteği iptal edebilirsin.
 - Damla, ayak izi ve alev simgeleri kayıtlı SpO₂, adım ve aktif kalori verilerini eşitler. Ay simgesi uyku ve TruSleep kayıtlarını eşitler.
-- Üzerine gelince tarih, birim ve tam değer görünür. Sağ tık uygulamayı açar. Adım ve kalori bugünün toplamıdır. Diğer değerler son yedi gün içinde kayıt bulunan en güncel güne aittir. Çizgi, kayıt bulunmadığını gösterir.
+- Bileklik simgesine sağ tıklayınca uygulama açılır. Adım ve kalori bugünün toplamıdır. Diğer değerler son yedi gün içinde kayıt bulunan en güncel güne aittir. Çizgi, kayıt bulunmadığını gösterir.
 
-Uygulama çalışırken yalnızca kısa bir özet ve işlem durumu `$XDG_RUNTIME_DIR` altında kullanıcıya özel bir dosyada paylaşılır. Ekranı görebilen kişiler çubuktaki değerleri okuyabilir. Arka planda çalışmayı sonlandırmak için Omarchy çubuğu ayarlarından iki eklentiyi de kaldırıp uygulamadan çık.
+Uygulama çalışırken yalnızca kısa bir özet ve işlem durumu `$XDG_RUNTIME_DIR` altında kullanıcıya özel bir dosyada paylaşılır. Ölçümler panel açıldığında görünür. Arka planda çalışmayı sonlandırmak için Omarchy çubuğu ayarlarından bileklik simgesini kaldırıp uygulamadan çık.
 
 ## Arşiv ve yedekler
 

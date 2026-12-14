@@ -1,0 +1,16 @@
+{
+  "offline": "Bileklik bağlı değil",
+  "light": "Hafif",
+  "deep": "Derin",
+  "rem": "REM",
+  "awake": "Uyanık",
+  "nap": "Şekerleme",
+  "connected": "Bağlı",
+  "sleepShort": "Uyku",
+  "app": "Uygulamayı aç",
+  "heartShort": "Nabız",
+  "stressShort": "Stres",
+  "oxygenShort": "Oksijen",
+  "stepsShort": "Adım",
+  "caloriesShort": "Kalori"
+}

@@ -47,15 +47,15 @@ The band can reject an encrypted HiChain session while Bluetooth stays connected
 
 ## Omarchy top bar
 
-On Omarchy with Quickshell, quit any running copy with Ctrl+Q and run `./omarchy/install.sh` from this checkout. It installs the release binary in `~/.local/bin` and places the six readings after the weather and a band icon next to FreeBuds when available. The widget starts the app in the background and uses the existing auto-sync preference. Closing the window hides it. Ctrl+Q quits the app.
+On Omarchy with Quickshell, quit any running copy with Ctrl+Q and run `./omarchy/install.sh` from this checkout. It installs the release binary in `~/.local/bin` and places a single band icon on the right, next to FreeBuds when available. The widget starts the app in the background and uses the existing auto-sync preference. Closing the window hides it. Ctrl+Q quits the app.
 
-- Click the band icon for the last synced battery level and six color controls. Hover over the moon or open the panel for light, deep, REM, awake and nap durations. The daily total includes naps and excludes awake time. The panel shows each stage’s share of recorded time in one colored bar. Missing stages appear as dashes. The connection dot turns red when disconnected. Select the arrow to open the app.
+- Click the band icon for the last synced battery level and six color controls. The panel shows light, deep, REM, awake and nap durations. The daily total includes naps and excludes awake time. The panel shows each stage’s share of recorded time in one colored bar. Missing stages appear as dashes. The connection dot turns red when disconnected. Select the arrow to open the app.
 - Use **Today → Copy sleep summary** to copy each stage’s start, end and duration with its timestamped readings in chronological order. Heart rate, SpO₂ and other measurements keep their original times. TruSleep session averages and sleep scores appear separately. When individual HRV samples are unavailable, the app does not fill in minutes with the average. Device fields with unconfirmed units are marked as raw. The button resets three seconds after the last click. A clipboard manager may retain this health data.
 - Click the heart or brain to measure heart rate or stress. Click again to stop or cancel a queued request.
 - Click the droplet, footprint or flame to sync activity including recorded SpO₂, steps and active calories. Click the moon to sync sleep and TruSleep.
-- Hover for the date, units and exact counts. Right-click to open the app. Steps and calories are daily totals. Other values use the latest available day in the last seven days. A dash means no record.
+- Right-click the band icon to open the app. Steps and calories are daily totals. Other values use the latest available day in the last seven days. A dash means no record.
 
-The running app shares only a compact summary and operation status in a user-only file under `$XDG_RUNTIME_DIR`. The bar is visible to anyone viewing your screen. Remove both widgets in Omarchy bar settings and quit the app to stop background use.
+The running app shares only a compact summary and operation status in a user-only file under `$XDG_RUNTIME_DIR`. Readings are visible when the panel is open. Remove the band icon in Omarchy bar settings and quit the app to stop background use.
 
 ## Before a factory reset
 

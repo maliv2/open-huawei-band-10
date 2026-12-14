@@ -1,0 +1,16 @@
+{
+  "offline": "Band disconnected",
+  "light": "Light",
+  "deep": "Deep",
+  "rem": "REM",
+  "awake": "Awake",
+  "nap": "Nap",
+  "connected": "Connected",
+  "sleepShort": "Sleep",
+  "app": "Open app",
+  "heartShort": "Heart rate",
+  "stressShort": "Stress",
+  "oxygenShort": "Oxygen",
+  "stepsShort": "Steps",
+  "caloriesShort": "Calories"
+}

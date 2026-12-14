@@ -35,6 +35,5 @@ apple_health_export/
 /dist/
 
 # Static Omarchy plugin metadata and translations
-!/omarchy/mali.huawei-band/manifest.json
-!/omarchy/mali.huawei-band/i18n/*.json
-!/omarchy/mali.huawei-band/panel.json
+!/omarchy/mali.band-panel/manifest.json
+!/omarchy/mali.band-panel/i18n/*.json

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const vm = require("node:vm")
 const model = {}
-vm.runInNewContext(fs.readFileSync(__dirname + "/mali.huawei-band/Model.js", "utf8"), model)
+vm.runInNewContext(fs.readFileSync(__dirname + "/mali.band-panel/Model.js", "utf8"), model)
 const format = (n, places) => n.toFixed(places)
 assert.equal(model.label("sleep", 425, format), "7:05")
 assert.equal(model.label("steps", 12600, format), "12.6k")
