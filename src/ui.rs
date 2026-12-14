@@ -1,5 +1,7 @@
 mod bar;
 mod chart;
+mod dashboard;
+mod design;
 mod recovery;
 use crate::{archive, band, history, secrets, settings, weather};
 use adw::prelude::*;
@@ -66,6 +68,7 @@ pub(crate) struct Ui {
     history: gtk::DropDown,
     today_content: gtk::Box,
     today_status: gtk::Label,
+    battery: gtk::Box,
     find_phone_dialog: RefCell<Option<adw::AlertDialog>>,
 }
 
@@ -73,44 +76,6 @@ impl Ui {
     fn set_sync_sensitive(&self, sensitive: bool) {
         self.sync_button.set_sensitive(sensitive);
         self.today_sync_button.set_sensitive(sensitive);
-    }
-}
-
-fn load_css() {
-    let provider = gtk::CssProvider::new();
-    provider.load_from_data(
-        "
-        .metric-card {
-            padding: 16px;
-            border-radius: 12px;
-        }
-        .section-card {
-            padding: 16px;
-            border-radius: 12px;
-        }
-        .status-pill {
-            padding: 4px 12px;
-            border-radius: 999px;
-            font-size: 0.9em;
-            font-weight: 600;
-            background-color: alpha(currentColor, 0.08);
-        }
-        .status-connected {
-            color: @success_color;
-            background-color: alpha(@success_color, 0.14);
-        }
-        .status-warning {
-            color: @warning_color;
-            background-color: alpha(@warning_color, 0.14);
-        }
-        ",
-    );
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
     }
 }
 
@@ -174,43 +139,48 @@ fn button(parent: &gtk::Box, label: &str, action: impl Fn() + 'static) {
 fn show_settings(ui: &Rc<Ui>) {
     use crate::i18n;
     let current = ui.settings.borrow().clone();
-    let dialog = adw::AlertDialog::new(
-        Some(tr!("Settings", "Ayarlar")),
-        Some(tr!(
-            "Configure app appearance, language, automatic sync, and desktop notification forwarding.",
-            "Uygulama görünümü, dil, otomatik eşitleme ve masaüstü bildirim iletme ayarlarını düzenle."
-        )),
-    );
+    let dialog = adw::Dialog::new();
+    dialog.set_title(tr!("Settings", "Ayarlar"));
+    dialog.set_content_height(570);
     let form = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    form.set_margin_top(6);
-
+    dialog.set_content_width(500);
+    form.set_margin_top(12);
+    form.set_margin_bottom(18);
+    form.set_margin_start(18);
+    form.set_margin_end(18);
+    let preferences = section_card();
+    let automation = section_card();
+    let command = section_card();
+    form.append(&preferences);
+    form.append(&automation);
+    form.append(&command);
     let lang_label = text(tr!(
         "App language (does not change band language)",
         "Uygulama dili (bileklik dilini değiştirmez)"
     ));
     lang_label.add_css_class("heading");
-    form.append(&lang_label);
+    preferences.append(&lang_label);
     let lang_picker = gtk::DropDown::from_strings(&["English", "Türkçe"]);
     lang_picker.set_selected(u32::from(i18n::turkish()));
-    form.append(&lang_picker);
+    preferences.append(&lang_picker);
 
     let theme_label = text(tr!("Appearance", "Görünüm"));
     theme_label.add_css_class("heading");
-    form.append(&theme_label);
+    preferences.append(&theme_label);
     let theme_picker = gtk::DropDown::from_strings(&[
         tr!("System default", "Sistem varsayılanı"),
         tr!("Light", "Açık"),
         tr!("Dark", "Koyu"),
     ]);
     theme_picker.set_selected(current.theme.index());
-    form.append(&theme_picker);
+    preferences.append(&theme_picker);
 
     let sync_label = text(tr!(
         "Automatic health sync",
         "Periyodik otomatik sağlık eşitlemesi"
     ));
     sync_label.add_css_class("heading");
-    form.append(&sync_label);
+    automation.append(&sync_label);
     let sync_picker = gtk::DropDown::from_strings(&[
         tr!("Off", "Kapalı"),
         tr!("Every 15 minutes", "15 dakikada bir"),
@@ -218,7 +188,7 @@ fn show_settings(ui: &Rc<Ui>) {
         tr!("Every 60 minutes", "60 dakikada bir"),
     ]);
     sync_picker.set_selected(current.auto_sync_index());
-    form.append(&sync_picker);
+    automation.append(&sync_picker);
 
     let notif_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let notif_label = text(tr!(
@@ -231,12 +201,12 @@ fn show_settings(ui: &Rc<Ui>) {
     notif_switch.set_active(current.forward_notifications);
     notif_row.append(&notif_label);
     notif_row.append(&notif_switch);
-    form.append(&notif_row);
+    automation.append(&notif_row);
 
     let exclude_entry = gtk::Entry::builder()
         .placeholder_text(tr!(
-            "Ignored apps (comma-separated, e.g. spotify, discord)",
-            "Yoksayılan uygulamalar (virgülle ayır, örn. spotify, discord)"
+            "Ignored apps, separated by commas",
+            "Yoksayılan uygulamalar (virgülle ayır)"
         ))
         .text(&current.excluded_notification_apps)
         .sensitive(current.forward_notifications)
@@ -245,32 +215,59 @@ fn show_settings(ui: &Rc<Ui>) {
     notif_switch.connect_active_notify(move |sw| {
         exclude_ref.set_sensitive(sw.is_active());
     });
-    form.append(&exclude_entry);
+    automation.append(&exclude_entry);
 
-    let find_cmd_label = text(tr!(
-        "Custom action for Find Phone on band",
-        "Bileklikten 'Telefonu bul' basıldığında çalıştırılacak komut"
-    ));
+    let find_cmd_label = text(tr!("Find Phone command", "Telefonu bul komutu"));
     find_cmd_label.add_css_class("heading");
-    form.append(&find_cmd_label);
+    command.append(&find_cmd_label);
     let find_cmd_entry = gtk::Entry::builder()
         .placeholder_text(tr!(
-            "Leave empty for default alert (e.g. spotify, hyprlock, xdg-open …)",
-            "Varsayılan uyarı için boş bırak (örn. spotify, hyprlock, xdg-open …)"
+            "Leave empty for the default alert",
+            "Varsayılan uyarı için boş bırak"
         ))
         .text(&current.find_phone_command)
         .build();
-    form.append(&find_cmd_entry);
+    command.append(&find_cmd_entry);
 
-    dialog.set_extra_child(Some(&form));
-    dialog.add_responses(&[
-        ("cancel", tr!("Cancel", "Vazgeç")),
-        ("apply", tr!("Save", "Kaydet")),
-    ]);
-    dialog.set_close_response("cancel");
-    dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+    for title in [
+        &lang_label,
+        &theme_label,
+        &sync_label,
+        &find_cmd_label,
+        &notif_label,
+    ] {
+        title.set_selectable(false);
+    }
+    lang_label.add_css_class("oxygen");
+    theme_label.add_css_class("sleep");
+    sync_label.add_css_class("steps");
+    find_cmd_label.add_css_class("stress");
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&form)
+        .build();
+    let toolbar = adw::ToolbarView::new();
+    let header = adw::HeaderBar::new();
+    header.set_show_end_title_buttons(false);
+    header.set_show_start_title_buttons(false);
+    let cancel = gtk::Button::with_label(tr!("Cancel", "Vazgeç"));
+    let save = gtk::Button::with_label(tr!("Save", "Kaydet"));
+    save.add_css_class("suggested-action");
+    header.pack_start(&cancel);
+    header.pack_end(&save);
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(&scroll));
+    dialog.set_child(Some(&toolbar));
+    let close = dialog.downgrade();
+    cancel.connect_clicked(move |_| {
+        if let Some(dialog) = close.upgrade() {
+            dialog.close();
+        }
+    });
+    let close = dialog.downgrade();
     let weak = Rc::downgrade(ui);
-    dialog.connect_response(Some("apply"), move |_, _| {
+    save.connect_clicked(move |_| {
+        if let Some(dialog)=close.upgrade(){dialog.close();}
         let Some(ui) = weak.upgrade() else { return };
         let updated = settings::AppSettings {
             theme: settings::Theme::from_index(theme_picker.selected()),
@@ -525,7 +522,7 @@ pub fn cleanup_bar() {
 pub fn build(app: &adw::Application) -> Rc<Ui> {
     let loaded_settings = settings::load();
     loaded_settings.theme.apply();
-    load_css();
+    design::install();
     band::notifications::start_monitor();
 
     let stack = adw::ViewStack::new();
@@ -534,7 +531,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         stack.add_titled_with_icon(&scroller, Some(name), title, icon);
         content
     };
-    let today = add("today", tr!("Today", "Bugün"), "go-home-symbolic", 780);
+    let today = add("today", tr!("Today", "Bugün"), "go-home-symbolic", 850);
     let health_page = add("health", tr!("Health", "Sağlık"), "view-grid-symbolic", 900);
     let workouts_page = add(
         "workouts",
@@ -559,10 +556,11 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     let header = adw::HeaderBar::new();
     let switcher = adw::ViewSwitcher::builder()
         .stack(&stack)
-        .policy(adw::ViewSwitcherPolicy::Wide)
+        .policy(adw::ViewSwitcherPolicy::Narrow)
         .build();
     header.set_title_widget(Some(&switcher));
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    layout.add_css_class("band-shell");
     layout.append(&header);
     stack.set_vexpand(true);
     layout.append(&stack);
@@ -593,7 +591,8 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     let today_header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let today_title_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
     today_title_box.set_hexpand(true);
-    let title = text(tr!("Today", "Bugün"));
+    let title = text("HUAWEI Band 10");
+    title.set_selectable(false);
     title.add_css_class("title-1");
     let today_status = text(tr!(
         "Waiting for a paired band…",
@@ -604,7 +603,13 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     today_status.set_selectable(false);
     today_title_box.append(&title);
     today_title_box.append(&today_status);
-    let today_sync_button = gtk::Button::with_label(tr!("Sync all", "Tümünü eşitle"));
+    let today_sync_button = gtk::Button::new();
+    today_sync_button.set_child(Some(
+        &adw::ButtonContent::builder()
+            .icon_name("view-refresh-symbolic")
+            .label(tr!("Sync all", "Tümünü eşitle"))
+            .build(),
+    ));
     today_sync_button.add_css_class("suggested-action");
     today_sync_button.add_css_class("pill");
     today_sync_button.set_valign(gtk::Align::Center);
@@ -627,8 +632,11 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     sync_button.set_sensitive(false);
 
     let health_header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let health_title = text(tr!("Health history", "Sağlık geçmişi"));
-    health_title.add_css_class("title-1");
+    let health_title = design::heading(
+        tr!("Health history", "Sağlık geçmişi"),
+        "view-grid-symbolic",
+        "pulse",
+    );
     health_title.set_hexpand(true);
     let history = gtk::DropDown::from_strings(&[
         tr!("Today", "Bugün"),
@@ -645,6 +653,21 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
 
     let health = gtk::Box::new(gtk::Orientation::Vertical, 12);
     health_page.append(&health);
+    let workout_header = design::heading(
+        tr!("Workouts", "Antrenmanlar"),
+        "view-list-symbolic",
+        "calories",
+    );
+    let range = gtk::DropDown::new(history.model(), None::<gtk::Expression>);
+    history
+        .bind_property("selected", &range, "selected")
+        .bidirectional()
+        .sync_create()
+        .build();
+    range.set_hexpand(true);
+    range.set_halign(gtk::Align::End);
+    workout_header.append(&range);
+    workouts_page.append(&workout_header);
     let workouts = gtk::Box::new(gtk::Orientation::Vertical, 12);
     workouts_page.append(&workouts);
 
@@ -673,6 +696,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         history,
         today_content,
         today_status,
+        battery: dashboard::battery(None),
         find_phone_dialog: RefCell::new(None),
     });
 
@@ -701,6 +725,11 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         }
     });
 
+    device.append(&design::heading(
+        tr!("Band", "Bileklik"),
+        "bluetooth-symbolic",
+        "oxygen",
+    ));
     let top_card = section_card();
     let top_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     let connection = text(tr!(
@@ -869,13 +898,11 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         glib::ControlFlow::Continue
     });
 
-    ui.watchfaces.append(&text(tr!(
-        "Installed watch faces will appear here after syncing.",
-        "Bileklik eşitlenince yüklü kadranlar burada görünecek."
-    )));
-
-    let archive_title = text(tr!("Archive & backups", "Arşiv ve yedekler"));
-    archive_title.add_css_class("title-1");
+    let archive_title = design::heading(
+        tr!("Archive & backups", "Arşiv ve yedekler"),
+        "folder-documents-symbolic",
+        "stress",
+    );
     tools.append(&archive_title);
 
     let add_archive_group = |title: &str, desc: &str, items: &[(&str, &str, &str, Action)]| {
@@ -888,6 +915,14 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
                 .title(row_title)
                 .subtitle(row_sub)
                 .build();
+            let (icon, tone) = match action {
+                Action::Unlock => ("folder-open-symbolic", "stress"),
+                Action::Import => ("document-open-symbolic", "steps"),
+                Action::Restore | Action::RestoreLocal => ("edit-undo-symbolic", "sleep"),
+                Action::Backup | Action::AutoBackup => ("system-lock-screen-symbolic", "oxygen"),
+                Action::Csv | Action::Json => ("document-save-symbolic", "steps"),
+            };
+            row.add_prefix(&design::badge(icon, tone));
             let btn = gtk::Button::with_label(btn_label);
             btn.set_valign(gtk::Align::Center);
             let ui = ui.clone();
@@ -900,7 +935,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     };
 
     add_archive_group(
-        tr!("Local archive & import", "Yerel arşiv ve içe aktarma"),
+        tr!("Local archive and import", "Yerel arşiv ve içe aktarma"),
         tr!(
             "All health data stays local in SQLite. Apple Health imports add only Huawei records.",
             "Tüm sağlık verileri yerelde SQLite içinde saklanır. Apple Sağlık içe aktarması yalnızca Huawei kayıtlarını alır."
@@ -1342,12 +1377,21 @@ fn scan(ui: &Rc<Ui>) {
         retry.remove();
     }
     ui.bar.reset_target();
+    dashboard::update_battery(&ui.battery, None);
     ui.sync_target.replace(None);
     clear(&ui.watchfaces);
-    ui.watchfaces.append(&text(tr!(
-        "Installed watch faces will appear here after syncing.",
-        "Bileklik eşitlenince yüklü kadranlar burada görünecek."
-    )));
+    ui.watchfaces.append(&design::heading(
+        tr!("Watch faces", "Kadranlar"),
+        "preferences-desktop-wallpaper-symbolic",
+        "sleep",
+    ));
+    ui.watchfaces.append(&design::empty_state(
+        ui,
+        tr!(
+            "Installed watch faces will appear here after syncing.",
+            "Bileklik eşitlenince yüklü kadranlar burada görünecek."
+        ),
+    ));
     ui.set_sync_sensitive(false);
     ui.pending_sync.set(None);
     clear(&ui.devices);
@@ -1689,7 +1733,7 @@ impl AlarmPanel {
             return;
         };
         clear(&list);
-        let heading = text(tr!("Alarms", "Alarmlar"));
+        let heading = design::heading(tr!("Alarms", "Alarmlar"), "alarm-symbolic", "sleep");
         heading.add_css_class("title-3");
         list.append(&heading);
         if alarms.is_empty() {
@@ -1956,7 +2000,11 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     clear(container);
 
     let quick_card = section_card();
-    let quick_heading = text(tr!("Quick actions", "Hızlı işlemler"));
+    let quick_heading = design::heading(
+        tr!("Quick actions", "Hızlı işlemler"),
+        "system-run-symbolic",
+        "steps",
+    );
     quick_heading.add_css_class("title-3");
     quick_card.append(&quick_heading);
     if features.measurement_support.find_device {
@@ -2249,8 +2297,7 @@ fn render_watchfaces(
         Some((w, h)) => tr_format!("Watch faces ({w}×{h})", "Kadranlar ({w}×{h})"),
         None => tr!("Watch faces", "Kadranlar").into(),
     };
-    let heading = text(&title);
-    heading.add_css_class("title-1");
+    let heading = design::heading(&title, "preferences-desktop-wallpaper-symbolic", "sleep");
     container.append(&heading);
     if !upload_supported {
         let note = text(tr!(
@@ -2278,9 +2325,14 @@ fn render_watchfaces(
             (false, false) => tr!("Custom", "Özel"),
         };
         let row = adw::ActionRow::builder()
+            .use_markup(false)
             .title(&face.display_name)
             .subtitle(subtitle)
             .build();
+        row.add_prefix(&design::badge(
+            "preferences-desktop-wallpaper-symbolic",
+            if face.current { "steps" } else { "sleep" },
+        ));
         if face.current {
             let badge = text(tr!("Active", "Etkin"));
             badge.add_css_class("status-pill");
@@ -2406,7 +2458,9 @@ fn heart_outcome_text(outcome: band::HeartOutcome) -> String {
 }
 
 fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) {
-    let heading = text(tr!("Heart rate measurement", "Nabız ölçümü"));
+    let heading = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    heading.append(&chart::Metric::Pulse.icon(24));
+    heading.append(&text(tr!("Heart rate measurement", "Nabız ölçümü")));
     heading.add_css_class("title-3");
     container.append(&heading);
     let hint = text(tr!(
@@ -2585,7 +2639,9 @@ fn stress_outcome_text(outcome: band::StressOutcome) -> String {
 }
 
 fn render_live_stress(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box, calibrate: bool) {
-    let heading = text(tr!("Stress measurement", "Stres ölçümü"));
+    let heading = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    heading.append(&chart::Metric::Stress.icon(24));
+    heading.append(&text(tr!("Stress measurement", "Stres ölçümü")));
     heading.add_css_class("title-3");
     container.append(&heading);
     let hint = text(tr!(
@@ -2720,7 +2776,11 @@ fn render_live_stress(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box, cali
 }
 
 fn render_weather(ui: &Rc<Ui>, container: &gtk::Box) {
-    let heading = text(tr!("Weather", "Hava durumu"));
+    let heading = design::heading(
+        tr!("Weather", "Hava durumu"),
+        "weather-clear-symbolic",
+        "stress",
+    );
     heading.add_css_class("title-3");
     container.append(&heading);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -3732,7 +3792,11 @@ fn render_display_settings(
         return;
     }
     let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let heading = text(tr!("Display and wrist", "Ekran ve bileklik"));
+    let heading = design::heading(
+        tr!("Display and wrist", "Ekran ve bileklik"),
+        "preferences-desktop-wallpaper-symbolic",
+        "oxygen",
+    );
     heading.add_css_class("title-3");
     section.append(&heading);
 
@@ -4647,6 +4711,7 @@ fn render_profile_settings(
 fn select_sync_target(ui: &Rc<Ui>, target: BandSync) {
     if ui.sync_target.borrow().is_some() {
         ui.bar.reset_target();
+        dashboard::update_battery(&ui.battery, None);
     }
     ui.sync_target.replace(Some(target));
     ui.set_sync_sensitive(true);
@@ -4845,6 +4910,7 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                         .is_some_and(|s| s.band.address == target.band.address)
                 {
                     ui.bar.battery.set(Some(level));
+                    dashboard::update_battery(&ui.battery, Some(level));
                 }
                 if let Some(features) = features
                     && ui
@@ -4869,172 +4935,6 @@ fn start_pending_sync(ui: &Rc<Ui>) {
         refresh(&ui);
         start_pending_sync(&ui);
     });
-}
-
-fn metric_card(title: &str, value: &str, subtitle: Option<&str>) -> gtk::Box {
-    let card = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    card.add_css_class("card");
-    card.add_css_class("metric-card");
-    let label = text(title);
-    label.add_css_class("dim-label");
-    label.add_css_class("caption");
-    label.set_selectable(false);
-    let val = text(value);
-    val.add_css_class("title-2");
-    card.append(&label);
-    card.append(&val);
-    if let Some(sub) = subtitle {
-        let sub_label = text(sub);
-        sub_label.add_css_class("dim-label");
-        sub_label.add_css_class("caption");
-        card.append(&sub_label);
-    }
-    card
-}
-
-fn render_today(ui: &Ui, summary: &history::TodaySummary, total: i64) {
-    clear(&ui.today_content);
-    if summary.is_empty() {
-        let empty = section_card();
-        let heading = text(tr!(
-            "No band readings for today",
-            "Bugün için bileklik ölçümü yok"
-        ));
-        heading.add_css_class("title-3");
-        let desc = text(tr!(
-            "Connect your Huawei Band 10 and press Sync all to pull today's steps, heart rate, sleep, and stress.",
-            "Bugünkü adım, nabız, uyku ve stres verilerini almak için Huawei Band 10'u bağlayıp Tümünü eşitle düğmesine bas."
-        ));
-        desc.add_css_class("dim-label");
-        empty.append(&heading);
-        empty.append(&desc);
-        ui.today_content.append(&empty);
-    } else {
-        let grid = gtk::FlowBox::builder()
-            .homogeneous(true)
-            .min_children_per_line(2)
-            .max_children_per_line(3)
-            .column_spacing(12)
-            .row_spacing(12)
-            .selection_mode(gtk::SelectionMode::None)
-            .build();
-
-        if let Some(steps) = summary.steps {
-            let sub = summary.step_goal.map(|goal| {
-                let pct = (steps as f64 * 100.0 / f64::from(goal)).round();
-                tr_format!("Goal {goal} ({pct:.0}%)", "Hedef {goal} (%{pct:.0})")
-            });
-            let card = metric_card(tr!("Steps", "Adım"), &steps.to_string(), sub.as_deref());
-            if let Some(goal) = summary.step_goal {
-                let bar = gtk::ProgressBar::new();
-                bar.set_fraction((steps as f64 / f64::from(goal)).clamp(0.0, 1.0));
-                bar.set_margin_top(6);
-                card.append(&bar);
-            }
-            grid.insert(&card, -1);
-        }
-        if let Some(kcal) = summary.calories {
-            let val = format!("{kcal:.0} kcal");
-            grid.insert(
-                &metric_card(tr!("Active calories", "Aktif kalori"), &val, None),
-                -1,
-            );
-        }
-        if let Some(m) = summary.distance_m {
-            let val = if m >= 1000.0 {
-                format!("{:.2} km", m / 1000.0).replace('.', tr!(".", ","))
-            } else {
-                format!("{m:.0} m")
-            };
-            grid.insert(&metric_card(tr!("Distance", "Mesafe"), &val, None), -1);
-        }
-        if let Some((bpm, at)) = &summary.heart_rate {
-            let val = tr_format!("{bpm} bpm", "{bpm} atım/dk");
-            grid.insert(&metric_card(tr!("Heart rate", "Nabız"), &val, Some(at)), -1);
-        }
-        if let Some((bpm, at)) = &summary.resting_heart_rate {
-            let val = tr_format!("{bpm} bpm", "{bpm} atım/dk");
-            grid.insert(
-                &metric_card(tr!("Resting heart rate", "Dinlenme nabzı"), &val, Some(at)),
-                -1,
-            );
-        }
-        if let Some((spo2, at)) = &summary.spo2 {
-            let val = tr_format!("{spo2}%", "%{spo2}");
-            grid.insert(
-                &metric_card(tr!("Blood oxygen", "Kan oksijeni"), &val, Some(at)),
-                -1,
-            );
-        }
-        if let Some((score, at)) = &summary.stress {
-            let level = score
-                .parse::<u8>()
-                .map(stress_level_label)
-                .unwrap_or_default();
-            let sub = if level.is_empty() {
-                at.clone()
-            } else {
-                format!("{level} · {at}")
-            };
-            grid.insert(&metric_card(tr!("Stress", "Stres"), score, Some(&sub)), -1);
-        }
-        if summary.workouts > 0 {
-            grid.insert(
-                &metric_card(
-                    tr!("Workouts", "Antrenmanlar"),
-                    &summary.workouts.to_string(),
-                    None,
-                ),
-                -1,
-            );
-        }
-        ui.today_content.append(&grid);
-        if summary.sleep_seconds > 0 {
-            let val = tr_format!(
-                "{} h {} min",
-                "{} sa {} dk",
-                summary.sleep_seconds / 3600,
-                summary.sleep_seconds / 60 % 60
-            );
-            let stages = history::stage_labels()
-                .into_iter()
-                .zip(summary.stages)
-                .map(|(name, seconds)| {
-                    if seconds == 0 {
-                        format!("{name}  –")
-                    } else {
-                        format!("{name}  {}:{:02}", seconds / 3600, seconds / 60 % 60)
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            let card = metric_card(
-                tr!("Sleep today", "Bugünkü uyku"),
-                &val,
-                Some(&stages.replace('\n', "   ·   ")),
-            );
-            let copy = gtk::Button::with_label(tr!("Copy sleep summary", "Uyku özetini kopyala"));
-            copy.add_css_class("flat");
-            let day = Local::now().date_naive();
-            let report = tr_format!(
-                "{day} · Total sleep {val} (excluding awake time)\n{stages}\nHours:minutes · – no record",
-                "{day} · Toplam uyku {val} (uyanık süre hariç)\n{stages}\nSaat:dakika · – kayıt yok"
-            );
-            copy.connect_clicked(move |button| {
-                button.clipboard().set_text(&report);
-                button.set_label(tr!("Copied", "Kopyalandı"));
-            });
-            card.append(&copy);
-            ui.today_content.append(&card);
-        }
-    }
-
-    let footer = text(&tr_format!(
-        "{total} records in the local archive.",
-        "Yerel arşivde {total} kayıt var."
-    ));
-    footer.add_css_class("dim-label");
-    ui.today_content.append(&footer);
 }
 
 fn refresh(ui: &Rc<Ui>) {
@@ -5084,7 +4984,7 @@ fn refresh(ui: &Rc<Ui>) {
                 refresh(ui);
                 return;
             }
-            render_today(ui, &summary, total);
+            dashboard::render(ui, &summary, total);
             populate(ui, rows);
         },
     );
@@ -5328,30 +5228,26 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
         hint.add_css_class("dim-label");
         ui.health.append(&hint);
     }
-    for (label, metric, by_day, color) in [
+    for (label, metric, by_day) in [
         (
             tr!("Steps · Band", "Adımlar · Bileklik"),
             Metric::Steps,
             band_steps,
-            (0.19, 0.52, 0.86),
         ),
         (
             tr!("Calories · Band (kcal)", "Kalori · Bileklik (kcal)"),
             Metric::Calories,
             band_calories,
-            (0.90, 0.43, 0.19),
         ),
         (
             tr!("Distance · Band", "Mesafe · Bileklik"),
             Metric::Distance,
             band_distance,
-            (0.18, 0.64, 0.45),
         ),
         (
             tr!("Average heart rate · bpm", "Ortalama nabız · atım/dk"),
             Metric::Pulse,
             daily_avg(hr_by_day),
-            (0.86, 0.28, 0.34),
         ),
         (
             tr!(
@@ -5360,7 +5256,6 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
             ),
             Metric::Pulse,
             daily_avg(resting_by_day),
-            (0.79, 0.32, 0.52),
         ),
         (
             tr!(
@@ -5369,25 +5264,21 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
             ),
             Metric::Oxygen,
             daily_avg(spo2_by_day),
-            (0.08, 0.60, 0.59),
         ),
         (
             tr!("Total sleep · minutes", "Toplam uyku · dakika"),
             Metric::Sleep,
             sleep_by_day,
-            (0.54, 0.42, 0.85),
         ),
         (
             tr!("Stress · average score", "Stres · ortalama puan"),
             Metric::Stress,
             daily_avg(stress_by_day),
-            (0.87, 0.53, 0.16),
         ),
         (
             tr!("Steps · Apple Health", "Adımlar · Apple Sağlık"),
             Metric::Steps,
             imported_steps,
-            (0.21, 0.56, 0.79),
         ),
     ] {
         chart::append(
@@ -5395,7 +5286,6 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
             label,
             metric,
             by_day,
-            color,
             days,
             hourly && metric != Metric::Sleep,
         );
@@ -5493,10 +5383,13 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
             if !std::ptr::eq(page, &ui.health)
                 || (sleep_count == 0 && stress_scores.is_empty() && emotion_total == 0)
             {
-                page.append(&text(tr!(
-                    "No records in this date range.",
-                    "Bu tarih aralığında kayıt yok."
-                )));
+                page.append(&design::empty_state(
+                    ui,
+                    tr!(
+                        "No records in this date range.",
+                        "Bu tarih aralığında kayıt yok."
+                    ),
+                ));
             }
         } else if std::ptr::eq(page, &ui.health) {
             details(
@@ -5509,9 +5402,6 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
                 &lines.join("\n"),
             );
         } else {
-            let heading = text(tr!("Workouts", "Antrenmanlar"));
-            heading.add_css_class("title-1");
-            page.append(&heading);
             let count_label = text(&tr_format!(
                 "Showing {} of {count} workouts",
                 "{} / {count} antrenman gösteriliyor",
@@ -5533,9 +5423,11 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
                     (line.clone(), String::new())
                 };
                 let row = adw::ActionRow::builder()
+                    .use_markup(false)
                     .title(&title)
                     .subtitle(&subtitle)
                     .build();
+                row.add_prefix(&chart::Metric::Calories.icon(24));
                 list.append(&row);
             }
             page.append(&list);

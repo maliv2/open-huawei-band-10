@@ -6,6 +6,12 @@ Rust ve GTK 4 ile geliştirilen, verileri yerel diskte tutan bir Linux masaüst�
 
 Uygulama İngilizce açılır. Sağ üstteki dişliden (**Settings / Ayarlar**) uygulama dilini (değişince yeniden başlar), görünüm temasını (Sistem / Açık / Koyu), periyodik otomatik sağlık eşitlemesini (Kapalı / 15 / 30 / 60 dk), Linux masaüstü bildirimlerini bilekliğe otomatik iletmeyi (yoksayılan uygulama filtresiyle) ve bileklikten **Telefonu bul** basıldığında çalıştırılacak isteğe bağlı özel komutu/uygulamayı ayarlayabilirsin. Tercihler `$XDG_CONFIG_HOME/huawei-band-linux/` altında saklanır. Bilekliğin kendi dili ayrı ayarlanır.
 
+## Bugün
+
+Bir ölçüme tıklayınca **Sağlık** sekmesinde varsa ilgili grafik açılır. Bileklik görseline tıklayarak **Bileklik** ayarlarına geçebilirsin. Pil yüzdesi tam eşitleme sırasında alınan son başarılı okumayı gösterir. Çizgi, ölçüm bulunmadığı anlamına gelir. **Antrenmanlar** ve **Sağlık** aynı tarih aralığını kullanır.
+
+[Örnek verilerle koyu tema önizlemesi](docs/today-tr.png) · [İngilizce açık tema önizlemesi](docs/today-en.png)
+
 ## İndir
 
 [GitHub Releases](https://github.com/maliv2/open-huawei-band-10/releases/latest) sayfasından Ubuntu 24.04 amd64 için DEB paketini veya Linux x86_64 için tar.gz arşivini indirebilirsin. Arşiv uyumlu sistem kitaplıkları gerektirir. İki paketi ve SHA256SUMS dosyasını aynı dizine indirirsen `sha256sum -c SHA256SUMS` ile doğrulayabilirsin.

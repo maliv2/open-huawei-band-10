@@ -1,0 +1,45 @@
+.band-shell { background: @canvas; }
+.band-shell headerbar { background: @canvas; box-shadow: none; }
+.band-shell viewswitcher button { border-radius: 14px; padding: 4px 8px; }
+.band-shell viewswitcher button:checked { background: alpha(@steps,.13); color: @steps; }
+.card, .boxed-list { border-radius: 18px; }
+.section-card { padding: 18px; }
+.section-card expander > title { font-weight: 600; padding: 4px 0; }
+.section-card button, .boxed-list button { border-radius: 12px; }
+.status-pill {
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: .91em;
+    font-weight: 600;
+    background-color: alpha(currentColor,.08);
+}
+.status-connected { color: @steps; background-color: alpha(@steps,.12); }
+.status-warning { color: @stress; background-color: alpha(@stress,.12); }
+.badge { padding: 9px; border-radius: 13px; background: alpha(currentColor,.11); }
+.pulse { color: @pulse; }
+.stress { color: @stress; }
+.oxygen { color: @oxygen; }
+.sleep { color: @sleep; }
+.steps { color: @steps; }
+.calories { color: @calories; }
+.distance { color: @distance; }
+.tile {
+    border-radius: 20px;
+    padding: 13px 6px;
+    background: alpha(currentColor,.095);
+    box-shadow: none;
+}
+.tile:hover { background: alpha(currentColor,.17); }
+.tile:active { background: alpha(currentColor,.23); }
+.tile label { color: @window_fg_color; }
+.reading { font-size: 1.95em; font-weight: 800; font-feature-settings: "tnum"; }
+.phase-value { font-size: 1.26em; font-weight: 700; font-feature-settings: "tnum"; }
+.phase { min-height: 5px; border-radius: 6px; }
+.light { background: @distance; }
+.deep { background: @deep; }
+.rem { background: @rem; }
+.awake { background: @awake; }
+.nap { background: @nap; }
+.missing { opacity: .19; }
+.goal progress { background: @steps; }
+.goal trough, .goal progress { min-height: 6px; border-radius: 6px; }

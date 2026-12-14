@@ -4,6 +4,12 @@ English · [Türkçe](README.tr.md)
 
 A Linux desktop companion for Huawei Band 10 built with Rust, GTK 4 and libadwaita. Pair over Bluetooth, review activity and sleep, and keep a local health archive without a Huawei account. This is an independent project, unaffiliated with Huawei.
 
+## Today
+
+Select a reading to open **Health** at the matching chart when available. Select the band image to open **Band**. The battery level comes from the last successful battery reading during a full sync. A dash means no reading is available. **Workouts** and **Health** share the same date range.
+
+[Light theme preview with sample data](docs/today-en.png) · [Dark theme preview in Turkish](docs/today-tr.png)
+
 ## Downloads
 
 [GitHub Releases](https://github.com/maliv2/open-huawei-band-10/releases/latest) provides an Ubuntu 24.04 amd64 package, a Linux x86_64 tarball and SHA256SUMS. The tarball requires compatible system libraries. Download both files and the checksum list into one directory to verify them with `sha256sum -c SHA256SUMS`. On Ubuntu, install the downloaded package with `sudo apt install ./huawei-band-linux_*_amd64.deb`.

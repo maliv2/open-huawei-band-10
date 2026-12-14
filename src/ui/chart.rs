@@ -13,7 +13,7 @@ pub(super) enum Metric {
 }
 
 impl Metric {
-    fn value(self, n: f64) -> String {
+    pub(super) fn value(self, n: f64) -> String {
         match self {
             Self::Steps => tr_format!("{n:.0} steps", "{n:.0} adım"),
             Self::Calories => format!("{n:.0} kcal"),
@@ -57,7 +57,6 @@ struct Plot {
     first: i32,
     last: i32,
     hourly: bool,
-    color: (f64, f64, f64),
 }
 const LEFT: f64 = 62.;
 const RIGHT: f64 = 36.;
@@ -95,6 +94,7 @@ impl Plot {
         height: f64,
         selected: i32,
         ink: &gtk::gdk::RGBA,
+        color: &gtk::gdk::RGBA,
     ) -> Result<()> {
         let w = width - LEFT - RIGHT;
         let base = height - 32.;
@@ -109,7 +109,11 @@ impl Plot {
         let y = |v: f64| base - (v - min) / (max - min) * (base - 25.);
         let foreground =
             |a| cx.set_source_rgba(ink.red().into(), ink.green().into(), ink.blue().into(), a);
-        let (r, g, b) = self.color;
+        let (r, g, b) = (
+            f64::from(color.red()),
+            f64::from(color.green()),
+            f64::from(color.blue()),
+        );
         cx.set_font_size(13.);
         let label = |s: &str, anchor: f64, top: f64, align: f64| -> Result<()> {
             let width = cx.text_extents(s)?.width();
@@ -188,7 +192,6 @@ pub(super) fn append(
     title: &str,
     metric: Metric,
     values: BTreeMap<i32, f64>,
-    color: (f64, f64, f64),
     days: Option<u64>,
     hourly: bool,
 ) {
@@ -214,10 +217,11 @@ pub(super) fn append(
         first,
         last,
         hourly,
-        color,
     });
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     body.add_css_class("card");
+    body.set_widget_name(metric.tone());
+    body.set_focusable(true);
     let inner = gtk::Box::new(gtk::Orientation::Vertical, 8);
     for set in [
         gtk::Box::set_margin_start,
@@ -232,6 +236,8 @@ pub(super) fn append(
     let heading = text(title);
     heading.add_css_class("heading");
     heading.set_hexpand(true);
+    let icon = metric.icon(25);
+    head.append(&icon);
     head.append(&heading);
     let detail = text(&plot.description(latest));
     detail.add_css_class("heading");
@@ -246,7 +252,14 @@ pub(super) fn append(
         let draw = plot.clone();
         let key = selected.clone();
         area.set_draw_func(move |widget, cx, w, h| {
-            let _ = draw.draw(cx, w.into(), h.into(), key.get(), &widget.color());
+            let _ = draw.draw(
+                cx,
+                w.into(),
+                h.into(),
+                key.get(),
+                &widget.color(),
+                &icon.color(),
+            );
         });
         let motion = gtk::EventControllerMotion::new();
         let hover = plot.clone();
@@ -297,7 +310,6 @@ mod tests {
             first: 1,
             last: 3,
             hourly: false,
-            color: (0., 0., 0.),
         };
         assert_eq!(plot.nearest(LEFT + 150., LEFT + RIGHT + 300.), 2);
         assert!(plot.description(2).contains(tr!("No reading", "Ölçüm yok")));
@@ -320,9 +332,15 @@ fn draws_week_with_missing_reading() -> Result<()> {
         first: 1,
         last: 7,
         hourly: false,
-        color: (0.08, 0.60, 0.59),
     };
-    plot.draw(&ctx, 800., 206., 7, &gtk::gdk::RGBA::BLACK)?;
+    plot.draw(
+        &ctx,
+        800.,
+        206.,
+        7,
+        &gtk::gdk::RGBA::BLACK,
+        &gtk::gdk::RGBA::BLUE,
+    )?;
     drop(ctx);
     let pixels = image.data().unwrap();
     assert!(pixels.iter().any(|&b| b != 255));

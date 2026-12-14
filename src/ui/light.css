@@ -1,0 +1,12 @@
+@define-color pulse #c62b48;
+@define-color stress #a25a04;
+@define-color oxygen #0074a5;
+@define-color sleep #7150cb;
+@define-color steps #007762;
+@define-color calories #b64208;
+@define-color distance #168ac9;
+@define-color deep #454dc4;
+@define-color rem #9345be;
+@define-color awake #b96215;
+@define-color nap #198d7a;
+@define-color canvas @window_bg_color;
