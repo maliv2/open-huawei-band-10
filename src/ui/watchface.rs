@@ -33,12 +33,20 @@ pub(super) fn add_picker(
         &button,
     );
     ui.watchfaces.append(&group);
+    bind_picker(&button, ui, available.then(|| target.clone()));
+}
+
+fn bind_picker(button: &gtk::Button, ui: &Rc<Ui>, target: Option<BandSync>) {
     let weak = Rc::downgrade(ui);
-    let target = target.clone();
     button.connect_clicked(move |_| {
         let Some(ui) = weak.upgrade() else { return };
         let picker = gtk::FileDialog::new();
         picker.set_title(tr!("Choose a Huawei watch face", "Huawei kadranı seç"));
+        if let Some(dir) =
+            glib::user_special_dir(glib::UserDirectory::Downloads).filter(|p| p.is_dir())
+        {
+            picker.set_initial_folder(Some(&gio::File::for_path(dir)));
+        }
         let filter = gtk::FileFilter::new();
         filter.add_suffix("hwt");
         filter.set_name(Some("Huawei (.hwt)"));
@@ -48,25 +56,30 @@ pub(super) fn add_picker(
         let target = target.clone();
         let parent = ui.window.clone();
         picker.open(Some(&parent), gio::Cancellable::NONE, move |selected| {
-            let Ok(file) = selected else { return };
-            glib::spawn_future_local(async move {
-                let result = gio::spawn_blocking(move || {
-                    let path = file
-                        .path()
-                        .context(tr!("Choose a local file.", "Yerel bir dosya seç."))?;
-                    Package::open(&path)
-                })
-                .await;
-                match result {
-                    Ok(Ok(package)) => confirm(&ui, available.then_some(target), package),
-                    Ok(Err(e)) => error(&ui, &format!("{e:#}")),
-                    Err(_) => error(
-                        &ui,
-                        tr!("File reader stopped.", "Dosya okuma işlemi durdu."),
-                    ),
-                }
-            });
+            if let Ok(file) = selected {
+                open_file(ui, target, file);
+            }
         });
+    });
+}
+
+fn open_file(ui: Rc<Ui>, target: Option<BandSync>, file: gio::File) {
+    glib::spawn_future_local(async move {
+        let result = gio::spawn_blocking(move || {
+            let path = file
+                .path()
+                .context(tr!("Choose a local file.", "Yerel bir dosya seç."))?;
+            Package::open(&path)
+        })
+        .await;
+        match result {
+            Ok(Ok(package)) => confirm(&ui, target, package),
+            Ok(Err(e)) => error(&ui, &format!("{e:#}")),
+            Err(_) => error(
+                &ui,
+                tr!("File reader stopped.", "Dosya okuma işlemi durdu."),
+            ),
+        }
     });
 }
 
@@ -249,13 +262,13 @@ pub(super) fn add_store(ui: &Rc<Ui>, target: Option<BandSync>) {
     let group = adw::PreferencesGroup::new();
     let browse = gtk::Button::with_label(tr!("Browse", "Keşfet"));
     browse.add_css_class("suggested-action");
-    let count = crate::catalog::FACES.len();
+
     action_row(
         &group,
         tr!("Watch face store", "Kadran mağazası"),
-        &tr_format!(
-            "{count} community faces · Downloads from GitHub when opened.",
-            "{count} topluluk kadranı · Açıldığında GitHub’dan indirilir."
+        tr!(
+            "Explore web catalogs or install a featured face.",
+            "Web kataloglarını keşfet veya öne çıkan kadranlardan birini yükle."
         ),
         "view-grid-symbolic",
         "sleep",
@@ -267,16 +280,110 @@ pub(super) fn add_store(ui: &Rc<Ui>, target: Option<BandSync>) {
         let Some(ui) = weak.upgrade() else { return };
         let weak = Rc::downgrade(&ui);
         let target = target.clone();
-        store(move |package| {
+        let import = gtk::Button::with_label(tr!("Open .hwt…", ".hwt aç…"));
+        bind_picker(&import, &ui, target.clone());
+        let drop = gtk::DropTarget::new(gio::File::static_type(), gtk::gdk::DragAction::COPY);
+        let receiver = weak.clone();
+        let destination = target.clone();
+        drop.connect_drop(move |_, value, _, _| {
+            let (Some(ui), Ok(file)) = (receiver.upgrade(), value.get::<gio::File>()) else {
+                return false;
+            };
+            open_file(ui, destination.clone(), file);
+            true
+        });
+        let dialog = store(&import, move |package| {
             if let Some(ui) = weak.upgrade() {
                 confirm(&ui, target.clone(), package);
             }
-        })
-        .present(Some(&ui.window));
+        });
+        dialog.add_controller(drop);
+        dialog.present(Some(&ui.window));
     });
 }
 
-fn store(select: impl Fn(Package) + 'static) -> adw::Dialog {
+fn web_catalogs(import: &gtk::Button) -> gtk::ScrolledWindow {
+    let (scroll, content) = page_clamped(560);
+    let band = adw::PreferencesGroup::new();
+    band.set_title("Huawei Band 10");
+    band.set_description(Some(tr!(
+        "Links open in your browser. Some sites require an account or payment.",
+        "Bağlantılar tarayıcıda açılır. Bazı siteler üyelik veya ödeme isteyebilir."
+    )));
+    let older = adw::PreferencesGroup::new();
+    older.set_title(tr!("Band 6 archives", "Band 6 arşivleri"));
+    older.set_description(Some(tr!(
+        "Band 10 compatibility varies by file.",
+        "Band 10 uyumluluğu dosyaya göre değişir."
+    )));
+    for (group, name, url, summary) in [
+        (
+            &band,
+            "4PDA",
+            "https://4pda.to/forum/index.php?showtopic=1025248&st=560",
+            tr!(
+                "Community .hwt files for Band 6–10 · Russian forum",
+                "Band 6–10 için topluluk .hwt dosyaları · Rusça forum"
+            ),
+        ),
+        (
+            &band,
+            "GoTo.WF",
+            "https://goto.wf/band6",
+            tr!(
+                "Designer collections · Install via Huawei Health",
+                "Tasarımcı koleksiyonları · Huawei Health ile kurulum"
+            ),
+        ),
+        (
+            &older,
+            "Amazfit Watch Faces",
+            "https://amazfitwatchfaces.com/h-band-6/fresh",
+            tr!(
+                "Filter by analog, digital, weather or activity",
+                "Analog, dijital, hava durumu ve aktivite filtreleri"
+            ),
+        ),
+        (
+            &older,
+            "HHBand6",
+            "https://t.me/s/HHBand6",
+            tr!(
+                "Preview posts and .hwt files on Telegram",
+                "Telegram’da önizlemeler ve .hwt dosyaları"
+            ),
+        ),
+    ] {
+        let row = adw::ActionRow::builder()
+            .title(name)
+            .subtitle(summary)
+            .build();
+        let link = gtk::LinkButton::with_label(url, tr!("Open", "Aç"));
+        link.set_valign(gtk::Align::Center);
+        link.set_tooltip_text(Some(url));
+        row.add_suffix(&link);
+        row.set_activatable_widget(Some(&link));
+        group.add(&row);
+    }
+    content.append(&band);
+    content.append(&older);
+    let files = adw::PreferencesGroup::new();
+    action_row(
+        &files,
+        tr!("Downloaded a watch face?", "Kadran indirdin mi?"),
+        tr!(
+            "Drop a trusted 194 × 368 .hwt file here or open it to preview.",
+            "Güvendiğin 194 × 368 .hwt dosyasını buraya sürükle veya önizlemek için aç."
+        ),
+        "folder-download-symbolic",
+        "sleep",
+        import,
+    );
+    content.append(&files);
+    scroll
+}
+
+fn store(import: &gtk::Button, select: impl Fn(Package) + 'static) -> adw::Dialog {
     let dialog = adw::Dialog::builder()
         .title(tr!("Watch face store", "Kadran mağazası"))
         .content_width(560)
@@ -284,7 +391,28 @@ fn store(select: impl Fn(Package) + 'static) -> adw::Dialog {
         .build();
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
+    let pages = gtk::Stack::new();
+    pages.add_titled(
+        &web_catalogs(import),
+        Some("web"),
+        tr!("Web catalogs", "Web katalogları"),
+    );
     let (scroll, content) = page_clamped(560);
+    let count = crate::catalog::FACES.len();
+    pages.add_titled(
+        &scroll,
+        Some("featured"),
+        &tr_format!(
+            "Featured ({count}) · GitHub",
+            "Öne çıkanlar ({count}) · GitHub"
+        ),
+    );
+    let tabs = gtk::StackSwitcher::builder()
+        .stack(&pages)
+        .halign(gtk::Align::Center)
+        .margin_bottom(8)
+        .build();
+    toolbar.add_top_bar(&tabs);
     let source = gtk::LinkButton::with_label(
         "https://github.com/noname-03/huawei-band10",
         "noname-03 · GitHub",
@@ -300,11 +428,19 @@ fn store(select: impl Fn(Package) + 'static) -> adw::Dialog {
         .row_spacing(6)
         .build();
     content.append(&grid);
-    toolbar.set_content(Some(&scroll));
+    toolbar.set_content(Some(&pages));
     dialog.set_child(Some(&toolbar));
 
     let select: Rc<dyn Fn(Package)> = Rc::new(select);
-    populate(&dialog, &content, &grid, select);
+    let weak = dialog.downgrade();
+    pages.connect_visible_child_name_notify(move |pages| {
+        if pages.visible_child_name().as_deref() == Some("featured")
+            && grid.first_child().is_none()
+            && let Some(dialog) = weak.upgrade()
+        {
+            populate(&dialog, &content, &grid, select.clone());
+        }
+    });
     dialog
 }
 
