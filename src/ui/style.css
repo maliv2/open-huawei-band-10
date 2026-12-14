@@ -47,3 +47,12 @@
 .phase.nap { color: @nap; }
 .goal progress { background: @steps; }
 .goal trough, .goal progress { min-height: 6px; border-radius: 6px; }
+.zone trough, .zone progress { min-height: 9px; border-radius: 8px; }
+.zone trough { background: alpha(@window_fg_color,.09); }
+.zone.pulse progress { background: @pulse; }
+.zone.calories progress { background: @calories; }
+.zone.stress progress { background: @stress; }
+.zone.steps progress { background: @steps; }
+.zone.oxygen progress { background: @oxygen; }
+.workout-time { font-weight: 700; font-feature-settings: "tnum"; }
+.zone.horizontal trough { min-width: 36px; }

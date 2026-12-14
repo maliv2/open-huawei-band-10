@@ -39,16 +39,16 @@ impl Series {
         let avg = metric.value(self.sum / self.count as f64);
         let low = metric.value(self.low);
         let high = metric.value(self.high);
-        parent.append(&text(&tr_format!(
+        let summary = tr_format!(
             "Average {avg} · Min {low} · Max {high}",
             "Ortalama {avg} · En düşük {low} · En yüksek {high}"
-        )));
+        );
         let values = self
             .minutes
             .iter()
             .map(|(&k, &(sum, n))| (k, sum / n as f64))
             .collect();
-        chart::workout(parent, title, metric, values, base, last);
+        chart::workout(parent, title, metric, values, base, last, &summary);
     }
 }
 
@@ -133,152 +133,242 @@ fn recovery_progress(end: i64, minutes: u16, now: i64) -> (i64, i64) {
 }
 
 fn hours(minutes: i64) -> String {
-    tr_format!("{} h {} min", "{} sa {} dk", minutes / 60, minutes % 60)
+    match (minutes / 60, minutes % 60) {
+        (0, m) => tr_format!("{m} min", "{m} dk"),
+        (h, 0) => tr_format!("{h} h", "{h} sa"),
+        (h, m) => tr_format!("{h} h {m} min", "{h} sa {m} dk"),
+    }
+}
+
+fn caption(value: &str) -> gtk::Label {
+    let label = text(value);
+    label.add_css_class("caption");
+    label.add_css_class("dim-label");
+    label
+}
+
+fn card(body: &gtk::Box) -> gtk::Box {
+    let section = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    section.add_css_class("card");
+    section.add_css_class("section-card");
+    body.append(&section);
+    section
+}
+
+fn recovery_ring(percent: Rc<Cell<i64>>) -> gtk::DrawingArea {
+    let area = gtk::DrawingArea::builder()
+        .content_width(94)
+        .content_height(94)
+        .build();
+    area.add_css_class("steps");
+    area.set_draw_func(move |widget, cr, w, h| {
+        use std::f64::consts::{FRAC_PI_2, TAU};
+        let color = widget.color();
+        let radius = f64::from(w.min(h)) / 2. - 5.;
+        cr.translate(f64::from(w) / 2., f64::from(h) / 2.);
+        cr.set_line_width(8.);
+        cr.set_line_cap(gtk::cairo::LineCap::Round);
+        for (fraction, alpha) in [(1., 0.15), (percent.get() as f64 / 100., 1.)] {
+            if fraction > 0. {
+                cr.set_source_rgba(
+                    color.red().into(),
+                    color.green().into(),
+                    color.blue().into(),
+                    alpha,
+                );
+                cr.arc(0., 0., radius, -FRAC_PI_2, TAU * fraction - FRAC_PI_2);
+                let _ = cr.stroke();
+            }
+        }
+    });
+    area
 }
 
 impl Session {
     fn append_zones(&self, body: &gtk::Box) {
+        let section = card(body);
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 9);
+        head.append(&Metric::Pulse.icon(23));
         let title = text(tr!("Heart rate zones", "Nabız bölgeleri"));
         title.add_css_class("heading");
-        body.append(&title);
+        title.set_hexpand(true);
+        head.append(&title);
+        section.append(&head);
         if self.pulse.count == 0 {
-            body.append(&text(tr!(
+            section.append(&caption(tr!(
                 "Sync Activity to see time in each zone.",
                 "Bölge sürelerini görmek için Aktivite verilerini eşitle."
             )));
             return;
         }
+        head.append(&caption(tr!("min:sec", "dk:sn")));
         let z = self.zones;
         let limits = [z.zone1, z.zone2, z.zone3, z.zone4, z.zone5];
         let durations = zone_seconds(&self.pulse, self.start, self.end, limits);
         let labels = [
-            tr!("Warm-up", "Isınma"),
-            tr!("Fat burning", "Yağ Yakma"),
-            tr!("Aerobic", "Aerobik"),
-            tr!("Anaerobic", "Anaerobik"),
-            tr!("Extreme", "Ekstrem"),
+            (tr!("Warm-up", "Isınma"), "oxygen"),
+            (tr!("Fat burning", "Yağ Yakma"), "steps"),
+            (tr!("Aerobic", "Aerobik"), "stress"),
+            (tr!("Anaerobic", "Anaerobik"), "calories"),
+            (tr!("Extreme", "Ekstrem"), "pulse"),
         ];
         let grid = gtk::Grid::builder()
             .column_spacing(12)
-            .row_spacing(8)
+            .row_spacing(9)
             .build();
         for i in (0..5).rev() {
             let row = (4 - i) as i32;
             let seconds = durations[i];
+            let (name, tone) = labels[i];
             let bar = gtk::ProgressBar::builder()
                 .hexpand(true)
                 .valign(gtk::Align::Center)
                 .fraction(seconds as f64 / (self.end - self.start).max(1) as f64)
                 .build();
-            grid.attach(&text(labels[i]), 0, row, 1, 1);
-            grid.attach(&bar, 1, row, 1, 1);
-            grid.attach(
-                &text(&tr_format!(
-                    "{} min {:02} s",
-                    "{} dk {:02} sn",
-                    seconds / 60,
-                    seconds % 60
-                )),
-                2,
-                row,
-                1,
-                1,
-            );
+            bar.add_css_class("zone");
+            bar.add_css_class(tone);
+            let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            dot.set_valign(gtk::Align::Center);
+            dot.add_css_class("phase");
+            dot.add_css_class(tone);
+            let time = text(&format!("{:02}:{:02}", seconds / 60, seconds % 60));
+            time.add_css_class("workout-time");
+            time.set_xalign(1.);
+            let range = match limits.get(i + 1) {
+                Some(max) => format!("{}–{}", limits[i], max - 1),
+                None => format!("{}+", limits[i]),
+            };
+            grid.attach(&dot, 0, row, 1, 1);
+            grid.attach(&text(name), 1, row, 1, 1);
+            grid.attach(&caption(&range), 2, row, 1, 1);
+            grid.attach(&bar, 3, row, 1, 1);
+            grid.attach(&time, 4, row, 1, 1);
         }
-        body.append(&grid);
+        section.append(&grid);
         let threshold = limits[0];
-        let note = text(&tr_format!(
-            "Estimates use minute averages. Minutes without readings or below {threshold} bpm are excluded.",
-            "Süreler dakika ortalamalarından tahmin edilir. Ölçüm olmayan veya nabzın {threshold} atım/dk altında kaldığı dakikalar sayılmaz."
-        ));
-        note.add_css_class("dim-label");
-        body.append(&note);
+        section.append(&caption(&tr_format!(
+            "Estimated from minute averages. Missing readings and rates below {threshold} bpm are excluded.",
+            "Dakikalık ortalamalara göre tahmin edilir. Eksik ölçümler ve {threshold} atım/dk altı hariçtir."
+        )));
     }
 
     fn append_recovery(&self, body: &gtk::Box) {
+        let section = card(body);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 20);
+        let info = gtk::Box::new(gtk::Orientation::Vertical, 5);
+        info.set_valign(gtk::Align::Center);
         let title = text(tr!("Recovery", "Toparlanma"));
         title.add_css_class("heading");
-        body.append(&title);
+        info.append(&title);
         if let Some(minutes) = self.recovery {
+            let percent = Rc::new(Cell::new(0));
+            let ring = recovery_ring(percent.clone());
+            let overlay = gtk::Overlay::new();
+            overlay.set_valign(gtk::Align::Center);
+            overlay.set_child(Some(&ring));
             let label = text("");
-            let bar = gtk::ProgressBar::new();
-            body.append(&label);
-            body.append(&bar);
+            label.set_halign(gtk::Align::Center);
+            label.add_css_class("steps");
+            label.add_css_class("phase-value");
+            overlay.add_overlay(&label);
+            row.append(&overlay);
+            let duration = text("");
+            duration.add_css_class("phase-value");
+            info.append(&duration);
             let end = self.end;
-            let update = move |label: &gtk::Label, bar: &gtk::ProgressBar| {
-                let (percent, left) = recovery_progress(end, minutes, Local::now().timestamp());
-                let remaining = hours(left);
-                let total = hours(i64::from(minutes));
-                label.set_text(&tr_format!(
-                    "{percent}% elapsed · {remaining} left · Total {total}",
-                    "Geçen süre %{percent} · Kalan {remaining} · Toplam {total}"
-                ));
-                bar.set_fraction(percent as f64 / 100.0);
-                left > 0
-            };
-            if update(&label, &bar) {
+            let total = hours(i64::from(minutes));
+            let update =
+                move |label: &gtk::Label, duration: &gtk::Label, ring: &gtk::DrawingArea| {
+                    let (value, left) = recovery_progress(end, minutes, Local::now().timestamp());
+                    label.set_text(&tr_format!("{value}%", "%{value}"));
+                    percent.set(value);
+                    ring.queue_draw();
+                    let remaining = if left == 0 {
+                        tr!("Complete", "Tamamlandı").to_owned()
+                    } else {
+                        tr_format!("{} left", "{} kaldı", hours(left))
+                    };
+                    duration.set_text(&tr_format!(
+                        "{remaining} · {total} total",
+                        "{remaining} · Toplam {total}"
+                    ));
+                    left > 0
+                };
+            if update(&label, &duration, &ring) {
                 let label = label.downgrade();
-                let bar = bar.downgrade();
+                let duration = duration.downgrade();
+                let ring = ring.downgrade();
                 glib::timeout_add_seconds_local(60, move || {
-                    if let (Some(label), Some(bar)) = (label.upgrade(), bar.upgrade())
-                        && update(&label, &bar)
+                    if let (Some(label), Some(duration), Some(ring)) =
+                        (label.upgrade(), duration.upgrade(), ring.upgrade())
+                        && update(&label, &duration, &ring)
                     {
                         return glib::ControlFlow::Continue;
                     }
                     glib::ControlFlow::Break
                 });
             }
+            info.append(&caption(tr!(
+                "Use the estimated rest time to plan your next intense workout. The ring shows time elapsed, not physical readiness.",
+                "Halka, bir sonraki yoğun antrenmana kadar önerilen dinlenme süresinin ne kadarının geçtiğini gösterir."
+            )));
         } else {
-            body.append(&text(tr!(
-                "No recovery time recorded for this workout.",
-                "Bu antrenman için toparlanma süresi kaydedilmemiş."
+            info.append(&caption(tr!(
+                "The band did not report a rest time before your next intense workout.",
+                "Bileklik bu antrenman için önerilen dinlenme süresini bildirmedi."
             )));
         }
-        let note = text(tr!(
-            "The band estimates how long to rest before your next intense workout. The percentage tracks time since this workout ended. It does not measure physical readiness.",
-            "Bilekliğin önerdiği dinlenme süresi, bir sonraki yoğun antrenmanı planlamana yardımcı olur. Yüzde, antrenman bitiminden beri geçen süreyi gösterir. Fiziksel hazırlığını ölçmez."
-        ));
-        note.add_css_class("dim-label");
-        body.append(&note);
+        row.append(&info);
+        section.append(&row);
     }
 
     pub(super) fn show(&self, row: &adw::ActionRow, subtitle: &str) {
         let dialog = adw::Dialog::builder()
             .title(tr!("Workout details", "Antrenman ayrıntıları"))
             .content_width(680)
-            .content_height(660)
+            .content_height(740)
             .build();
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&adw::HeaderBar::new());
         let (scroll, body) = page_clamped(660);
-        let heading = text(subtitle);
-        heading.set_selectable(false);
-        heading.add_css_class("title-3");
-        body.append(&heading);
-        let stamp = |t| {
-            DateTime::from_timestamp(t, 0)
-                .map(|d| {
-                    d.with_timezone(&Local)
-                        .format("%d.%m.%Y %H:%M:%S")
-                        .to_string()
-                })
-                .unwrap_or_default()
-        };
-        body.append(&text(&format!(
-            "{} → {}",
-            stamp(self.start),
-            stamp(self.end)
-        )));
+        body.set_margin_top(12);
+        body.set_spacing(14);
+        let summary = gtk::Box::new(gtk::Orientation::Vertical, 5);
+        let (name, details) = subtitle.split_once(" · ").unwrap_or((subtitle, ""));
+        let heading = text(name);
+        heading.add_css_class("title-2");
+        summary.append(&heading);
+        if !details.is_empty() {
+            summary.append(&text(details));
+        }
+        if let (Some(start), Some(end)) = (
+            DateTime::from_timestamp(self.start, 0),
+            DateTime::from_timestamp(self.end, 0),
+        ) {
+            let start = start.with_timezone(&Local);
+            let end = end.with_timezone(&Local);
+            let format = if start.date_naive() == end.date_naive() {
+                "%H:%M:%S"
+            } else {
+                "%d.%m.%Y  %H:%M:%S"
+            };
+            summary.append(&caption(&format!(
+                "{} – {}",
+                start.format("%d.%m.%Y   ·   %H:%M:%S"),
+                end.format(format)
+            )));
+        }
+        body.append(&summary);
         self.append_zones(&body);
         self.append_recovery(&body);
         let base = self.start.div_euclid(60) * 60;
         let last = ((self.end.saturating_sub(base).saturating_sub(1) / 60).max(0)) as i32;
         if self.pulse.count + self.oxygen.count > 0 {
-            let note = text(tr!(
-                "Minute averages from synced activity. Gaps indicate missing readings.",
-                "Eşitlenen aktivite kayıtlarının dakika ortalamaları. Boşluklar ölçüm olmayan zamanları gösterir."
+            let note = caption(tr!(
+                "Charts show minute averages. Gaps indicate missing readings.",
+                "Grafiklerdeki boşluklar ölçüm yapılmayan dakikaları gösterir."
             ));
-            note.add_css_class("dim-label");
+
             body.append(&note);
         }
         self.pulse

@@ -271,6 +271,7 @@ pub(super) fn append(
     append_plot(
         parent,
         title,
+        None,
         Plot {
             values,
             metric,
@@ -289,10 +290,12 @@ pub(super) fn workout(
     values: BTreeMap<i32, f64>,
     base: i64,
     last: i32,
+    summary: &str,
 ) {
     append_plot(
         parent,
         title,
+        Some(summary),
         Plot {
             values,
             metric,
@@ -304,7 +307,7 @@ pub(super) fn workout(
     );
 }
 
-fn append_plot(parent: &gtk::Box, title: &str, plot: Plot) {
+fn append_plot(parent: &gtk::Box, title: &str, summary: Option<&str>, plot: Plot) {
     let Some((&latest, _)) = plot.values.last_key_value() else {
         return;
     };
@@ -335,6 +338,11 @@ fn append_plot(parent: &gtk::Box, title: &str, plot: Plot) {
     detail.add_css_class("heading");
     head.append(&detail);
     inner.append(&head);
+    if let Some(summary) = summary {
+        let stats = text(summary);
+        stats.add_css_class("caption");
+        inner.append(&stats);
+    }
     let selected = Rc::new(Cell::new(latest));
     let legend = (metric == Metric::Sleep).then(|| {
         let present = std::array::from_fn(|i| plot.stages.values().any(|day| day[i] > 0));
