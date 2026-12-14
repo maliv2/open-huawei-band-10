@@ -124,15 +124,16 @@ Column {
           required property string modelData
           required property int index
           readonly property var sample: Model.reading(root.values, modelData)
-          readonly property bool running: root.snapshot.active === modelData
-          readonly property bool queued: root.snapshot.waiting === modelData
-          readonly property bool failed: root.snapshot.failed === modelData
+          readonly property bool measurable: Model.canMeasure(modelData)
+          readonly property bool running: measurable && root.snapshot.active === modelData
+          readonly property bool queued: measurable && root.snapshot.waiting === modelData
+          readonly property bool failed: measurable && root.snapshot.failed === modelData
           readonly property color tint: root.colors[index]
           width: Math.floor((parent.width - 2 * parent.spacing) / 3)
           height: root.dp(73)
           radius: root.dp(12)
           color: Qt.alpha(tint, mouse.containsMouse || running ? 0.17 : 0.075)
-          border.color: running || queued || root.snapshot.success === modelData ? tint : "transparent"
+          border.color: running || queued || (measurable && root.snapshot.success === modelData) ? tint : "transparent"
           Column {
             anchors.centerIn: parent
             spacing: root.dp(1)
@@ -160,6 +161,7 @@ Column {
           }
           MouseArea {
             id: mouse
+            enabled: tile.measurable
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor

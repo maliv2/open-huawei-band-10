@@ -5,6 +5,7 @@ mod design;
 mod recovery;
 mod sleep;
 mod tray;
+mod workout;
 use crate::{archive, band, history, secrets, settings, weather};
 use adw::prelude::*;
 use anyhow::{Context, Result, ensure};
@@ -41,7 +42,6 @@ struct BandSync {
 #[derive(Clone, Copy)]
 enum SyncRequest {
     All,
-    SleepStages,
     Health(band::SyncKind, &'static str),
 }
 
@@ -4711,7 +4711,6 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                 "Bileklik eşitleniyor. Sağlık verileri, saat, alarmlar ve kadranlar okunuyor…"
             )
         }
-        SyncRequest::SleepStages => tr!("Syncing sleep…", "Uyku eşitleniyor…"),
         SyncRequest::Health(_, label) => label,
     };
     target.result.set_text(progress);
@@ -4762,23 +4761,6 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                                 "Kopma uyarısı yenilenemedi. {err:#}"
                             ));
                         }
-                    }
-                    all
-                }
-                SyncRequest::SleepStages => {
-                    let basic = runtime.block_on(band::sync(band.clone(), band::SyncKind::Sleep));
-                    let detailed = runtime.block_on(band::sync(band, band::SyncKind::TruSleep));
-                    let mut all = band::SyncAllResult::default();
-                    match (basic, detailed) {
-                        (Ok(mut rows), Ok(extra)) => {
-                            rows.extend(extra);
-                            all.records = rows;
-                        }
-                        (Ok(rows), Err(error)) | (Err(error), Ok(rows)) => {
-                            all.records = rows;
-                            all.warnings.push(error.to_string());
-                        }
-                        (Err(error), Err(_)) => return Err(error),
                     }
                     all
                 }
@@ -4913,9 +4895,10 @@ fn refresh(ui: &Rc<Ui>) {
             };
             let summary = history::dashboard_summary(samples, now.date_naive(), goal);
             let values = bar::readings(samples, now.date_naive(), &summary);
-            Ok((rows, total, summary, values))
+            let sessions = workout::sessions(&rows);
+            Ok((rows, total, summary, values, sessions))
         },
-        move |ui, (rows, total, summary, values)| {
+        move |ui, (rows, total, summary, values, sessions)| {
             ui.bar.update(values);
             let expected = [1, 7, 30, 365].get(ui.history.selected() as usize).copied();
             if expected != days {
@@ -4923,7 +4906,7 @@ fn refresh(ui: &Rc<Ui>) {
                 return;
             }
             dashboard::render(ui, &summary, total);
-            populate(ui, rows);
+            populate(ui, rows, sessions);
         },
     );
 }
@@ -4937,13 +4920,14 @@ fn details(parent: &gtk::Box, title: &str, content: &str) {
     parent.append(&expander);
 }
 
-fn populate(ui: &Ui, rows: Vec<archive::Record>) {
+fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>) {
     use chart::Metric;
     let days = [1, 7, 30, 365].get(ui.history.selected() as usize).copied();
     let hourly = days == Some(1);
     clear(&ui.health);
     clear(&ui.workouts);
     let mut health_count = 0;
+    let mut sessions = sessions.into_iter();
     let mut workout_count = 0;
     let mut band_steps = BTreeMap::new();
     let mut band_calories = BTreeMap::new();
@@ -5095,9 +5079,7 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
             entry.0 += value;
             entry.1 += 1;
         }
-        let (counter, lines) = if row.kind.starts_with("HKWorkoutActivityType")
-            || row.kind == crate::fitness::BAND_WORKOUT_KIND
-        {
+        let (counter, lines) = if workout::is_workout(&row) {
             (&mut workout_count, &mut workout_lines)
         } else {
             (&mut health_count, &mut health_lines)
@@ -5350,7 +5332,7 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
             let list = gtk::ListBox::new();
             list.add_css_class("boxed-list");
             list.set_selection_mode(gtk::SelectionMode::None);
-            for line in &lines {
+            for (line, session) in lines.iter().zip(&mut sessions) {
                 let mut parts = line.splitn(3, " · ");
                 let date_part = parts.next().unwrap_or("");
                 let kind_part = parts.next().unwrap_or("");
@@ -5366,6 +5348,9 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
                     .subtitle(&subtitle)
                     .build();
                 row.add_prefix(&chart::Metric::Calories.icon(24));
+                row.set_activatable(true);
+                row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+                row.connect_activated(move |row| session.show(row, &subtitle));
                 list.append(&row);
             }
             page.append(&list);

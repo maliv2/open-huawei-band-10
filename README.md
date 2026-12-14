@@ -8,6 +8,8 @@ A Linux desktop companion for Huawei Band 10 built with Rust, GTK 4 and libadwai
 
 Select **Heart rate** or **Stress** to start a live measurement. Select the same tile again to stop or cancel a queued request. Other readings open **Health** at the matching chart when available. Select the band image to open **Band**. The battery level comes from the last successful battery reading during a full sync. A dash means no reading is available. **Workouts** and **Health** share the same date range.
 
+Click a workout to see heart rate and SpO₂ recorded by the same source during the session. Charts show minute averages with gaps for missing readings. Workout sync fetches summaries. Sync activity within 24 hours of the workout to capture samples for the charts. [Sample workout in Turkish](docs/workout-tr.png)
+
 **Sleep stages** plots local time from left to right. Block widths show elapsed time. Gaps have no recording. Hover over the chart or focus it and use the arrow keys to inspect a stage. The totals include recorded naps and exclude awake time. Today skips awake time before the first sleep stage of each recording and includes the continuous part of the night before midnight. Health charts still split sleep by calendar day.
 
 Average sleeping heart rate, HRV and SpO₂ use TruSleep session values when available, weighted by recorded sleep duration. Without a device average, heart rate and SpO₂ use samples recorded during sleep. Hover over a value for its source. Missing stages and unavailable averages are hidden. TruSleep summaries treat `4294967295` as missing. “HRV relative to baseline” stays raw until its unit is confirmed.
@@ -51,7 +53,7 @@ The band can reject an encrypted HiChain session while Bluetooth stays connected
 
 On first launch, choose **System tray** or **No icon**. Change your choice under **Settings → Desktop panel**. The desktop controls placement. Ubuntu and other GNOME sessions need AppIndicator support. KDE Plasma and other desktops need a StatusNotifierItem tray. If registration fails, closing the main window still works normally.
 
-Click the icon or choose **Band panel** from its menu. The compact window shows battery and connection status and lets you measure heart rate and stress or sync SpO₂, sleep, steps and active energy. Hover over a reading for its date. The menu also opens the full app, syncs all data or quits. With the tray active, closing the main window hides the app. Ctrl+Q quits. Enabling the tray does not add a login startup entry.
+Click the icon or choose **Band panel** from its menu. The compact window shows battery and connection status and lets you measure heart rate and stress. SpO₂, sleep, steps and active energy are read-only. Hover over a reading for its date. The menu also opens the full app, syncs all data or quits. With the tray active, closing the main window hides the app. Ctrl+Q quits. Enabling the tray does not add a login startup entry.
 
 ## Omarchy top bar
 
@@ -59,10 +61,10 @@ On Omarchy with Quickshell, first launch also offers **Omarchy bar**. The plugin
 
 To apply panel-only changes without rebuilding the application, run `./omarchy/update-panel.sh`. Each revision gets a distinct component path so Quickshell loads the updated files.
 
-- Click the band icon for the last synced battery level and six color controls. The panel shows light, deep, REM, awake and nap durations. The daily total includes naps and excludes awake time. The panel shows each stage’s share of recorded time in one colored bar. Missing stages appear as dashes. The connection dot turns red when disconnected. Select the arrow to open the app.
+- Click the band icon for the last synced battery level and six colored tiles. The panel shows light, deep, REM, awake and nap durations. The daily total includes naps and excludes awake time. The panel shows each stage’s share of recorded time in one colored bar. Missing stages appear as dashes. The connection dot turns red when disconnected. Select the arrow to open the app.
 - Use **Today → Copy sleep summary** to copy each stage’s start, end and duration with its timestamped readings in chronological order. Heart rate, SpO₂ and other measurements keep their original times. TruSleep session averages and sleep scores appear separately. When individual HRV samples are unavailable, the app does not fill in minutes with the average. Device fields with unconfirmed units are marked as raw. The button resets three seconds after the last click. A clipboard manager may retain this health data.
 - Click the heart or brain to measure heart rate or stress. Click again to stop or cancel a queued request.
-- Click the droplet, footprint or flame to sync activity including recorded SpO₂, steps and active calories. Click the moon to sync sleep and TruSleep.
+- SpO₂, sleep, steps and active calories show the latest synced data. Clicking these tiles does not start a sync.
 - Right-click the band icon to open the app. Steps and calories are daily totals. Other values use the latest available day in the last seven days. A dash means no record.
 
 The running app shares only a compact summary and operation status in a user-only file under `$XDG_RUNTIME_DIR`. Readings are visible when the panel is open. Remove the band icon in Omarchy bar settings and quit the app to stop background use.

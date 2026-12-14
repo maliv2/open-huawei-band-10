@@ -10,6 +10,8 @@ Uygulama İngilizce açılır. Sağ üstteki dişliden (**Settings / Ayarlar**) 
 
 **Nabız** veya **Stres** kartına tıklayınca canlı ölçüm başlar. Tekrar tıklayarak ölçümü durdurabilir veya sıradaki isteği iptal edebilirsin. Diğer kartlara tıklayınca **Sağlık** sekmesinde varsa ilgili grafik açılır. Bileklik görseline tıklayarak **Bileklik** ayarlarına geçebilirsin. Pil yüzdesi tam eşitleme sırasında alınan son başarılı okumayı gösterir. Çizgi, ölçüm bulunmadığı anlamına gelir. **Antrenmanlar** ve **Sağlık** aynı tarih aralığını kullanır.
 
+Bir antrenmana tıklayarak aynı kaynağın o sırada kaydettiği nabız ve SpO₂ değerlerini inceleyebilirsin. Grafikler dakika ortalamalarını gösterir. Eksik ölçümler boş kalır. Antrenman eşitlemesi özeti getirir. Grafikler için aktivite verilerini de son 24 saat içinde eşitle. [Örnek antrenman](docs/workout-tr.png)
+
 **Uyku evreleri** grafiğinde her renkli bölümün genişliği o evrenin süresini gösterir. Boşluklarda kayıt yoktur. Fareyle grafiğin üzerinde gezinerek veya grafiğe odaklanıp ok tuşlarını kullanarak evreleri inceleyebilirsin. Toplam uykuya varsa şekerleme eklenir, uyanık süre eklenmez. Bugün ekranı her kayıtta ilk uyku evresinden önceki uyanıklığı gizler. Gece yarısından önce başlayan kesintisiz uykunun tamamını gösterir.
 
 Uykudaki ortalama kalp atış hızı (KAH), HRV ve SpO₂ için TruSleep oturum ortalamaları uyku süresine göre ağırlıklandırılır. Bileklik KAH veya SpO₂ ortalamasını vermediğinde uyku sırasında kaydedilen ölçümler kullanılır. Kaynağı görmek için değerin üzerinde bekle. Kaydı olmayan evreler ve hesaplanamayan ortalamalar gizlenir. TruSleep özetlerinde `4294967295` eksik veri olarak değerlendirilir. “Referansa göre HRV” alanı, birimi doğrulanana kadar ham değer olarak gösterilir.
@@ -38,7 +40,7 @@ Debian ve Ubuntu'da geliştirme için güncel Rust, bir C derleyicisi, `pkg-conf
 
 Uygulamayı ilk açtığında **Sistem tepsisi** veya **Simge gösterme** seçeneğini seç. Tercihini **Ayarlar → Masaüstü paneli** üzerinden değiştirebilirsin. Simgenin konumunu masaüstü belirler. Ubuntu ve diğer GNOME oturumlarında AppIndicator desteği, KDE Plasma ve diğer masaüstlerinde StatusNotifierItem uyumlu bir tepsi gerekir. Tepsiye kayıt başarısız olursa ana pencere normal şekilde kapanır.
 
-Simgeye tıkla veya menüden **Bileklik paneli** seçeneğini aç. Küçük pencerede pil düzeyini ve bağlantıyı görebilir, nabız ve stres ölçebilir, SpO₂, uyku, adım ve aktif enerjiyi eşitleyebilirsin. Kayıt tarihini görmek için imleci değerin üzerinde tut. Menüden ana uygulamayı açabilir, tümünü eşitleyebilir veya çıkabilirsin. Tepsi etkinken ana pencereyi kapatmak uygulamayı gizler. Ctrl+Q uygulamadan çıkar. Tepsi seçimi oturum açılışına uygulama eklemez.
+Simgeye tıkla veya menüden **Bileklik paneli** seçeneğini aç. Küçük pencerede pil düzeyini ve bağlantıyı görebilir, nabız ve stres ölçebilirsin. SpO₂, uyku, adım ve aktif enerji yalnızca bilgi amaçlıdır. Kayıt tarihini görmek için imleci değerin üzerinde tut. Menüden ana uygulamayı açabilir, tümünü eşitleyebilir veya çıkabilirsin. Tepsi etkinken ana pencereyi kapatmak uygulamayı gizler. Ctrl+Q uygulamadan çıkar. Tepsi seçimi oturum açılışına uygulama eklemez.
 
 ## Omarchy üst çubuğu
 
@@ -46,10 +48,10 @@ Quickshell kullanan Omarchy’de ilk açılışta ayrıca **Omarchy çubuğu** s
 
 Yalnızca panel değişikliklerini uygulamayı yeniden derlemeden yüklemek için `./omarchy/update-panel.sh` çalıştır. Quickshell’in güncel dosyaları yüklemesi için her sürüm ayrı bir bileşen yolu kullanır.
 
-- Bileklik simgesine tıklayınca son eşitlemedeki pil düzeyi ve altı renkli düğme görünür. Panelde hafif uyku, derin uyku, REM, uyanıklık ve şekerleme süreleri yer alır. Günlük toplam şekerlemeyi içerir, uyanık süreyi dışarıda tutar. Paneldeki renkli çubuk, her evrenin kayıtlı süre içindeki payını gösterir. Kayıt bulunmayan evreler çizgiyle gösterilir. Bağlantı kesildiğinde sol üstteki nokta kırmızıya döner. Sağ üstteki ok uygulamayı açar.
+- Bileklik simgesine tıklayınca son eşitlemedeki pil düzeyi ve altı renkli kart görünür. Panelde hafif uyku, derin uyku, REM, uyanıklık ve şekerleme süreleri yer alır. Günlük toplam şekerlemeyi içerir, uyanık süreyi dışarıda tutar. Paneldeki renkli çubuk, her evrenin kayıtlı süre içindeki payını gösterir. Kayıt bulunmayan evreler çizgiyle gösterilir. Bağlantı kesildiğinde sol üstteki nokta kırmızıya döner. Sağ üstteki ok uygulamayı açar.
 - **Bugün → Uyku özetini kopyala** ile evrelerin başlangıç ve bitiş saatlerini, sürelerini ve her evredeki kayıtları zaman sırasıyla alabilirsin. KAH, SpO₂ ve diğer ölçümler kendi kayıt saatleriyle listelenir. TruSleep oturum ortalamaları ve uyku puanı ayrı gösterilir. Tekil HRV ölçümü yoksa ortalama HRV dakikalara dağıtılmaz. Birimi doğrulanmamış cihaz alanları ham değer olarak işaretlenir. “Kopyalandı” yazısı son tıklamadan üç saniye sonra kaybolur. Sağlık verileri pano geçmişinde kalabilir.
 - Kalbe tıklayınca nabız, beyin simgesine tıklayınca stres ölçülür. Tekrar tıklayarak durdurabilir veya sıradaki isteği iptal edebilirsin.
-- Damla, ayak izi ve alev simgeleri kayıtlı SpO₂, adım ve aktif kalori verilerini eşitler. Ay simgesi uyku ve TruSleep kayıtlarını eşitler.
+- SpO₂, uyku, adım ve aktif kalori kartları son eşitlenen verileri gösterir. Bu kartlara tıklamak eşitleme başlatmaz.
 - Bileklik simgesine sağ tıklayınca uygulama açılır. Adım ve kalori bugünün toplamıdır. Diğer değerler son yedi gün içinde kayıt bulunan en güncel güne aittir. Çizgi, kayıt bulunmadığını gösterir.
 
 Uygulama çalışırken yalnızca kısa bir özet ve işlem durumu `$XDG_RUNTIME_DIR` altında kullanıcıya özel bir dosyada paylaşılır. Ölçümler panel açıldığında görünür. Arka planda çalışmayı sonlandırmak için Omarchy çubuğu ayarlarından bileklik simgesini kaldırıp uygulamadan çık.

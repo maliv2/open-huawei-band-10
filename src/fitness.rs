@@ -847,11 +847,11 @@ fn features(mut data: &[u8]) -> Result<Vec<(&'static str, &'static str, String)>
                 "count",
                 value.to_string(),
             )),
-            // Huawei 0x07/0x0B reports per-minute active energy in 0.01 kcal (10 cal) units.
+            // Huawei 0x07/0x0B reports per-minute active energy in cal. Keep all three decimal places for archive compatibility.
             2 if value > 0 => values.push((
                 "HKQuantityTypeIdentifierActiveEnergyBurned",
                 "kcal",
-                format!("{:.2}", f64::from(value) / 100.0),
+                format!("{:.3}", f64::from(value) / 1000.0),
             )),
             3 if value > 0 => values.push((
                 "HKQuantityTypeIdentifierDistanceWalkingRunning",
@@ -950,7 +950,7 @@ mod tests {
                 (
                     "HKQuantityTypeIdentifierActiveEnergyBurned",
                     "kcal",
-                    "3.44".into()
+                    "0.344".into()
                 ),
                 (
                     "HKQuantityTypeIdentifierDistanceWalkingRunning",

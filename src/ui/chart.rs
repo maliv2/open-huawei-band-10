@@ -51,18 +51,29 @@ impl Metric {
     }
 }
 
+enum Scale {
+    Days,
+    Hours,
+    Minutes(i64),
+}
+
 struct Plot {
     values: BTreeMap<i32, f64>,
     metric: Metric,
     first: i32,
     last: i32,
-    hourly: bool,
+    scale: Scale,
 }
 const LEFT: f64 = 62.;
 const RIGHT: f64 = 36.;
 impl Plot {
     fn date(&self, key: i32, long: bool) -> String {
-        if self.hourly {
+        if let Scale::Minutes(base) = self.scale {
+            return DateTime::from_timestamp(base + i64::from(key) * 60, 0)
+                .map(|date| date.with_timezone(&Local).format("%H:%M").to_string())
+                .unwrap_or_default();
+        }
+        if let Scale::Hours = self.scale {
             return format!("{key:02}:00");
         }
         NaiveDate::from_num_days_from_ce_opt(key)
@@ -211,13 +222,46 @@ pub(super) fn append(
             |n| last - n as i32 + 1,
         )
     };
-    let plot = Rc::new(Plot {
-        values,
-        metric,
-        first,
-        last,
-        hourly,
-    });
+    append_plot(
+        parent,
+        title,
+        Plot {
+            values,
+            metric,
+            first,
+            last,
+            scale: if hourly { Scale::Hours } else { Scale::Days },
+        },
+    );
+}
+
+pub(super) fn workout(
+    parent: &gtk::Box,
+    title: &str,
+    metric: Metric,
+    values: BTreeMap<i32, f64>,
+    base: i64,
+    last: i32,
+) {
+    append_plot(
+        parent,
+        title,
+        Plot {
+            values,
+            metric,
+            first: 0,
+            last,
+            scale: Scale::Minutes(base),
+        },
+    );
+}
+
+fn append_plot(parent: &gtk::Box, title: &str, plot: Plot) {
+    let Some((&latest, _)) = plot.values.last_key_value() else {
+        return;
+    };
+    let metric = plot.metric;
+    let plot = Rc::new(plot);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     body.add_css_class("card");
     body.set_widget_name(metric.tone());
@@ -244,7 +288,7 @@ pub(super) fn append(
     head.append(&detail);
     inner.append(&head);
     let selected = Rc::new(Cell::new(latest));
-    if first != last {
+    if plot.first != plot.last {
         let area = gtk::DrawingArea::builder()
             .content_height(206)
             .hexpand(true)
@@ -288,10 +332,10 @@ pub(super) fn append(
             "{} {} · List values",
             "{} {} · Değerleri listele",
             plot.values.len(),
-            if hourly {
-                tr!("hours", "saat")
-            } else {
-                tr!("days", "gün")
+            match plot.scale {
+                Scale::Hours => tr!("hours", "saat"),
+                Scale::Days => tr!("days", "gün"),
+                Scale::Minutes(_) => tr!("minutes", "dakika"),
             }
         ),
         &summary,
@@ -309,7 +353,7 @@ mod tests {
             metric: Metric::Oxygen,
             first: 1,
             last: 3,
-            hourly: false,
+            scale: Scale::Days,
         };
         assert_eq!(plot.nearest(LEFT + 150., LEFT + RIGHT + 300.), 2);
         assert!(plot.description(2).contains(tr!("No reading", "Ölçüm yok")));
@@ -331,7 +375,7 @@ fn draws_week_with_missing_reading() -> Result<()> {
         metric: Metric::Oxygen,
         first: 1,
         last: 7,
-        hourly: false,
+        scale: Scale::Days,
     };
     plot.draw(
         &ctx,

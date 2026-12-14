@@ -129,14 +129,27 @@ pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
                 TRUSLEEP_MISSING.to_string(),
             ],
             |r| {
-                Ok(Record {
+                let mut record = Record {
                     source: r.get(0)?,
                     kind: r.get(1)?,
                     start: r.get(2)?,
                     end: r.get(3)?,
                     unit: r.get(4)?,
                     value: r.get(5)?,
-                })
+                };
+                // Legacy activity packets were divided by 100 and always written
+                // with two decimals. New samples (including restored ones) have three.
+                if record.kind == "HKQuantityTypeIdentifierActiveEnergyBurned"
+                    && record.source.starts_with("HUAWEI Band 10 (")
+                    && record.unit == "kcal"
+                    && let Some((whole, fraction)) = record.value.split_once('.')
+                    && fraction.len() == 2
+                    && fraction.bytes().all(|b| b.is_ascii_digit())
+                    && let Ok(raw) = format!("{whole}{fraction}").parse::<u16>()
+                {
+                    record.value = format!("{:.3}", f64::from(raw) / 1000.0);
+                }
+                Ok(record)
             },
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?)
@@ -519,6 +532,35 @@ pub fn save_activity(db: &mut Connection, records: &[Record]) -> Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_band_energy_is_corrected_once_across_restore_and_resync() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut db = open(&dir.path().join("original"))?;
+        let mut sample = Record {
+            source: "HUAWEI Band 10 (Test)".into(),
+            kind: "HKQuantityTypeIdentifierActiveEnergyBurned".into(),
+            start: 0,
+            end: 60,
+            unit: "kcal".into(),
+            value: "42.50".into(),
+        };
+        let mut imported = sample.clone();
+        imported.source = "Apple".into();
+        save_activity(&mut db, &[sample.clone(), imported])?;
+        let path = dir.path().join("backup");
+        let password = "test-password-only";
+        backup(&db, &path, password)?;
+        let mut restored = open(&dir.path().join("restored"))?;
+        assert_eq!(restore(&mut restored, &path, password)?, 2);
+        sample.value = "4.250".into();
+        assert_eq!(save_activity(&mut restored, &[sample])?, 0);
+        let rows = records(&restored, 0, 60)?;
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().any(|r| r.value == "4.250"));
+        assert!(rows.iter().any(|r| r.value == "42.50"));
+        Ok(())
+    }
 
     #[test]
     fn legacy_trusleep_placeholders_are_hidden_without_deleting_records() -> Result<()> {

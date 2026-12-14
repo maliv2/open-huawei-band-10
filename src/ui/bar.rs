@@ -161,12 +161,10 @@ impl Bar {
         };
         if since.elapsed() > Duration::from_secs(90) {
             self.pending.take();
-            if matches!(key, "heart" | "stress") {
-                ui.measurement.set_text(tr!(
-                    "Measurement request expired.",
-                    "Ölçüm isteğinin süresi doldu."
-                ));
-            }
+            ui.measurement.set_text(tr!(
+                "Measurement request expired.",
+                "Ölçüm isteğinin süresi doldu."
+            ));
             self.result.set(Some((key, false, Instant::now())));
             self.publish();
             return;
@@ -189,26 +187,13 @@ impl Bar {
         match (key, band, self.calibration.get()) {
             ("heart", Some(band), Some(_)) => measure_heart(ui.clone(), band),
             ("stress", Some(band), Some(calibrate)) => measure_stress(ui.clone(), band, calibrate),
-            ("heart" | "stress", _, _) | (_, None, _) => {
-                if matches!(key, "heart" | "stress") {
-                    ui.measurement.set_text(tr!(
-                        "Live measurement unavailable. Connect the band and sync all.",
-                        "Canlı ölçüm kullanılamıyor. Bilekliği bağla ve tümünü eşitle."
-                    ));
-                }
+            _ => {
+                ui.measurement.set_text(tr!(
+                    "Live measurement unavailable. Connect the band and sync all.",
+                    "Canlı ölçüm kullanılamıyor. Bilekliği bağla ve tümünü eşitle."
+                ));
                 self.result.set(Some((key, false, Instant::now())));
                 self.publish();
-            }
-            _ => {
-                self.start(key);
-                request_sync(
-                    ui,
-                    if key == "sleep" {
-                        SyncRequest::SleepStages
-                    } else {
-                        SyncRequest::Health(band::SyncKind::Activity, tr!("Activity", "Aktivite"))
-                    },
-                );
             }
         }
     }
@@ -223,26 +208,22 @@ pub(super) fn command(ui: &Rc<Ui>, key: Option<&str>) {
 
 pub(super) fn request(ui: &Rc<Ui>, key: Option<&str>) {
     let bar = &ui.bar;
-    let keys = ["heart", "stress", "oxygen", "sleep", "steps", "calories"];
+    let keys = ["heart", "stress"];
     if let Some(metric) = keys.into_iter().find(|&k| Some(k) == key) {
-        if bar.active.get() == Some(metric) && matches!(metric, "heart" | "stress") {
+        if bar.active.get() == Some(metric) {
             if let Some(stop) = bar.stop.borrow().as_ref() {
                 stop.store(true, Ordering::Relaxed);
             }
         } else if bar.pending.get().is_some_and(|p| p.0 == metric) {
             bar.pending.take();
-            if matches!(metric, "heart" | "stress") {
-                ui.measurement.set_text("");
-            }
+            ui.measurement.set_text("");
         } else if bar.pending.get().is_none() && bar.active.get() != Some(metric) {
             bar.result.set(None);
             bar.pending.set(Some((metric, Instant::now())));
-            if matches!(metric, "heart" | "stress") {
-                ui.measurement.set_text(tr!(
-                    "Measurement queued. Click again to cancel.",
-                    "Ölçüm sırada. İptal etmek için tekrar tıkla."
-                ));
-            }
+            ui.measurement.set_text(tr!(
+                "Measurement queued. Click again to cancel.",
+                "Ölçüm sırada. İptal etmek için tekrar tıkla."
+            ));
         }
     }
     bar.tick(ui);

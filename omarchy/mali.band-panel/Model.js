@@ -41,3 +41,7 @@ function visibleStages(values) {
   for (const stage of active) stage.share = stage.minutes / total
   return active
 }
+
+function canMeasure(key) {
+  return key === "heart" || key === "stress"
+}

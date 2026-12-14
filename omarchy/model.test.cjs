@@ -24,3 +24,6 @@ assert.deepEqual(Array.from(sparse, stage => [stage.key, stage.index, stage.minu
   [["rem",2,65],["awake",3,5],["nap",4,10]])
 assert.equal(model.visibleStages({stages:[0,null,-1,"30",1501]}).length, 0)
 assert.equal(model.visibleStages(null).length, 0)
+
+for (const key of ["heart", "stress"]) assert.equal(model.canMeasure(key), true)
+for (const key of ["oxygen", "sleep", "steps", "calories", "other"]) assert.equal(model.canMeasure(key), false)

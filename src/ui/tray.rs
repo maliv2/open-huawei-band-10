@@ -212,7 +212,7 @@ fn panel(ui: &Rc<Ui>) {
         .margin_end(12)
         .margin_bottom(12)
         .build();
-    let mut buttons = Vec::new();
+    let mut readings = Vec::new();
     for (index, (key, label, unit)) in [
         ("heart", tr!("Heart rate", "Nabız"), " bpm"),
         ("stress", tr!("Stress", "Stres"), ""),
@@ -224,15 +224,23 @@ fn panel(ui: &Rc<Ui>) {
     .into_iter()
     .enumerate()
     {
-        let button = gtk::Button::new();
-        let weak = Rc::downgrade(ui);
-        button.connect_clicked(move |_| {
-            if let Some(ui) = weak.upgrade() {
-                bar::request(&ui, Some(key))
-            }
-        });
-        grid.attach(&button, index as i32 % 2, index as i32 / 2, 1, 1);
-        buttons.push((button, key, label, unit));
+        let reading = gtk::Label::new(None);
+        reading.set_justify(gtk::Justification::Center);
+        let column = index as i32 % 2;
+        let row = index as i32 / 2;
+        if matches!(key, "heart" | "stress") {
+            let button = gtk::Button::builder().child(&reading).build();
+            let weak = Rc::downgrade(ui);
+            button.connect_clicked(move |_| {
+                if let Some(ui) = weak.upgrade() {
+                    bar::request(&ui, Some(key))
+                }
+            });
+            grid.attach(&button, column, row, 1, 1);
+        } else {
+            grid.attach(&reading, column, row, 1, 1);
+        }
+        readings.push((reading, key, label, unit));
     }
     layout.append(&grid);
     window.set_content(Some(&layout));
@@ -254,7 +262,7 @@ fn panel(ui: &Rc<Ui>) {
             .unwrap_or_default();
         status.set_text(&format!("{connection}{battery}"));
         let data = ui.bar.readings.borrow();
-        for (button, key, label, unit) in &buttons {
+        for (tile, key, label, unit) in &readings {
             let value = &data[*key];
             let number = value
                 .as_u64()
@@ -266,8 +274,8 @@ fn panel(ui: &Rc<Ui>) {
                 None => "—".into(),
             };
             let state = ui.bar.action_label(key).unwrap_or(&reading);
-            button.set_label(&format!("{label}\n{state}"));
-            button.set_tooltip_text(value[1].as_str().or(data["day"].as_str()));
+            tile.set_text(&format!("{label}\n{state}"));
+            tile.set_tooltip_text(value[1].as_str().or(data["day"].as_str()));
         }
         glib::ControlFlow::Continue
     };
