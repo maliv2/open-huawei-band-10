@@ -23,7 +23,7 @@ Huawei Band 10 ve Bluetooth LE destekli bir Linux bilgisayar gerekir. Bu bağım
 3. **Bilekliği bağla.** Linux’un Bluetooth ayarlarından Band 10’u eşleştir. Sistem anahtarlığının kilidini aç. Uygulamada **Bileklik → HiChain ile eşleştir** seçeneğine bas ve bileklikteki isteği onayla. Uygulama anahtarı kaydeder ve sonraki açılışta otomatik bağlanmayı dener.
 4. **Bugün → Tümünü eşitle** ile ilk kayıtları al. **Ayarlar** bölümünde temayı değiştirebilir, 15, 30 veya 60 dakikada bir otomatik eşitlemeyi açabilirsin.
 
-> Bu rehber `main` dalındaki güncel uygulamayı gösterir. Yeni Bugün ekranı, antrenman grafikleri, masaüstü paneli ve yerel kadran yükleme v0.2.0’dan sonra eklendi. Paketinde bu özellikler yoksa [kaynaktan derleyebilirsin](#kaynaktan-derleme).
+> Yeni Bugün ekranı, antrenman grafikleri, masaüstü paneli ve yerel kadran yükleme özelliği v0.3.0 ve sonraki sürümlerde kullanılabilir.
 
 ## Gününü takip et
 

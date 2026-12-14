@@ -23,7 +23,7 @@ You'll need a Huawei Band 10 and a computer with Bluetooth LE. This independent 
 3. **Confirm on your wrist.** In the app, choose **Band → Pair via HiChain** and accept the prompt on the band. The app saves the key and tries to reconnect automatically next time.
 4. **Select Sync all** on **Today**. In **Settings**, you can schedule a sync every 15, 30 or 60 minutes, change the theme or switch to Turkish. Changing the app language restarts the app and leaves the band's language unchanged.
 
-> This guide shows the current `main` branch. The redesigned dashboard, workout charts, desktop panel and local watch face installation arrived after v0.2.0. [Build from source](#build-from-source) to try them if your package is older.
+> The redesigned Today dashboard, workout charts, desktop panel and local watch face installation are available in v0.3.0 and later.
 
 ## Read your day
 

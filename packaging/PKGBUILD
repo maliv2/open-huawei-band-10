@@ -1,5 +1,5 @@
 pkgname=huawei-band-linux
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Native Linux companion with local storage and encrypted backups for Huawei Band 10'
 url='https://github.com/maliv2/open-huawei-band-10'
