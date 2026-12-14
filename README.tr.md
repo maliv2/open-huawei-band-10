@@ -12,6 +12,8 @@ Uygulama İngilizce açılır. Sağ üstteki dişliden (**Settings / Ayarlar**) 
 
 Bir antrenmana tıklayarak aynı kaynağın o sırada kaydettiği nabız ve SpO₂ değerlerini inceleyebilirsin. Grafikler dakika ortalamalarını gösterir. Eksik ölçümler boş kalır. Antrenman eşitlemesi özeti getirir. Grafikler için aktivite verilerini de son 24 saat içinde eşitle. [Örnek antrenman](docs/workout-tr.png)
 
+**Bileklik** sekmesinde ayrıntıları görmek için oklu satırları aç. Alarmlar, hava durumu ve kadranlar **Hızlı işlemler** altında. Sağlık takibi, uyarılar, ekran, dil ve profil seçenekleri **Bileklik ayarları** altında. [Örnek Bileklik sekmesi](docs/band-tr.png)
+
 **Sağlık → Toplam uyku** grafiğinde her günün sütunu hafif uyku, derin uyku, REM ve şekerleme sürelerine göre renklendirilir. Evre sürelerini görmek için imleci günün üzerine getir. Uyanık süre ayrıca gösterilir ve toplama eklenmez. [Örnek grafikler](docs/sleep-stages-tr.png)
 
 **Uyku evreleri** grafiğinde her renkli bölümün genişliği o evrenin süresini gösterir. Boşluklarda kayıt yoktur. Fareyle grafiğin üzerinde gezinerek veya grafiğe odaklanıp ok tuşlarını kullanarak evreleri inceleyebilirsin. Toplam uykuya varsa şekerleme eklenir, uyanık süre eklenmez. Bugün ekranı her kayıtta ilk uyku evresinden önceki uyanıklığı gizler. Gece yarısından önce başlayan kesintisiz uykunun tamamını gösterir.
@@ -70,9 +72,9 @@ Veritabanı `$XDG_DATA_HOME/huawei-band-linux/health.sqlite` altında durur. `XD
 
 ## Fabrika ayarlarına dönmeden önce
 
-**Bileklik → Ayarları yedekle** seçeneğine bas ve doğrulamanın bitmesini bekle. Uygulama bilekliği eşitler ve veri klasöründe şifreli bir `Band-*.bandvault` dosyası oluşturur. Bu yedeği açmak için aynı sistem anahtarlığı gerekir. Sağlık geçmişini başka bilgisayara taşımak için **Arşiv** sayfasından ayrıca parolalı yedek al.
+**Bileklik → Bileklik yedeği → Ayarları yedekle** seçeneğine bas ve doğrulamanın bitmesini bekle. Uygulama bilekliği eşitler ve veri klasöründe şifreli bir `Band-*.bandvault` dosyası oluşturur. Bu yedeği açmak için aynı sistem anahtarlığı gerekir. Sağlık geçmişini başka bilgisayara taşımak için **Arşiv** sayfasından ayrıca parolalı yedek al.
 
-Bilekliği sıfırlayıp dil seçimini yaptıktan sonra (QR kurulum ekranındayken) önce Linux Bluetooth ayarlarından eşleştir. Ardından **Bileklik → Sıfırlama sonrası etkinleştir** (veya **HiChain eşleştirmesini başlat → Sıfırlama sonrası eşleştir**) seçeneğini kullan. Bu işlem eski anahtarı atlayıp yeni HiChain eşleştirmesi ister, saati ve ilk cihaz/servis sorgularını gönderir, her bağlantıda Huawei hesabı kullanılmadığını bildirir (hesap değişikliğini asla onaylamaz) ve açık onayınla Huawei’nin üç cihaz beyanının kabulünü bir kez ileterek bilekliğin QR ekranından çıkıp kadranı açmasını ve mavi bağlantı simgesini göstermesini sağlar. Bu pencerede **Sıfırdan etkinleştir** seçeneğiyle temiz kurulum yapabilir ya da **Etkinleştir ve yedekten geri yükle…** ile kayıtlı bir `Band-*.bandvault` dosyasındaki desteklenen ayarları, profili, hedefi, eksik etkinlik alarmlarını ve hâlâ yüklüyse seçili kadranı tek seferde geri yükleyebilirsin. İstersen **Ayarları içe aktar** düğmesini daha sonra tek başına da kullanabilirsin. Uygulama ayarlar için son onaylı değerleri kullanır; alarmları ve kadran seçimini bileklikten okur. Özel kadran dosyaları, kaydedilmemiş tercihler ve eşitlenmemiş veriler geri getirilemez. **Arşiv → Yerel bileklik yedeğinden geçmişi getir** kayıtları bilgisayardaki arşivle birleştirir.
+Bilekliği sıfırlayıp dil seçimini yaptıktan sonra (QR kurulum ekranındayken) önce Linux Bluetooth ayarlarından eşleştir. Ardından **Bileklik → Bileklik yedeği → Sıfırlama sonrası etkinleştir** (veya **HiChain ile eşleştir → Sıfırlama sonrası eşleştir**) seçeneğini kullan. Bu işlem eski anahtarı atlayıp yeni HiChain eşleştirmesi ister, saati ve ilk cihaz/servis sorgularını gönderir, her bağlantıda Huawei hesabı kullanılmadığını bildirir (hesap değişikliğini asla onaylamaz) ve açık onayınla Huawei’nin üç cihaz beyanının kabulünü bir kez ileterek bilekliğin QR ekranından çıkıp kadranı açmasını ve mavi bağlantı simgesini göstermesini sağlar. Bu pencerede **Sıfırdan etkinleştir** seçeneğiyle temiz kurulum yapabilir ya da **Etkinleştir ve yedekten geri yükle…** ile kayıtlı bir `Band-*.bandvault` dosyasındaki desteklenen ayarları, profili, hedefi, eksik etkinlik alarmlarını ve hâlâ yüklüyse seçili kadranı tek seferde geri yükleyebilirsin. İstersen **Ayarları içe aktar** düğmesini daha sonra tek başına da kullanabilirsin. Uygulama ayarlar için son onaylı değerleri kullanır; alarmları ve kadran seçimini bileklikten okur. Özel kadran dosyaları, kaydedilmemiş tercihler ve eşitlenmemiş veriler geri getirilemez. **Arşiv → Yerel bileklik yedeğinden geçmişi getir** kayıtları bilgisayardaki arşivle birleştirir.
 
 ## Uyumluluk
 
@@ -95,7 +97,7 @@ Bilekliği sıfırlayıp dil seçimini yaptıktan sonra (QR kurulum ekranındayk
 | Nabız ve stres ölçümü | Canlı nabız donanımda doğrulandı; ~40 saniyelik canlı HRV stres ölçümü ve bileklik stres kalibrasyonu (`0x20/0x09`) eklendi |
 | Ekran, bileklik, profil ve nabız bölgeleri | Bilek seçimi, saat/tarih biçimi, çevirme/kopma/takılı değilken susturma, boy/kilo/doğum/cinsiyet, adım hedefi ve nabız bölgeleri/uyarı eşiği (komut desteğine bağlı) |
 
-Önce Band 10’u Omarchy Bluetooth menüsünden eşleştir. İlk kurulumda **Bileklik → HiChain eşleştirmesini başlat** düğmesini kullan ve bileklikteki onayı kabul et. HiChain anahtarı sistem anahtarlığında saklanır. Uygulama sonraki açılışlarda eşleşmiş bilekliği bulunca sağlığı, saati, alarmları ve kadranları otomatik eşitler. Elle yenilemek için **Bileklik → Tümünü eşitle** düğmesini kullan. **Sağlık** sekmesinde bileklikten gelen adımlar ve Apple Sağlık arşivindeki adımlar ayrı grafiklerde gösterilir.
+Önce Band 10’u Omarchy Bluetooth menüsünden eşleştir. İlk kurulumda **Bileklik → HiChain ile eşleştir** düğmesini kullan ve bileklikteki onayı kabul et. HiChain anahtarı sistem anahtarlığında saklanır. Uygulama sonraki açılışlarda eşleşmiş bilekliği bulunca sağlığı, saati, alarmları ve kadranları otomatik eşitler. Elle yenilemek için **Bileklik → Tümünü eşitle** düğmesini kullan. **Sağlık** sekmesinde bileklikten gelen adımlar ve Apple Sağlık arşivindeki adımlar ayrı grafiklerde gösterilir.
 
 **Bileklik → Tek bir veri türünü eşitle → Seçileni eşitle** ile yalnızca aktivite (24 saat), temel uyku (48 saat), TruSleep (7 gün), stres (7 gün) veya antrenmanları (30 gün) aktarabilirsin. Bu işlem saat ve hava durumunu değiştirmez. Toplu eşitleme yarıda kesilirse tamamlanmış kategoriler kaydedilir.
 
@@ -103,11 +105,11 @@ Bluetooth bağlıyken bileklik şifreli HiChain oturumunu reddedebilir. Uygulama
 
 **Sağlık** başlangıçta son yedi günü gösterir. Grafik üzerinde gezinerek bir güne ait değeri inceleyebilir veya **Değerleri listele** bölümünü açabilirsin. Bugün filtresinde adımlar ve ölçümler saatlik, uyku günlük gösterilir. Boşluklar veri olmayan zamanlardır.
 
-**Bugün** sekmesi bileklikten alınan adımları, hedef ilerlemesini, son ölçümleri, o güne düşen uykuyu ve antrenman sayısını gösterir. **Bileklik → Kişisel bilgiler ve hedef** bölümünde adım hedefini kişisel bilgileri göndermeden değiştirebilirsin. **Sağlık** sekmesinde dinlenme nabzı ve SpO₂ için günlük ortalamalar da bulunur. Sağlık grafiklerinde uyku süreleri gece yarısında günlere ayrılır. Çakışan sürelerde TruSleep önceliklidir. Uyanık ve bilinmeyen evreler toplam uyku süresine eklenmez.
+**Bugün** sekmesi bileklikten alınan adımları, hedef ilerlemesini, son ölçümleri, o güne düşen uykuyu ve antrenman sayısını gösterir. **Bileklik → Profil ve hedef** bölümünde adım hedefini kişisel bilgileri göndermeden değiştirebilirsin. **Sağlık** sekmesinde dinlenme nabzı ve SpO₂ için günlük ortalamalar da bulunur. Sağlık grafiklerinde uyku süreleri gece yarısında günlere ayrılır. Çakışan sürelerde TruSleep önceliklidir. Uyanık ve bilinmeyen evreler toplam uyku süresine eklenmez.
 
 **Bileklik → Alarmlar** bölümünde alarm ekleyebilir, silebilir veya adını, saatini ve tekrar günlerini düzenleyebilirsin. Gün seçilmezse alarm bir kez çalar.
 
-**Bileklik → Bilekliği bul · 5 sn** uyarıyı başlatır. Beş saniye sonra uygulama durdurma komutunu gönderir. Erken kapatmak veya durdurmayı tekrar denemek için **Uyarıyı kapat** düğmesine bas. Bağlantı koparsa durdurma gecikebilir. Uyarı devam ederse bileklikten kapat. Uygulamayı açık tutarsan bağlantı geri geldiğinde durdurma işlemini yeniden dener.
+**Bileklik → Bilekliği bul → Bul** uyarıyı başlatır. Beş saniye sonra uygulama durdurma komutunu gönderir. Erken kapatmak veya durdurmayı tekrar denemek için **Durdur** düğmesine bas. Bağlantı koparsa durdurma gecikebilir. Uyarı devam ederse bileklikten kapat. Uygulamayı açık tutarsan bağlantı geri geldiğinde durdurma işlemini yeniden dener.
 
 Bileklik bağlıyken PC'deki MPRIS destekli oynatıcıyı (oynat/duraklat, destekliyorsa sonraki/önceki) ve PipeWire (`wpctl`) üzerinden sistem sesini **manuel oturum başlatmadan** doğrudan bileklikteki Müzik ekranından yönetebilirsin. **Bileklik → Müzik kontrolü** altındaki isteğe bağlı alanlar yalnızca elle deneme parçası göndermek içindir.
 
@@ -115,9 +117,9 @@ Bileklik bağlıyken PC'deki MPRIS destekli oynatıcıyı (oynat/duraklat, deste
 
 **Kadranlar** sekmesinde yüklü ve etkin kadranları görebilirsin. Etkin olmayan özel kadranları bu sekmeden silebilirsin.
 
-**Bileklik → Bileklik dili** bölümünde menü dilini ve ölçü birimini seçip **Uygula** düğmesine bas. Bu bölüm dil komutunu destekleyen bilekliklerde görünür.
+**Bileklik → Ekran ve dil → Bileklik dili** bölümünde menü dilini ve ölçü birimini seçip **Uygula** düğmesine bas. Bu bölüm dil komutunu destekleyen bilekliklerde görünür.
 
-**Bileklik → Ölçüm ayarları** altındaki anahtarlar uygulamanın bilekliğe gönderdiği son onaylı ayarı gösterir. İlk kullanımda açma veya kapatma tercihini seçebilirsin.
+**Bileklik → Sağlık takibi** ve **Hareketler ve uyarılar** altındaki anahtarlar uygulamanın bilekliğe gönderdiği son onaylı ayarı gösterir. İlk kullanımda açma veya kapatma tercihini seçebilirsin.
 
 ### Otomatik hava durumu
 

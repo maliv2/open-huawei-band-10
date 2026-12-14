@@ -10,6 +10,8 @@ Select **Heart rate** or **Stress** to start a live measurement. Select the same
 
 Click a workout to see heart rate and SpO₂ recorded by the same source during the session. Charts show minute averages with gaps for missing readings. Workout sync fetches summaries. Sync activity within 24 hours of the workout to capture samples for the charts. [Sample workout in Turkish](docs/workout-tr.png)
 
+In **Band**, expand a row to change settings. **Quick actions** includes alarms, weather and watch faces. **Band settings** groups health tracking, alerts, display, language and profile options. [Sample Band tab in Turkish](docs/band-tr.png)
+
 In **Health → Total sleep**, each daily bar shows light sleep, deep sleep, REM and naps. Hover over a day for stage durations. Awake time appears separately and does not increase the total. [Sample charts in Turkish](docs/sleep-stages-tr.png)
 
 **Sleep stages** plots local time from left to right. Block widths show elapsed time. Gaps have no recording. Hover over the chart or focus it and use the arrow keys to inspect a stage. The totals include recorded naps and exclude awake time. Today skips awake time before the first sleep stage of each recording and includes the continuous part of the night before midnight. Health charts still split sleep by calendar day.
@@ -42,8 +44,8 @@ For Debian or Ubuntu, use a release with the required GTK and libadwaita version
 
 ## First launch
 
-1. **Choose your language & settings.** English is the default. Open the gear in the top right (**Settings**) to configure app language (restarts on change), appearance (System / Light / Dark), periodic automatic health sync (Off / 15 / 30 / 60 min), automatic Linux desktop notification forwarding (with an optional ignored-apps filter), and an optional custom command/app to launch when **Find Phone** is triggered from the band. Finish any active operation before changing language. App language is separate from **Band → Band language**.
-2. **Pair the band** in Linux Bluetooth settings. Open **Band → Start HiChain pairing** and accept the prompt on the band. The key is saved in your system keyring. On subsequent launches the app tries to reconnect and sync automatically.
+1. **Choose your language & settings.** English is the default. Open the gear in the top right (**Settings**) to configure app language (restarts on change), appearance (System / Light / Dark), periodic automatic health sync (Off / 15 / 30 / 60 min), automatic Linux desktop notification forwarding (with an optional ignored-apps filter), and an optional custom command/app to launch when **Find Phone** is triggered from the band. Finish any active operation before changing language. App language is separate from **Band → Display and language → Band language**.
+2. **Pair the band** in Linux Bluetooth settings. Open **Band → Pair via HiChain** and accept the prompt on the band. The key is saved in your system keyring. On subsequent launches the app tries to reconnect and sync automatically.
 3. **Review your data.** Open **Today** for steps, goal progress, recent readings and sleep. **Health** shows trends and individual values. Gaps mean no samples were recorded. Band and Apple Health steps are shown separately.
 4. **Refresh as needed.** Use **Sync all** for a full refresh. **Sync selected** retries one category without updating time or weather. A partial sync keeps completed categories.
 
@@ -73,9 +75,9 @@ The running app shares only a compact summary and operation status in a user-onl
 
 ## Before a factory reset
 
-On **Band**, choose **Save band settings** and wait for verification. This syncs the band and creates an encrypted `Band-*.bandvault` in the app data folder. Keep the original system keyring. For a portable copy of health history, use the separate password-protected backup on **Archive**.
+On **Band**, choose **Band backup → Save band settings** and wait for verification. This syncs the band and creates an encrypted `Band-*.bandvault` in the app data folder. Keep the original system keyring. For a portable copy of health history, use the separate password-protected backup on **Archive**.
 
-After a factory reset (once you select the language on the band and reach the QR setup screen), pair the band in Linux Bluetooth settings, then open **Band → Activate after factory reset** (or **Start HiChain pairing → Pair after factory reset**). This skips the previous key, requests a new HiChain pairing, sets the clock, sends the initial device/service queries, declares account-free setup (the app never confirms an account switch), and—with your explicit confirmation—sends a one-time acceptance of Huawei’s three device statements so the band leaves the QR screen and shows a blue connection icon. You can either **Activate from scratch** or choose **Activate & restore backup…** to immediately apply a saved `Band-*.bandvault` (supported preferences, profile, step goal, missing event alarms and the selected watch face if still installed). You can also run **Import band settings** separately at any time. Settings come from the last confirmed values in this app; alarms and the face selection are read from the band. Custom face files, unrecorded preferences and unsynced data cannot be recovered. Use **Archive → Restore history from local band backup** to merge the saved records into the computer’s archive.
+After a factory reset (once you select the language on the band and reach the QR setup screen), pair the band in Linux Bluetooth settings, then open **Band → Band backup → Activate after factory reset** (or **Pair via HiChain → Pair after factory reset**). This skips the previous key, requests a new HiChain pairing, sets the clock, sends the initial device/service queries, declares account-free setup (the app never confirms an account switch), and—with your explicit confirmation—sends a one-time acceptance of Huawei’s three device statements so the band leaves the QR screen and shows a blue connection icon. You can either **Activate from scratch** or choose **Activate & restore backup…** to immediately apply a saved `Band-*.bandvault` (supported preferences, profile, step goal, missing event alarms and the selected watch face if still installed). You can also run **Import band settings** separately at any time. Settings come from the last confirmed values in this app; alarms and the face selection are read from the band. Custom face files, unrecorded preferences and unsynced data cannot be recovered. Use **Archive → Restore history from local band backup** to merge the saved records into the computer’s archive.
 
 ## Features and device testing
 
@@ -91,7 +93,7 @@ The following results are from a Band 10 on Linux. Available commands depend on 
 | Music controls | Automatic while connected via MPRIS (play/pause, next/previous when supported by the active player) and PipeWire (`wpctl`) system volume |
 | Custom watch face uploads, Do Not Disturb and smart alarms | Unsupported on the tested firmware |
 
-**Find my band** sends a stop command after five seconds or when you press **Stop alert**. A Bluetooth outage can delay the stop. If the alert continues, dismiss it on the band. Keep the app open so it can retry the stop when the connection returns.
+**Find my band** sends a stop command after five seconds or when you press **Stop**. A Bluetooth outage can delay the stop. If the alert continues, dismiss it on the band. Keep the app open so it can retry the stop when the connection returns.
 
 To try music controls, close the app and run `HUAWEI_BAND_MUSIC=1 cargo run --locked`. Start playback in an MPRIS player. Under **Band**, leave the artist and title blank and start the music session. Stop the session before other Bluetooth operations.
 

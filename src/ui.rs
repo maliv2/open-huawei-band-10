@@ -90,14 +90,61 @@ fn section_card() -> gtk::Box {
     box_
 }
 
-fn collapsible_card(title: &str) -> (gtk::Box, gtk::Box) {
-    let card = section_card();
-    let expander = gtk::Expander::new(Some(title));
+fn band_group(parent: &gtk::Box, title: &str) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder().title(title).build();
+    parent.append(&group);
+    group
+}
+
+fn action_row(
+    group: &adw::PreferencesGroup,
+    title: &str,
+    subtitle: &str,
+    icon: &str,
+    tone: &str,
+    button: &gtk::Button,
+) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .use_markup(false)
+        .title(title)
+        .subtitle(subtitle)
+        .build();
+    row.add_prefix(&design::badge(icon, tone));
+    button.set_valign(gtk::Align::Center);
+    row.add_suffix(button);
+    row.set_activatable_widget(Some(button));
+    group.add(&row);
+    row
+}
+
+fn band_details(
+    group: &adw::PreferencesGroup,
+    title: &str,
+    subtitle: &str,
+    icon: &str,
+    tone: &str,
+) -> gtk::Box {
+    let row = adw::ExpanderRow::builder()
+        .use_markup(false)
+        .title(title)
+        .subtitle(subtitle)
+        .build();
+    row.add_prefix(&design::badge(icon, tone));
     let inner = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    inner.set_margin_top(10);
-    expander.set_child(Some(&inner));
-    card.append(&expander);
-    (card, inner)
+    inner.set_margin_top(12);
+    inner.set_margin_bottom(12);
+    inner.set_margin_start(16);
+    inner.set_margin_end(16);
+    row.add_row(
+        &gtk::ListBoxRow::builder()
+            .activatable(false)
+            .selectable(false)
+            .child(&inner)
+            .build(),
+    );
+    group.add(&row);
+    group.set_visible(true);
+    inner
 }
 
 fn text(value: &str) -> gtk::Label {
@@ -754,25 +801,36 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         "bluetooth-symbolic",
         "oxygen",
     ));
-    let top_card = section_card();
-    let top_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    let connection = text(tr!(
-        "Waiting for the band…",
-        "Bileklik bağlantısı bekleniyor…"
-    ));
-    connection.add_css_class("status-pill");
-    connection.set_halign(gtk::Align::Start);
-    connection.set_selectable(false);
-    top_card.append(&connection);
-
+    let connection_group = band_group(&device, tr!("Connection and sync", "Bağlantı ve eşitleme"));
+    let scan_button = gtk::Button::with_label(tr!("Scan", "Ara"));
     let app_ui = ui.clone();
-    button(
-        &top_row,
-        tr!("Scan for devices", "Bluetooth ile ara"),
-        move || scan(&app_ui),
+    scan_button.connect_clicked(move |_| scan(&app_ui));
+    let connection = action_row(
+        &connection_group,
+        "Bluetooth",
+        tr!("Waiting for the band…", "Bileklik bağlantısı bekleniyor…"),
+        "bluetooth-symbolic",
+        "oxygen",
+        &scan_button,
     );
-    top_row.append(&ui.sync_button);
-    top_card.append(&top_row);
+    action_row(
+        &connection_group,
+        tr!("Health data", "Sağlık verileri"),
+        tr!("Update the local archive", "Yerel arşivi güncelle"),
+        "view-refresh-symbolic",
+        "steps",
+        &ui.sync_button,
+    );
+    let row = band_details(
+        &connection_group,
+        tr!("Sync one category", "Tek bir veri türünü eşitle"),
+        tr!(
+            "Activity, sleep, stress or workouts",
+            "Aktivite, uyku, stres veya antrenmanlar"
+        ),
+        "view-list-symbolic",
+        "sleep",
+    );
 
     let categories = [
         (
@@ -798,8 +856,8 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     ];
     let labels: Vec<_> = categories.iter().map(|(_, label)| *label).collect();
     let picker = gtk::DropDown::from_strings(&labels);
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    row.set_margin_top(8);
+    row.set_orientation(gtk::Orientation::Horizontal);
+    picker.set_hexpand(true);
     row.append(&picker);
     let weak = Rc::downgrade(&ui);
     button(&row, tr!("Sync selected", "Seçileni eşitle"), move || {
@@ -818,19 +876,6 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
             request_sync(&ui, SyncRequest::Health(kind, name));
         }
     });
-    let advanced = gtk::Expander::new(Some(tr!(
-        "Sync a single category",
-        "Tek bir veri türünü eşitle"
-    )));
-    advanced.set_child(Some(&row));
-    top_card.append(&advanced);
-    let hint = text(tr!(
-        "Pair your band in Linux Bluetooth settings, then start HiChain pairing here. Battery checks use an encrypted session.",
-        "Omarchy’de eşleşen bileklik için HiChain onayını bu sayfadan başlat. Pil bilgisi şifreli oturum üzerinden sorgulanır."
-    ));
-    hint.add_css_class("dim-label");
-    top_card.append(&hint);
-    device.append(&top_card);
     device.append(&ui.devices);
 
     let weak = Rc::downgrade(&ui);
@@ -917,7 +962,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
                 0,
             )
         };
-        update_status_pill(&connection, message, state);
+        connection.set_subtitle(message);
         update_status_pill(&ui.today_status, message, state);
         glib::ControlFlow::Continue
     });
@@ -935,10 +980,6 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
             .description(desc)
             .build();
         for &(row_title, row_sub, btn_label, action) in items {
-            let row = adw::ActionRow::builder()
-                .title(row_title)
-                .subtitle(row_sub)
-                .build();
             let (icon, tone) = match action {
                 Action::Unlock => ("folder-open-symbolic", "stress"),
                 Action::Import => ("document-open-symbolic", "steps"),
@@ -946,14 +987,10 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
                 Action::Backup | Action::AutoBackup => ("system-lock-screen-symbolic", "oxygen"),
                 Action::Csv | Action::Json => ("document-save-symbolic", "steps"),
             };
-            row.add_prefix(&design::badge(icon, tone));
             let btn = gtk::Button::with_label(btn_label);
-            btn.set_valign(gtk::Align::Center);
             let ui = ui.clone();
             btn.connect_clicked(move |_| run_action(&ui, action));
-            row.add_suffix(&btn);
-            row.set_activatable_widget(Some(&btn));
-            group.add(&row);
+            action_row(&group, row_title, row_sub, icon, tone, &btn);
         }
         tools.append(&group);
     };
@@ -1444,21 +1481,35 @@ fn scan(ui: &Rc<Ui>) {
             Ok(Ok(found)) => {
                 let mut targets = Vec::new();
                 for band in found {
-                    let row = gtk::Box::new(gtk::Orientation::Vertical, 6);
-                    row.append(&text(&format!(
-                        "{} · {}",
-                        band.name,
-                        if band.paired {
-                            tr!("Paired with BlueZ", "BlueZ ile eşleşmiş")
-                        } else {
-                            tr!("Discovered", "Keşfedildi")
-                        }
-                    )));
+                    let row = gtk::Box::new(gtk::Orientation::Vertical, 16);
+                    let group = band_group(&row, tr!("Device", "Cihaz"));
                     let result = text("");
-                    row.append(&result);
+                    let connect = gtk::Button::with_label(if band.paired {
+                        tr!("Pair via HiChain", "HiChain ile eşleştir")
+                    } else {
+                        tr!("Check status", "Durumu oku")
+                    });
+                    let device_row = action_row(
+                        &group,
+                        &band.name,
+                        if band.paired {
+                            tr!("Paired in Linux", "Linux ile eşleşti")
+                        } else {
+                            tr!(
+                                "Pair in Linux Bluetooth settings first",
+                                "Önce Linux Bluetooth ayarlarından eşleştir"
+                            )
+                        },
+                        "preferences-system-devices-symbolic",
+                        "oxygen",
+                        &connect,
+                    );
+                    result
+                        .bind_property("label", &device_row, "subtitle")
+                        .build();
                     let waiting = ui.device_busy.clone();
                     if band.paired {
-                        let features_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+                        let features_box = gtk::Box::new(gtk::Orientation::Vertical, 16);
                         targets.push(BandSync {
                             band: band.clone(),
                             result: result.clone(),
@@ -1466,77 +1517,73 @@ fn scan(ui: &Rc<Ui>) {
                         });
                         let window = ui.window.clone();
                         let pair_ui = Rc::downgrade(&ui);
-                        button(
-                            &row,
-                            tr!("Start HiChain pairing", "HiChain eşleştirmesini başlat"),
-                            move || {
-                                if waiting.get() {
-                                    return;
-                                }
-                                let dialog = adw::AlertDialog::new(
-                                    Some(tr!(
-                                        "Connect your band to the Linux app",
-                                        "Bilekliği Linux uygulamasına bağla"
-                                    )),
-                                    Some(tr!(
-                                        "Use Start for normal pairing. Only choose the reset option if you already reset your band. It requests a new key and tells the band on each connection that no Huawei account is used.",
-                                        "Normal eşleştirme için Başlat’ı seç. Sıfırlama sonrası eşleştirme seçeneğini yalnızca bilekliği zaten sıfırladıysan kullan. Yeni anahtar ister ve her bağlantıda bilekliğe Huawei hesabı kullanılmadığını bildirir."
-                                    )),
-                                );
-                                dialog.add_responses(&[
-                                    ("cancel", tr!("Cancel", "Vazgeç")),
-                                    ("pair", tr!("Start", "Başlat")),
-                                    (
-                                        "fresh",
-                                        tr!(
-                                            "Pair after factory reset",
-                                            "Sıfırlama sonrası eşleştir"
-                                        ),
-                                    ),
-                                ]);
-                                dialog.set_response_appearance(
+                        connect.connect_clicked(move |_| {
+                            if waiting.get() {
+                                return;
+                            }
+                            let dialog = adw::AlertDialog::new(
+                                Some(tr!(
+                                    "Connect your band to the Linux app",
+                                    "Bilekliği Linux uygulamasına bağla"
+                                )),
+                                Some(tr!(
+                                    "Use Start for normal pairing. Only choose the reset option if you already reset your band. It requests a new key and tells the band on each connection that no Huawei account is used.",
+                                    "Normal eşleştirme için Başlat’ı seç. Sıfırlama sonrası eşleştirme seçeneğini yalnızca bilekliği zaten sıfırladıysan kullan. Yeni anahtar ister ve her bağlantıda bilekliğe Huawei hesabı kullanılmadığını bildirir."
+                                )),
+                            );
+                            dialog.add_responses(&[
+                                ("cancel", tr!("Cancel", "Vazgeç")),
+                                ("pair", tr!("Start", "Başlat")),
+                                (
                                     "fresh",
-                                    adw::ResponseAppearance::Destructive,
-                                );
-                                dialog.set_default_response(Some("cancel"));
-                                dialog.set_close_response("cancel");
-                                let (band, result, waiting) =
-                                    (band.clone(), result.clone(), waiting.clone());
-                                let pair_ui = pair_ui.clone();
-                                dialog.connect_response(None, move |_, response| match response {
-                                    "pair" => {
-                                        band_action(
+                                    tr!(
+                                        "Pair after factory reset",
+                                        "Sıfırlama sonrası eşleştir"
+                                    ),
+                                ),
+                            ]);
+                            dialog.set_response_appearance(
+                                "fresh",
+                                adw::ResponseAppearance::Destructive,
+                            );
+                            dialog.set_default_response(Some("cancel"));
+                            dialog.set_close_response("cancel");
+                            let (band, result, waiting) =
+                                (band.clone(), result.clone(), waiting.clone());
+                            let pair_ui = pair_ui.clone();
+                            dialog.connect_response(None, move |_, response| match response {
+                                "pair" => {
+                                    band_action(
+                                        band.clone(),
+                                        result.clone(),
+                                        waiting.clone(),
+                                        BandAction::Pair,
+                                        {
+                                            let pair_ui = pair_ui.clone();
+                                            move || {
+                                                if let Some(ui) = pair_ui.upgrade() {
+                                                    scan(&ui);
+                                                }
+                                            }
+                                        },
+                                    );
+                                }
+                                "fresh" => {
+                                    if let Some(ui) = pair_ui.upgrade() {
+                                        recovery::prompt_activate(
+                                            ui,
                                             band.clone(),
                                             result.clone(),
-                                            waiting.clone(),
-                                            BandAction::Pair,
-                                            {
-                                                let pair_ui = pair_ui.clone();
-                                                move || {
-                                                    if let Some(ui) = pair_ui.upgrade() {
-                                                        scan(&ui);
-                                                    }
-                                                }
-                                            },
                                         );
                                     }
-                                    "fresh" => {
-                                        if let Some(ui) = pair_ui.upgrade() {
-                                            recovery::prompt_activate(
-                                                ui,
-                                                band.clone(),
-                                                result.clone(),
-                                            );
-                                        }
-                                    }
-                                    _ => {}
-                                });
-                                dialog.present(Some(&window));
-                            },
-                        );
+                                }
+                                _ => {}
+                            });
+                            dialog.present(Some(&window));
+                        });
                         row.append(&features_box);
                     } else {
-                        button(&row, tr!("Check status", "Durumu oku"), move || {
+                        connect.connect_clicked(move |_| {
                             band_action(
                                 band.clone(),
                                 result.clone(),
@@ -1758,9 +1805,6 @@ impl AlarmPanel {
             return;
         };
         clear(&list);
-        let heading = design::heading(tr!("Alarms", "Alarmlar"), "alarm-symbolic", "sleep");
-        heading.add_css_class("title-3");
-        list.append(&heading);
         if alarms.is_empty() {
             list.append(&text(tr!(
                 "No alarms on this band.",
@@ -2024,22 +2068,13 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     );
     clear(container);
 
-    let quick_card = section_card();
-    let quick_heading = design::heading(
-        tr!("Quick actions", "Hızlı işlemler"),
-        "system-run-symbolic",
-        "steps",
-    );
-    quick_heading.add_css_class("title-3");
-    quick_card.append(&quick_heading);
+    let quick = band_group(container, tr!("Quick actions", "Hızlı işlemler"));
     if features.measurement_support.find_device {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.set_valign(gtk::Align::Center);
         let status = text("");
         let active = Rc::new(RefCell::new(None::<Arc<AtomicBool>>));
-        for (label, start) in [
-            (tr!("Find my band · 5 sec", "Bilekliği bul · 5 sn"), true),
-            (tr!("Stop alert", "Uyarıyı kapat"), false),
-        ] {
+        for (label, start) in [(tr!("Find", "Bul"), true), (tr!("Stop", "Durdur"), false)] {
             let (band, waiting, status) = (band.clone(), waiting.clone(), status.clone());
             let active = active.clone();
             button(&row, label, move || {
@@ -2099,31 +2134,31 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
                 });
             });
         }
-        let view = ui.stack.downgrade();
-        button(
-            &row,
-            tr!("Show watch faces", "Kadranları göster"),
-            move || {
-                if let Some(view) = view.upgrade() {
-                    view.set_visible_child_name("faces");
-                }
-            },
-        );
-        quick_card.append(&row);
-        quick_card.append(&status);
-    } else {
-        let view = ui.stack.downgrade();
-        button(
-            &quick_card,
-            tr!("Show watch faces", "Kadranları göster"),
-            move || {
-                if let Some(view) = view.upgrade() {
-                    view.set_visible_child_name("faces");
-                }
-            },
-        );
+        let find = adw::ActionRow::builder()
+            .title(tr!("Find my band", "Bilekliği bul"))
+            .subtitle(tr!("Play an alert for 5 seconds", "5 saniyelik uyarı çal"))
+            .use_markup(false)
+            .build();
+        find.add_prefix(&design::badge("find-location-symbolic", "stress"));
+        find.add_suffix(&row);
+        quick.add(&find);
+        status.bind_property("label", &find, "subtitle").build();
     }
-    container.append(&quick_card);
+    let view = ui.stack.downgrade();
+    let faces = gtk::Button::with_label(tr!("Show", "Göster"));
+    faces.connect_clicked(move |_| {
+        if let Some(view) = view.upgrade() {
+            view.set_visible_child_name("faces");
+        }
+    });
+    action_row(
+        &quick,
+        tr!("Watch faces", "Kadranlar"),
+        tr!("Manage installed watch faces", "Yüklü kadranları yönet"),
+        "preferences-desktop-wallpaper-symbolic",
+        "sleep",
+        &faces,
+    );
 
     ui.bar.calibration.set(
         features
@@ -2132,12 +2167,28 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     );
 
     if features.measurement_support.weather {
-        let weather_card = section_card();
+        let weather_card = band_details(
+            &quick,
+            tr!("Weather", "Hava durumu"),
+            tr!(
+                "Choose a city or refresh the forecast",
+                "Şehir seç veya tahmini yenile"
+            ),
+            "weather-clear-symbolic",
+            "stress",
+        );
         render_weather(ui, &weather_card);
-        container.append(&weather_card);
     }
-
-    let alarm_card = section_card();
+    let alarm_card = band_details(
+        &quick,
+        tr!("Alarms", "Alarmlar"),
+        tr!(
+            "Add, edit or disable alarms",
+            "Alarm ekle, düzenle veya kapat"
+        ),
+        "alarm-symbolic",
+        "sleep",
+    );
     let alarm_list = gtk::Box::new(gtk::Orientation::Vertical, 8);
     alarm_card.append(&alarm_list);
     let alarm_status = text("");
@@ -2149,7 +2200,6 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         list: alarm_list.downgrade(),
     })
     .render(features.alarms);
-    container.append(&alarm_card);
 
     render_watchfaces(
         ui,
@@ -2159,37 +2209,70 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         features.watchface_upload,
     );
 
-    let settings_card = section_card();
-    render_measurement_settings(band, waiting, &settings_card, &features.measurement_support);
-    render_display_settings(band, waiting, &settings_card, &features.measurement_support);
-    if features.measurement_support.language {
-        render_language_setting(band, waiting, &settings_card);
+    let support = &features.measurement_support;
+    // The first supported detail row reveals this group.
+    let settings = band_group(container, tr!("Band settings", "Bileklik ayarları"));
+    settings.set_visible(false);
+    render_measurement_settings(band, waiting, &settings, support);
+    if support.date_format || support.wear_location || support.language {
+        let inner = band_details(
+            &settings,
+            tr!("Display and language", "Ekran ve dil"),
+            tr!(
+                "Wrist, date, time and units",
+                "Takıldığı bilek, tarih, saat ve birimler"
+            ),
+            "preferences-desktop-display-symbolic",
+            "oxygen",
+        );
+        render_display_settings(band, waiting, &inner, support);
+        if support.language {
+            render_language_setting(band, waiting, &inner);
+        }
     }
-    container.append(&settings_card);
-
-    if features.measurement_support.user_profile || features.measurement_support.step_goal {
-        let (card, inner) = collapsible_card(tr!(
-            "Personal profile & daily step goal",
-            "Kişisel bilgiler ve günlük adım hedefi"
-        ));
-        render_profile_settings(ui, band, waiting, &inner, &features.measurement_support);
-        container.append(&card);
+    if support.user_profile || support.step_goal {
+        let inner = band_details(
+            &settings,
+            tr!("Profile and goal", "Profil ve hedef"),
+            tr!(
+                "Personal details and daily step goal",
+                "Kişisel bilgiler ve günlük adım hedefi"
+            ),
+            "avatar-default-symbolic",
+            "steps",
+        );
+        render_profile_settings(ui, band, waiting, &inner, support);
     }
 
-    if features.measurement_support.hr_zones {
-        let (card, inner) = collapsible_card(tr!(
-            "Heart rate zones & high HR warning",
-            "Nabız bölgeleri ve yüksek nabız uyarısı"
-        ));
-        render_heart_rate_zones(band, waiting, &inner, &features.measurement_support);
-        container.append(&card);
+    if support.hr_zones {
+        let inner = band_details(
+            &settings,
+            tr!("Heart rate zones", "Nabız bölgeleri"),
+            tr!(
+                "Zone limits and high heart rate alert",
+                "Bölge sınırları ve yüksek nabız uyarısı"
+            ),
+            "preferences-system-symbolic",
+            "pulse",
+        );
+        render_heart_rate_zones(band, waiting, &inner, support);
     }
 
-    if features.measurement_support.notifications {
-        let (card, inner) = collapsible_card(tr!(
-            "Notifications (test & desktop forwarding)",
-            "Bildirimler (deneme ve masaüstü iletme)"
-        ));
+    let system = band_group(
+        container,
+        tr!("Computer and backup", "Bilgisayar ve yedekleme"),
+    );
+    if support.notifications {
+        let inner = band_details(
+            &system,
+            tr!("Notifications", "Bildirimler"),
+            tr!(
+                "Desktop forwarding and test messages",
+                "Masaüstü bildirimlerini iletme ve deneme mesajı"
+            ),
+            "preferences-system-notifications-symbolic",
+            "oxygen",
+        );
         let fwd_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let fwd_hint = text(tr!(
             "Automatic Linux desktop notification forwarding can be configured in Settings.",
@@ -2229,14 +2312,16 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
             );
         });
         inner.append(&n_row);
-        container.append(&card);
     }
 
-    if features.measurement_support.music_info {
-        let (card, inner) = collapsible_card(tr!(
-            "Music control (automatic while connected)",
-            "Müzik kontrolü (bağlıyken otomatik)"
-        ));
+    if support.music_info {
+        let inner = band_details(
+            &system,
+            tr!("Music control", "Müzik kontrolü"),
+            tr!("Automatic while connected", "Bağlıyken otomatik çalışır"),
+            "folder-music-symbolic",
+            "sleep",
+        );
         let desc = text(tr!(
             "Music playback (MPRIS) and system volume (PipeWire) work automatically whenever the band is connected — just open the Music screen on your band. Use the optional fields below only to send a sample track test.",
             "Bileklik bağlıyken bilgisayardaki müzik kontrolü (MPRIS) ve ses ayarı (PipeWire) otomatik çalışır — bileklikte Müzik ekranını açman yeterli. Aşağıdaki isteğe bağlı alanlar yalnızca elle deneme parçası göndermek içindir."
@@ -2284,20 +2369,24 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         });
         inner.append(&m_row);
         inner.append(&result);
-        container.append(&card);
     }
 
-    let (recovery_card, recovery_inner) = collapsible_card(tr!(
-        "Band backup, restore & post-reset activation",
-        "Bileklik yedeği, geri yükleme ve sıfırlama sonrası etkinleştirme"
-    ));
+    let recovery_inner = band_details(
+        &system,
+        tr!("Band backup", "Bileklik yedeği"),
+        tr!(
+            "Back up, restore or activate after a reset",
+            "Yedekle, geri yükle veya sıfırlama sonrası etkinleştir"
+        ),
+        "system-lock-screen-symbolic",
+        "stress",
+    );
     let recovery_target = BandSync {
         band: target.band.clone(),
         result: target.result.clone(),
         features: recovery_inner,
     };
     recovery::controls(ui, &recovery_target);
-    container.append(&recovery_card);
 }
 
 fn render_watchfaces(
@@ -2710,13 +2799,6 @@ fn measure_stress(ui: Rc<Ui>, band: band::Band, calibrate: bool) {
 }
 
 fn render_weather(ui: &Rc<Ui>, container: &gtk::Box) {
-    let heading = design::heading(
-        tr!("Weather", "Hava durumu"),
-        "weather-clear-symbolic",
-        "stress",
-    );
-    heading.add_css_class("title-3");
-    container.append(&heading);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let summary = text(tr!("Loading weather…", "Hava durumu okunuyor…"));
     summary.set_hexpand(true);
@@ -3420,10 +3502,10 @@ fn measurement_key(band: &band::Band, setting: band::MeasurementSetting) -> Stri
 fn render_measurement_settings(
     band: &band::Band,
     waiting: &Rc<Cell<bool>>,
-    container: &gtk::Box,
+    container: &adw::PreferencesGroup,
     support: &band::MeasurementSupport,
 ) {
-    let settings = [
+    let tracking = [
         (
             tr!("TruSleep sleep tracking", "TruSleep gelişmiş uyku"),
             band::MeasurementSetting::TruSleep,
@@ -3444,6 +3526,8 @@ fn render_measurement_settings(
             band::MeasurementSetting::AutoStress,
             support.auto_stress,
         ),
+    ];
+    let alerts = [
         (
             tr!(
                 "Inactivity reminder (08:00–22:00)",
@@ -3487,24 +3571,45 @@ fn render_measurement_settings(
             support.dnd,
         ),
     ];
-    if !settings.iter().any(|(_, _, supported)| *supported) {
+    let mut settings = Vec::new();
+    for (items, title, subtitle, icon, tone) in [
+        (
+            tracking.as_slice(),
+            tr!("Health tracking", "Sağlık takibi"),
+            tr!(
+                "Sleep, heart rate, SpO₂ and stress",
+                "Uyku, nabız, SpO₂ ve stres"
+            ),
+            "weather-clear-night-symbolic",
+            "sleep",
+        ),
+        (
+            alerts.as_slice(),
+            tr!("Gestures and alerts", "Hareketler ve uyarılar"),
+            tr!(
+                "Wrist gestures, reminders and Do Not Disturb",
+                "Bilek hareketleri, hatırlatmalar ve Rahatsız Etme"
+            ),
+            "preferences-system-symbolic",
+            "stress",
+        ),
+    ] {
+        if items.iter().any(|(_, _, supported)| *supported) {
+            let rows = band_details(container, title, subtitle, icon, tone);
+            for &(label, setting, supported) in items {
+                if supported {
+                    settings.push((label, setting, rows.clone()));
+                }
+            }
+        }
+    }
+    if settings.is_empty() {
         return;
     }
-    let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let heading = text(tr!(
-        "Tracking and band settings",
-        "Ölçüm ve bileklik ayarları"
-    ));
-    heading.add_css_class("title-3");
-    section.append(&heading);
-    let rows = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    section.append(&rows);
-    container.append(&section);
     let band = band.clone();
     let waiting = waiting.clone();
     let keys: Vec<_> = settings
         .iter()
-        .filter(|(_, _, supported)| *supported)
         .map(|(_, setting, _)| measurement_key(&band, *setting))
         .collect();
     glib::spawn_future_local(async move {
@@ -3522,8 +3627,7 @@ fn render_measurement_settings(
         })
         .await;
         let values = response.ok().and_then(Result::ok).unwrap_or_default();
-        let settings = settings.into_iter().filter(|(_, _, supported)| *supported);
-        for (index, (label, setting, _)) in settings.enumerate() {
+        for (index, (label, setting, rows)) in settings.into_iter().enumerate() {
             let choice = values.get(index).copied().flatten();
             render_measurement_switch(&rows, band.clone(), waiting.clone(), label, setting, choice);
             if setting == band::MeasurementSetting::DisconnectAlert {
@@ -3726,14 +3830,6 @@ fn render_display_settings(
         return;
     }
     let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let heading = design::heading(
-        tr!("Display and wrist", "Ekran ve bileklik"),
-        "preferences-desktop-wallpaper-symbolic",
-        "oxygen",
-    );
-    heading.add_css_class("title-3");
-    section.append(&heading);
-
     let wrist_dropdown = if support.wear_location {
         let (row, dropdown) = display_row(
             tr!("Wrist", "Takıldığı bilek"),
@@ -4120,13 +4216,6 @@ fn render_heart_rate_zones(
     if !support.hr_zones {
         return;
     }
-    let heading = text(tr!(
-        "Heart rate zones & warning",
-        "Nabız bölgeleri ve uyarı"
-    ));
-    heading.add_css_class("title-3");
-    container.append(&heading);
-
     let identity = openssl::sha::sha256(band.address.to_string().as_bytes());
     let pref_key = format!("heart_rate_zones.{}", hex::encode(identity));
     let saved: band::HeartRateZonesConfig = archive_path()
@@ -4329,10 +4418,6 @@ fn render_profile_settings(
         return;
     }
     let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let heading = text(tr!("Profile and goal", "Kişisel bilgiler ve hedef"));
-    heading.add_css_class("title-3");
-    section.append(&heading);
-
     let current_year = Local::now().year().max(2026);
     let (height_spin, weight_spin, day_spin, month_spin, year_spin, gender_dd) = if support
         .user_profile
