@@ -34,12 +34,11 @@
 .tile label { color: @window_fg_color; }
 .reading { font-size: 1.95em; font-weight: 800; font-feature-settings: "tnum"; }
 .phase-value { font-size: 1.26em; font-weight: 700; font-feature-settings: "tnum"; }
-.phase { min-height: 5px; border-radius: 6px; }
-.light { background: @distance; }
-.deep { background: @deep; }
-.rem { background: @rem; }
-.awake { background: @awake; }
-.nap { background: @nap; }
-.missing { opacity: .19; }
+.phase { min-height: 9px; min-width: 9px; border-radius: 6px; background: currentColor; }
+.phase.light { color: @distance; }
+.phase.deep { color: @deep; }
+.phase.rem { color: @rem; }
+.phase.awake { color: @awake; }
+.phase.nap { color: @nap; }
 .goal progress { background: @steps; }
 .goal trough, .goal progress { min-height: 6px; border-radius: 6px; }

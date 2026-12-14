@@ -100,6 +100,8 @@ pub fn records(data: &[u8], index: u16, start: u32, end: u32, source: &str) -> R
 pub const BAND_SLEEP_KIND: &str = "HuaweiBandSleep";
 pub const BAND_TRUSLEEP_KIND: &str = "HuaweiBandTruSleep";
 pub const BAND_TRUSLEEP_SCORE_KIND: &str = "HuaweiBandTruSleepScore";
+pub const BAND_TRUSLEEP_HEART_KIND: &str = "HuaweiBandTruSleepHeartRate";
+pub const BAND_TRUSLEEP_OXYGEN_KIND: &str = "HuaweiBandTruSleepOxygen";
 pub const BAND_TRUSLEEP_HRV_KIND: &str = "HuaweiBandTruSleepHrv";
 pub const BAND_STRESS_KIND: &str = "HuaweiBandStress";
 pub const BAND_EMOTION_KIND: &str = "HuaweiBandEmotion";
@@ -550,15 +552,39 @@ pub fn trusleep_records(data: &[u8], start: u32, end: u32, source: &str) -> Resu
                     value: score.to_string(),
                 });
             }
-            if let Some(hrv) = session.summary.avg_hrv.filter(|&h| h > 0) {
-                records.push(Record {
-                    source: source.into(),
-                    kind: BAND_TRUSLEEP_HRV_KIND.into(),
-                    start: s_start,
-                    end: s_end,
-                    unit: "ms".into(),
-                    value: hrv.to_string(),
-                });
+            for (kind, unit, value) in [
+                (
+                    BAND_TRUSLEEP_HRV_KIND,
+                    "ms",
+                    session.summary.avg_hrv.filter(|&n| n > 0),
+                ),
+                (
+                    BAND_TRUSLEEP_HEART_KIND,
+                    "count/min",
+                    session
+                        .summary
+                        .avg_heart_rate
+                        .filter(|n| (20..=250).contains(n)),
+                ),
+                (
+                    BAND_TRUSLEEP_OXYGEN_KIND,
+                    "%",
+                    session
+                        .summary
+                        .avg_oxygen_saturation
+                        .filter(|n| (1..=100).contains(n)),
+                ),
+            ] {
+                if let Some(value) = value {
+                    records.push(Record {
+                        source: source.into(),
+                        kind: kind.into(),
+                        start: s_start,
+                        end: s_end,
+                        unit: unit.into(),
+                        value: value.to_string(),
+                    });
+                }
             }
         }
     }
@@ -940,6 +966,13 @@ mod tests {
         crate::hichain::tlv(&mut container, 0x82, &item2);
         crate::hichain::tlv(&mut container, 0x82, &item3);
 
+        for (id, value) in [(700013580u32, 61), (700013468, 97)] {
+            let mut item = Vec::new();
+            crate::hichain::tlv(&mut item, 0x03, &id.to_be_bytes());
+            crate::hichain::tlv(&mut item, 0x04, &[1]);
+            crate::hichain::tlv(&mut item, 0x05, &[value]);
+            crate::hichain::tlv(&mut container, 0x82, &item);
+        }
         let mut summary = Vec::new();
         crate::hichain::tlv(&mut summary, 0x81, &container);
 
@@ -983,11 +1016,15 @@ mod tests {
         );
 
         let rows = trusleep_records(&file, 1_700_000_000, 1_700_001_000, "Test Band")?;
-        assert_eq!(rows.len(), 3);
+        assert_eq!(rows.len(), 5);
         assert_eq!(rows[0].kind, BAND_TRUSLEEP_KIND);
         assert_eq!(rows[1].kind, BAND_TRUSLEEP_KIND);
         assert_eq!(rows[2].kind, BAND_TRUSLEEP_HRV_KIND);
         assert_eq!(rows[2].value, "48");
+        assert_eq!(rows[3].kind, BAND_TRUSLEEP_HEART_KIND);
+        assert_eq!(rows[3].value, "61");
+        assert_eq!(rows[4].kind, BAND_TRUSLEEP_OXYGEN_KIND);
+        assert_eq!(rows[4].value, "97");
         assert!(trusleep_records(&[], 0, 100, "Test Band")?.is_empty());
         Ok(())
     }

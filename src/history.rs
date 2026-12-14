@@ -98,6 +98,147 @@ fn append_days(rows: &mut Vec<Record>, stage: &Record, mut start: i64, end: i64)
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SleepSpan {
+    pub start: i64,
+    pub end: i64,
+    pub stage: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SleepAverage {
+    TruSleep(u64),
+    Samples(u64, usize),
+}
+
+// Normalized records are newest first. Keep the preceding part of a continuous
+// night on the dashboard, without changing the calendar buckets in Health.
+pub fn dashboard_summary(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> TodaySummary {
+    let mut out = today_summary(rows, day, goal);
+    let local_day =
+        |at| DateTime::from_timestamp(at, 0).map(|t| t.with_timezone(&Local).date_naive());
+    let Some(source) = rows
+        .iter()
+        .find(|r| {
+            r.source.starts_with("HUAWEI Band 10 (") && asleep(r) && local_day(r.start) == Some(day)
+        })
+        .map(|r| &r.source)
+    else {
+        return out;
+    };
+    let mut spans = Vec::<SleepSpan>::new();
+    for row in rows.iter().filter(|r| &r.source == source) {
+        let Some(stage) = sleep_stage(row) else {
+            continue;
+        };
+        if row.end <= row.start {
+            continue;
+        }
+        let Some(date) = local_day(row.start) else {
+            continue;
+        };
+        if date > day {
+            continue;
+        }
+        if date < day
+            && (day.pred_opt() != Some(date)
+                || spans.last().is_none_or(|last| last.start != row.end))
+        {
+            break;
+        }
+        if let Some(last) = spans.last_mut()
+            && last.start == row.end
+            && last.stage == stage
+        {
+            last.start = row.start;
+        } else {
+            spans.push(SleepSpan {
+                stage,
+                start: row.start,
+                end: row.end,
+            });
+        }
+    }
+    spans.reverse();
+    out.stages = [0; 5];
+    for span in &spans {
+        out.stages[span.stage] += span.end - span.start;
+    }
+    out.sleep_seconds = out.stages.iter().sum::<i64>() - out.stages[3];
+    out.sleep_averages = sleep_averages(rows, source, &spans);
+    out.timeline = spans;
+    out
+}
+
+fn sleep_averages(rows: &[Record], source: &str, spans: &[SleepSpan]) -> [Option<SleepAverage>; 3] {
+    let (Some(first), Some(last)) = (spans.first(), spans.last()) else {
+        return [None; 3];
+    };
+    let mut weighted = [(0.0, 0i64); 3];
+    let mut samples = [(0u64, 0usize); 3];
+    // Session summaries can overlap after a corrected sync. Count each second once.
+    let mut until = [last.end; 3];
+    for row in rows {
+        if row.start >= last.end
+            || row.source != source
+            || (row.start < first.start && row.end <= first.start)
+        {
+            continue;
+        }
+        let (index, summary) = match row.kind.as_str() {
+            BAND_TRUSLEEP_HEART_KIND => (0, true),
+            BAND_TRUSLEEP_HRV_KIND => (1, true),
+            BAND_TRUSLEEP_OXYGEN_KIND => (2, true),
+            "HKQuantityTypeIdentifierHeartRate" if row.unit == "count/min" => (0, false),
+            "HKQuantityTypeIdentifierOxygenSaturation" if row.unit == "%" => (2, false),
+            _ => continue,
+        };
+        let Ok(value) = row.value.parse::<u64>() else {
+            continue;
+        };
+        if value == 0 || (index == 0 && !(20..=250).contains(&value)) || (index == 2 && value > 100)
+        {
+            continue;
+        }
+        if summary {
+            let end = row.end.min(until[index]);
+            let seconds: i64 = spans
+                .iter()
+                .filter(|s| s.stage != 3)
+                .map(|s| (s.end.min(end) - s.start.max(row.start)).max(0))
+                .sum();
+            if seconds > 0 {
+                weighted[index].0 += value as f64 * seconds as f64;
+                weighted[index].1 += seconds;
+                until[index] = row.start;
+            }
+        } else {
+            let i = spans.partition_point(|s| s.end <= row.start);
+            if spans
+                .get(i)
+                .is_some_and(|s| s.stage != 3 && s.start <= row.start)
+            {
+                samples[index].0 += value;
+                samples[index].1 += 1;
+            }
+        }
+    }
+    std::array::from_fn(|i| {
+        let (sum, seconds) = weighted[i];
+        let (total, count) = samples[i];
+        if seconds > 0 {
+            Some(SleepAverage::TruSleep((sum / seconds as f64).round() as u64))
+        } else if count > 0 {
+            Some(SleepAverage::Samples(
+                (total as f64 / count as f64).round() as u64,
+                count,
+            ))
+        } else {
+            None
+        }
+    })
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct TodaySummary {
     pub steps: Option<u64>,
@@ -106,6 +247,8 @@ pub struct TodaySummary {
     pub distance_m: Option<f64>,
     pub sleep_seconds: i64,
     pub stages: [i64; 5],
+    pub timeline: Vec<SleepSpan>,
+    pub sleep_averages: [Option<SleepAverage>; 3],
     pub workouts: usize,
     pub heart_rate: Option<(String, String)>,
     pub resting_heart_rate: Option<(String, String)>,
@@ -354,6 +497,94 @@ mod tests {
             .unwrap()
             .timestamp()
     }
+    #[test]
+    fn dashboard_keeps_continuous_night_and_uses_sleep_only_samples() {
+        let t = midnight();
+        let day = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+        let pulse = |at, value| Record {
+            unit: "count/min".into(),
+            ..sample(
+                "HKQuantityTypeIdentifierHeartRate",
+                value,
+                t + at,
+                t + at + 60,
+            )
+        };
+        let mut rows = vec![
+            sample(BAND_TRUSLEEP_KIND, "1", t - 600, t + 600),
+            sample(BAND_TRUSLEEP_KIND, "4", t + 600, t + 900),
+            sample(BAND_TRUSLEEP_KIND, "3", t + 900, t + 1800),
+            sample(BAND_TRUSLEEP_HRV_KIND, "43", t - 600, t + 1800),
+            sample(BAND_TRUSLEEP_OXYGEN_KIND, "97", t - 600, t + 1800),
+            Record {
+                unit: "%".into(),
+                ..sample("HKQuantityTypeIdentifierOxygenSaturation", "95", t, t + 60)
+            },
+            pulse(-60, "60"),
+            pulse(600, "92"),
+            pulse(900, "64"),
+            pulse(1800, "92"),
+            pulse(2400, "80"),
+            Record {
+                source: "HUAWEI Band 10 (other)".into(),
+                ..pulse(0, "88")
+            },
+            sample(BAND_SLEEP_KIND, "6", t - 7200, t - 3600),
+            sample(BAND_TRUSLEEP_KIND, "5", t + 3600, t + 4200),
+        ];
+        normalize_sleep(&mut rows, t - 86400, t + 86400);
+        let s = dashboard_summary(&rows, day, None);
+        assert_eq!(
+            s.timeline[0],
+            SleepSpan {
+                stage: 0,
+                start: t - 600,
+                end: t + 600
+            }
+        );
+        assert_eq!(s.timeline.len(), 4);
+        assert_eq!(s.stages, [1200, 900, 0, 300, 600]);
+        assert_eq!(s.sleep_seconds, 2700);
+        assert_eq!(
+            s.sleep_averages,
+            [
+                Some(SleepAverage::Samples(62, 2)),
+                Some(SleepAverage::TruSleep(43)),
+                Some(SleepAverage::TruSleep(97))
+            ]
+        );
+    }
+
+    #[test]
+    fn weight_sessions_by_sleep_time_without_double_counting_revisions() {
+        let spans = [
+            SleepSpan {
+                stage: 0,
+                start: 10,
+                end: 70,
+            },
+            SleepSpan {
+                stage: 3,
+                start: 70,
+                end: 90,
+            },
+            SleepSpan {
+                stage: 4,
+                start: 100,
+                end: 120,
+            },
+        ];
+        let rows = [
+            sample(BAND_TRUSLEEP_HEART_KIND, "80", 100, 120),
+            sample(BAND_TRUSLEEP_HEART_KIND, "60", 10, 90),
+            sample(BAND_TRUSLEEP_HEART_KIND, "90", 5, 90),
+        ];
+        assert_eq!(
+            sleep_averages(&rows, &rows[0].source, &spans),
+            [Some(SleepAverage::TruSleep(65)), None, None]
+        );
+    }
+
     #[test]
     fn daily_stages_include_naps_and_exclude_awake_time_from_sleep() {
         let t = midnight();

@@ -103,7 +103,7 @@ fn schema_version(db: &Connection) -> Result<i32> {
 
 pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
     let mut statement = db.prepare(
-        "SELECT source, kind, start, end, unit, value FROM records WHERE start < ?2 AND (start >= ?1 OR (kind IN (?3, ?4, ?5, ?6) AND end > ?1)) ORDER BY start DESC",
+        "SELECT source, kind, start, end, unit, value FROM records WHERE start < ?2 AND (start >= ?1 OR (kind IN (?3, ?4, ?5, ?6, ?7, ?8) AND end > ?1)) ORDER BY start DESC",
     )?;
     Ok(statement
         .query_map(
@@ -114,6 +114,8 @@ pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
                 crate::fitness::BAND_TRUSLEEP_KIND,
                 crate::fitness::BAND_TRUSLEEP_SCORE_KIND,
                 crate::fitness::BAND_TRUSLEEP_HRV_KIND,
+                crate::fitness::BAND_TRUSLEEP_HEART_KIND,
+                crate::fitness::BAND_TRUSLEEP_OXYGEN_KIND,
             ],
             |r| {
                 Ok(Record {
@@ -519,6 +521,17 @@ mod tests {
         assert_eq!(records(&db, 100, 200)?.len(), 2);
         assert_eq!(records(&db, 120, 200)?.len(), 1);
         assert!(records(&db, 125, 200)?.is_empty());
+        for kind in [
+            crate::fitness::BAND_TRUSLEEP_HEART_KIND,
+            crate::fitness::BAND_TRUSLEEP_OXYGEN_KIND,
+        ] {
+            db.execute(
+                "INSERT INTO records VALUES ('Band',?1,80,110,'count','90')",
+                [kind],
+            )?;
+        }
+        assert_eq!(records(&db, 100, 200)?.len(), 4);
+        assert_eq!(records(&db, 110, 200)?.len(), 2);
         Ok(())
     }
 

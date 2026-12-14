@@ -10,6 +10,10 @@ Uygulama İngilizce açılır. Sağ üstteki dişliden (**Settings / Ayarlar**) 
 
 Bir ölçüme tıklayınca **Sağlık** sekmesinde varsa ilgili grafik açılır. Bileklik görseline tıklayarak **Bileklik** ayarlarına geçebilirsin. Pil yüzdesi tam eşitleme sırasında alınan son başarılı okumayı gösterir. Çizgi, ölçüm bulunmadığı anlamına gelir. **Antrenmanlar** ve **Sağlık** aynı tarih aralığını kullanır.
 
+**Uyku evreleri** grafiğinde her renkli bölümün genişliği o evrenin süresini gösterir. Boşluklarda kayıt yoktur. Fareyle grafiğin üzerinde gezinerek veya grafiğe odaklanıp ok tuşlarını kullanarak evreleri inceleyebilirsin. Toplam uykuya varsa şekerleme eklenir, uyanık süre eklenmez. Bugün ekranı gece yarısından önce başlayan kesintisiz uykunun tamamını gösterir.
+
+Uykudaki ortalama kalp atış hızı (KAH), HRV ve SpO₂ için TruSleep oturum ortalamaları uyku süresine göre ağırlıklandırılır. Bileklik KAH veya SpO₂ ortalamasını vermediğinde uyku sırasında kaydedilen ölçümler kullanılır. Kaynağı görmek için değerin üzerinde bekle. Kaydı olmayan evreler ve hesaplanamayan ortalamalar gizlenir.
+
 [Örnek verilerle koyu tema önizlemesi](docs/today-tr.png) · [İngilizce açık tema önizlemesi](docs/today-en.png)
 
 ## İndir
@@ -85,7 +89,7 @@ Bluetooth bağlıyken bileklik şifreli HiChain oturumunu reddedebilir. Uygulama
 
 **Sağlık** başlangıçta son yedi günü gösterir. Grafik üzerinde gezinerek bir güne ait değeri inceleyebilir veya **Değerleri listele** bölümünü açabilirsin. Bugün filtresinde adımlar ve ölçümler saatlik, uyku günlük gösterilir. Boşluklar veri olmayan zamanlardır.
 
-**Bugün** sekmesi bileklikten alınan adımları, hedef ilerlemesini, son ölçümleri, o güne düşen uykuyu ve antrenman sayısını gösterir. **Bileklik → Kişisel bilgiler ve hedef** bölümünde adım hedefini kişisel bilgileri göndermeden değiştirebilirsin. **Sağlık** sekmesinde dinlenme nabzı ve SpO₂ için günlük ortalamalar da bulunur. Uyku süreleri gece yarısında günlere ayrılır. Çakışan sürelerde TruSleep önceliklidir. Uyanık ve bilinmeyen evreler toplam uyku süresine eklenmez.
+**Bugün** sekmesi bileklikten alınan adımları, hedef ilerlemesini, son ölçümleri, o güne düşen uykuyu ve antrenman sayısını gösterir. **Bileklik → Kişisel bilgiler ve hedef** bölümünde adım hedefini kişisel bilgileri göndermeden değiştirebilirsin. **Sağlık** sekmesinde dinlenme nabzı ve SpO₂ için günlük ortalamalar da bulunur. Sağlık grafiklerinde uyku süreleri gece yarısında günlere ayrılır. Çakışan sürelerde TruSleep önceliklidir. Uyanık ve bilinmeyen evreler toplam uyku süresine eklenmez.
 
 **Bileklik → Alarmlar** bölümünde alarm ekleyebilir, silebilir veya adını, saatini ve tekrar günlerini düzenleyebilirsin. Gün seçilmezse alarm bir kez çalar.
 

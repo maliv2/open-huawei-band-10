@@ -3,6 +3,7 @@ mod chart;
 mod dashboard;
 mod design;
 mod recovery;
+mod sleep;
 use crate::{archive, band, history, secrets, settings, weather};
 use adw::prelude::*;
 use anyhow::{Context, Result, ensure};
@@ -4965,16 +4966,19 @@ fn refresh(ui: &Rc<Ui>) {
             let mut rows = archive::records(&db, start, end)?;
             crate::history::normalize_sleep(&mut rows, start, end);
             let goal = archive::preference(&db, "profile.step_goal")?.and_then(|s| s.parse().ok());
-            let summary = crate::history::today_summary(&rows, now.date_naive(), goal);
             let total: i64 = db.query_row("SELECT count(*) FROM records", [], |r| r.get(0))?;
-            let values = if days == Some(1) {
+            // The hourly history filter clips yesterday's part of an overnight session.
+            let mut recent_rows;
+            let samples = if days == Some(1) {
                 let recent = end - 8 * 86400;
-                let mut samples = archive::records(&db, recent, end)?;
-                history::normalize_sleep(&mut samples, recent, end);
-                bar::readings(&samples, now.date_naive(), &summary)
+                recent_rows = archive::records(&db, recent, end)?;
+                history::normalize_sleep(&mut recent_rows, recent, end);
+                &recent_rows
             } else {
-                bar::readings(&rows, now.date_naive(), &summary)
+                &rows
             };
+            let summary = history::dashboard_summary(samples, now.date_naive(), goal);
+            let values = bar::readings(samples, now.date_naive(), &summary);
             Ok((rows, total, summary, values))
         },
         move |ui, (rows, total, summary, values)| {
@@ -5183,6 +5187,12 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>) {
                     tr!("TruSleep score", "TruSleep uyku puanı")
                 }
                 crate::fitness::BAND_TRUSLEEP_HRV_KIND => tr!("Overnight HRV", "Gece HRV"),
+                crate::fitness::BAND_TRUSLEEP_HEART_KIND => {
+                    tr!("Average sleep heart rate", "Uykuda ortalama KAH")
+                }
+                crate::fitness::BAND_TRUSLEEP_OXYGEN_KIND => {
+                    tr!("Average sleep SpO₂", "Uykuda ortalama SpO₂")
+                }
                 crate::fitness::BAND_STRESS_KIND => tr!("Stress score", "Stres puanı"),
                 crate::fitness::BAND_WORKOUT_KIND => tr!("Workout", "Antrenman"),
                 other => other

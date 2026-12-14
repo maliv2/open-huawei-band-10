@@ -8,6 +8,10 @@ A Linux desktop companion for Huawei Band 10 built with Rust, GTK 4 and libadwai
 
 Select a reading to open **Health** at the matching chart when available. Select the band image to open **Band**. The battery level comes from the last successful battery reading during a full sync. A dash means no reading is available. **Workouts** and **Health** share the same date range.
 
+**Sleep stages** plots local time from left to right. Block widths show elapsed time. Gaps have no recording. Hover over the chart or focus it and use the arrow keys to inspect a stage. The totals include recorded naps and exclude awake time. Today includes the continuous part of the night before midnight. Health charts still split sleep by calendar day.
+
+Average sleeping heart rate, HRV and SpO₂ use TruSleep session values when available, weighted by recorded sleep duration. Without a device average, heart rate and SpO₂ use samples recorded during sleep. Hover over a value for its source. Missing stages and unavailable averages are hidden.
+
 [Light theme preview with sample data](docs/today-en.png) · [Dark theme preview in Turkish](docs/today-tr.png)
 
 ## Downloads

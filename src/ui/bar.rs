@@ -67,7 +67,7 @@ pub(super) fn readings(
         let sleep = if day == today {
             summary
         } else {
-            fallback = history::today_summary(rows, day, None);
+            fallback = history::dashboard_summary(rows, day, None);
             &fallback
         };
         data["sleep"] = json!([sleep.sleep_seconds / 60, day.to_string()]);

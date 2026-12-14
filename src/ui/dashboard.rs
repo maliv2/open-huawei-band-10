@@ -1,7 +1,7 @@
 use super::*;
 use chart::Metric;
 
-fn duration(seconds: i64) -> String {
+pub(super) fn duration(seconds: i64) -> String {
     if seconds > 0 {
         format!("{}:{:02}", seconds / 3600, seconds / 60 % 60)
     } else {
@@ -170,38 +170,11 @@ fn sleep(summary: &history::TodaySummary) -> gtk::Box {
     copy.set_sensitive(summary.sleep_seconds > 0);
     header.append(&copy);
     card.append(&header);
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    row.set_homogeneous(true);
-    let mut stages = Vec::new();
-    for ((name, seconds), tone) in history::stage_labels()
-        .into_iter()
-        .zip(summary.stages)
-        .zip(["light", "deep", "rem", "awake", "nap"])
-    {
-        let col = gtk::Box::new(gtk::Orientation::Vertical, 5);
-        let stripe = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        stripe.add_css_class("phase");
-        stripe.add_css_class(tone);
-        if seconds == 0 {
-            stripe.add_css_class("missing");
-        }
-        col.append(&stripe);
-        let label = gtk::Label::new(Some(name));
-        label.add_css_class("dim-label");
-        col.append(&label);
-        let value = duration(seconds);
-        stages.push(format!("{name}  {value}"));
-        let time = gtk::Label::new(Some(&value));
-        time.add_css_class("phase-value");
-        col.append(&time);
-        row.append(&col);
-    }
-    card.append(&row);
-    let stages = stages.join("\n");
+    let stages = super::sleep::content(&card, summary);
     let val = duration(summary.sleep_seconds);
     let report = tr_format!(
-        "{day} · Total sleep {val} (excluding awake time)\n{stages}\nHours:minutes · – no record",
-        "{day} · Toplam uyku {val} (uyanık süre hariç)\n{stages}\nSaat:dakika · – kayıt yok"
+        "{day} · Total sleep {val} (excluding awake time)\n{stages}\nHours:minutes",
+        "{day} · Toplam uyku {val} (uyanık süre hariç)\n{stages}\nSaat:dakika"
     );
     copy.connect_clicked(move |button| {
         button.clipboard().set_text(&report);
