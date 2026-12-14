@@ -98,6 +98,9 @@ pub fn records(data: &[u8], index: u16, start: u32, end: u32, source: &str) -> R
 }
 
 pub const BAND_SLEEP_KIND: &str = "HuaweiBandSleep";
+// Both unavailable Band 10 HRV bounds can arrive as all 32 bits set.
+// Scope this to TruSleep, since read_be_uint also decodes unrelated packets.
+pub const TRUSLEEP_MISSING: u64 = u32::MAX as u64;
 pub const BAND_TRUSLEEP_KIND: &str = "HuaweiBandTruSleep";
 pub const BAND_TRUSLEEP_SCORE_KIND: &str = "HuaweiBandTruSleepScore";
 pub const BAND_TRUSLEEP_HEART_KIND: &str = "HuaweiBandTruSleepHeartRate";
@@ -397,6 +400,9 @@ fn parse_trusleep_summary(summary: &[u8]) -> Result<TruSleepSummary> {
                 1..=4 => read_be_uint(find(0x05)),
                 _ => None,
             };
+            if value == Some(TRUSLEEP_MISSING) {
+                continue;
+            }
             match dict_id {
                 700013686 => parsed.fall_asleep_time = value,
                 700013298 => parsed.bed_time = value,
@@ -985,6 +991,35 @@ mod tests {
         assert_eq!(rows[0].start, 1_760_000_000);
         assert_eq!(rows[0].end, 1_760_000_300);
         assert_eq!(emotion_label(&rows[0].value), tr!("Pleasant", "Olumlu"));
+        Ok(())
+    }
+
+    #[test]
+    fn trusleep_skips_missing_bounds_and_keeps_raw_hrv_code() -> Result<()> {
+        let mut container = Vec::new();
+        for (id, value) in [
+            (700013305u32, u32::MAX),
+            (700013355, u32::MAX),
+            (700013878, 48),
+            (700013878, u32::MAX),
+            (700013824, 6),
+            (700013635, 0),
+        ] {
+            let mut item = Vec::new();
+            crate::hichain::tlv(&mut item, 0x03, &id.to_be_bytes());
+            crate::hichain::tlv(&mut item, 0x04, &[2]);
+            crate::hichain::tlv(&mut item, 0x05, &value.to_be_bytes());
+            crate::hichain::tlv(&mut container, 0x82, &item);
+        }
+        let mut summary = Vec::new();
+        crate::hichain::tlv(&mut summary, 0x81, &container);
+        let parsed = parse_trusleep_summary(&summary)?;
+        assert_eq!(parsed.min_hrv_baseline, None);
+        assert_eq!(parsed.max_hrv_baseline, None);
+        assert_eq!(parsed.avg_hrv, Some(48));
+        assert_eq!(parsed.hrv_day_to_baseline, Some(6));
+        assert_eq!(parsed.wake_count, Some(0));
+        assert_eq!(read_be_uint(&[0xff; 4]), Some(u64::from(u32::MAX)));
         Ok(())
     }
 

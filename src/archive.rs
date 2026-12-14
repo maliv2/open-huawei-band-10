@@ -1,3 +1,4 @@
+use crate::fitness::{BAND_TRUSLEEP_KIND, TRUSLEEP_MISSING};
 use anyhow::{Context, Result, ensure};
 use chrono::DateTime;
 use quick_xml::{Reader, events::Event};
@@ -101,9 +102,22 @@ fn schema_version(db: &Connection) -> Result<i32> {
     Ok(db.pragma_query_value(None, "user_version", |row| row.get(0))?)
 }
 
+// Older databases and encrypted backups may still contain the placeholder.
+// Leave the original rows intact, but never expose them as measurements.
+pub fn record_count(db: &Connection) -> Result<i64> {
+    Ok(db.query_row(
+        "SELECT count(*) FROM records WHERE NOT (value=?1 AND kind GLOB ?2)",
+        params![
+            TRUSLEEP_MISSING.to_string(),
+            format!("{BAND_TRUSLEEP_KIND}*")
+        ],
+        |row| row.get(0),
+    )?)
+}
+
 pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
     let mut statement = db.prepare(
-        "SELECT source, kind, start, end, unit, value FROM records WHERE start < ?2 AND (start >= ?1 OR ((kind = ?3 OR kind GLOB ?4) AND end > ?1)) ORDER BY start DESC",
+        "SELECT source, kind, start, end, unit, value FROM records WHERE start < ?2 AND (start >= ?1 OR ((kind = ?3 OR kind GLOB ?4) AND end > ?1)) AND NOT (value=?5 AND kind GLOB ?4) ORDER BY start DESC",
     )?;
     Ok(statement
         .query_map(
@@ -111,7 +125,8 @@ pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
                 start,
                 end,
                 crate::fitness::BAND_SLEEP_KIND,
-                format!("{}*", crate::fitness::BAND_TRUSLEEP_KIND),
+                format!("{BAND_TRUSLEEP_KIND}*"),
+                TRUSLEEP_MISSING.to_string(),
             ],
             |r| {
                 Ok(Record {
@@ -363,11 +378,13 @@ pub fn restore(db: &mut Connection, source: &Path, password: &str) -> Result<usi
     let rows = records(&backup, i64::MIN, i64::MAX)?;
     let tx = db.transaction()?;
     let mut added = 0;
+    let missing = TRUSLEEP_MISSING.to_string();
+    let sleep_pattern = format!("{BAND_TRUSLEEP_KIND}*");
     for row in rows {
         // A device sample may have been corrected since this backup was made.
         if row.source.starts_with("HUAWEI Band 10 (") && tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM records WHERE source=?1 AND kind=?2 AND start=?3 AND end=?4 AND unit=?5)",
-            params![row.source, row.kind, row.start, row.end, row.unit],
+            "SELECT EXISTS(SELECT 1 FROM records WHERE source=?1 AND kind=?2 AND start=?3 AND end=?4 AND unit=?5 AND NOT (value=?6 AND kind GLOB ?7))",
+            params![row.source, row.kind, row.start, row.end, row.unit, missing, sleep_pattern],
             |r| r.get::<_, bool>(0),
         )? {
             continue;
@@ -449,7 +466,7 @@ pub fn automatic_backup(db: &Connection, password: &str) -> Result<bool> {
         return Ok(false);
     };
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let count: i64 = db.query_row("SELECT count(*) FROM records", [], |row| row.get(0))?;
+    let count = record_count(db)?;
     if count == 0
         || preference(db, "last_backup_day")?.as_deref() == Some(&today)
         || preference(db, "last_backup_count")?.as_deref() == Some(&count.to_string())
@@ -470,6 +487,11 @@ pub fn save_activity(db: &mut Connection, records: &[Record]) -> Result<usize> {
     let tx = db.transaction()?;
     let mut changes = 0;
     for record in records {
+        if record.kind.starts_with(BAND_TRUSLEEP_KIND)
+            && record.value.parse() == Ok(TRUSLEEP_MISSING)
+        {
+            continue;
+        }
         tx.execute(
             "DELETE FROM records WHERE source=?1 AND kind=?2 AND start=?3 AND end=?4 AND unit=?5 AND value<>?6",
             params![record.source, record.kind, record.start, record.end, record.unit, record.value],
@@ -497,6 +519,74 @@ pub fn save_activity(db: &mut Connection, records: &[Record]) -> Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_trusleep_placeholders_are_hidden_without_deleting_records() -> Result<()> {
+        use crate::fitness::BAND_TRUSLEEP_HRV_KIND;
+        let dir = tempfile::tempdir()?;
+        let mut db = open(&dir.path().join("local.sqlite"))?;
+        let source = "HUAWEI Band 10 (fixture)";
+        for kind in [
+            "HuaweiBandTruSleepHrvBaselineMin",
+            "HuaweiBandTruSleepHrvBaselineMax",
+            BAND_TRUSLEEP_HRV_KIND,
+        ] {
+            db.execute(
+                "INSERT INTO records VALUES (?1,?2,90,120,'ms','4294967295')",
+                params![source, kind],
+            )?;
+        }
+        db.execute(
+            "INSERT INTO records VALUES (?1,'HuaweiBandTruSleepHrvDayToBaseline',90,120,'raw','6')",
+            [source],
+        )?;
+        db.execute(
+            "INSERT INTO records VALUES (?1,?2,90,120,'stage_code','1')",
+            params![source, BAND_TRUSLEEP_KIND],
+        )?;
+        let rows = records(&db, 100, 200)?;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(record_count(&db)?, 2);
+        let day = chrono::DateTime::from_timestamp(90, 0)
+            .unwrap()
+            .with_timezone(&chrono::Local)
+            .date_naive();
+        let summary = crate::history::dashboard_summary(&rows, day, None);
+        assert_eq!(summary.sleep_averages[1], None);
+        assert!(!summary.sleep_details.contains("4294967295"));
+        assert!(
+            summary
+                .sleep_details
+                .contains(tr!("6 (raw)", "6 (ham değer)"))
+        );
+        for json in [false, true] {
+            let path = dir.path().join(if json { "out.json" } else { "out.csv" });
+            export(&db, &path, json)?;
+            assert!(!std::fs::read_to_string(path)?.contains("4294967295"));
+        }
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM records", [], |r| r.get::<_, i64>(0))?,
+            5
+        );
+        let mut row = Record {
+            source: source.into(),
+            kind: BAND_TRUSLEEP_HRV_KIND.into(),
+            start: 90,
+            end: 120,
+            unit: "ms".into(),
+            value: "48".into(),
+        };
+        let mut valid = open(&dir.path().join("valid.sqlite"))?;
+        save_activity(&mut valid, std::slice::from_ref(&row))?;
+        let portable = dir.path().join("valid.bandvault");
+        backup(&valid, &portable, "synthetic archive")?;
+        assert_eq!(restore(&mut db, &portable, "synthetic archive")?, 1);
+        assert_eq!(restore(&mut db, &portable, "synthetic archive")?, 0);
+        row.value = u32::MAX.to_string();
+        assert_eq!(save_activity(&mut db, &[row])?, 0);
+        assert!(records(&db, 100, 200)?.iter().any(|r| r.value == "48"));
+        Ok(())
+    }
 
     #[test]
     fn history_includes_sleep_crossing_the_selected_day_boundary() -> Result<()> {

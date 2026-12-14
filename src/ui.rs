@@ -4966,7 +4966,7 @@ fn refresh(ui: &Rc<Ui>) {
             let mut rows = archive::records(&db, start, end)?;
             crate::history::normalize_sleep(&mut rows, start, end);
             let goal = archive::preference(&db, "profile.step_goal")?.and_then(|s| s.parse().ok());
-            let total: i64 = db.query_row("SELECT count(*) FROM records", [], |r| r.get(0))?;
+            let total = archive::record_count(&db)?;
             // The hourly history filter clips yesterday's part of an overnight session.
             let mut recent_rows;
             let samples = if days == Some(1) {
