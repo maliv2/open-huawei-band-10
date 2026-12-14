@@ -9,6 +9,7 @@ Column {
   readonly property var snapshot: sourceData.snapshot
   readonly property var values: snapshot.values
   readonly property var sleep: Model.reading(values, "sleep")
+  readonly property var phases: Model.visibleStages(values)
   readonly property color ink: Commons.Color.popups.text
   readonly property color base: Commons.Color.popups.background
   readonly property bool dark: base.hslLightness < 0.55
@@ -178,45 +179,42 @@ Column {
       font.weight: Font.DemiBold
     }
   }
-  Rectangle {
+  Row {
+    id: stageBar
+    visible: root.phases.length > 0
     width: parent.width
     height: root.dp(5)
-    color: Qt.alpha(root.ink, 0.1)
-    Row {
-      anchors.fill: parent
-      Repeater {
-        model: Model.stageShares(root.values)
-        delegate: Rectangle {
-          required property real modelData
-          required property int index
-          width: parent.width * modelData
-          height: parent.height
-          color: root.phaseColors[index]
-        }
+    spacing: root.dp(2)
+    readonly property real usableWidth: width - spacing * Math.max(0, root.phases.length - 1)
+    Repeater {
+      model: root.phases
+      delegate: Rectangle {
+        required property var modelData
+        width: stageBar.usableWidth * modelData.share
+        height: stageBar.height
+        color: root.phaseColors[modelData.index]
       }
     }
   }
   Row {
     width: parent.width
     Repeater {
-      model: Model.stages
+      model: root.phases
       delegate: Column {
-        required property string modelData
-        required property int index
-        width: parent.width / 5
+        required property var modelData
+        width: parent.width / root.phases.length
         spacing: root.dp(4)
         Label {
           anchors.horizontalCenter: parent.horizontalCenter
-          color: duration.text === "–" ? root.subtle : root.phaseColors[parent.index]
+          color: root.phaseColors[parent.modelData.index]
           font.pixelSize: root.dp(10)
-          text: root.t(parent.modelData)
+          text: root.t(parent.modelData.key)
         }
         Label {
-          id: duration
           anchors.horizontalCenter: parent.horizontalCenter
           font.weight: Font.DemiBold
           font.pixelSize: root.dp(13)
-          text: Model.stageLabel(root.values, parent.index, root.format)
+          text: Model.label("sleep", parent.modelData.minutes, root.format)
         }
       }
     }
