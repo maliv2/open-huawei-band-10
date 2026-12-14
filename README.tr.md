@@ -14,6 +14,8 @@ Bir antrenmana tıklayarak aynı kaynağın o sırada kaydettiği nabız ve SpO�
 
 **Bileklik** sekmesinde ayrıntıları görmek için oklu satırları aç. Alarmlar, hava durumu ve kadranlar **Hızlı işlemler** altında. Sağlık takibi, uyarılar, ekran, dil ve profil seçenekleri **Bileklik ayarları** altında. [Örnek Bileklik sekmesi](docs/band-tr.png)
 
+Bağlıyken **Ara**, **HiChain ile eşleştir** ve **Sıfırlama sonrası etkinleştir** devre dışı kalır. **Hava durumu** satırında şehir, sıcaklık ve hava koşulu görünür. Günün sıcaklık aralığı, nem, rüzgâr ve diğer ayrıntılar için satırı aç. [Örnek hava durumu](docs/weather-tr.png)
+
 **Sağlık → Toplam uyku** grafiğinde her günün sütunu hafif uyku, derin uyku, REM ve şekerleme sürelerine göre renklendirilir. Evre sürelerini görmek için imleci günün üzerine getir. Uyanık süre ayrıca gösterilir ve toplama eklenmez. [Örnek grafikler](docs/sleep-stages-tr.png)
 
 **Uyku evreleri** grafiğinde her renkli bölümün genişliği o evrenin süresini gösterir. Boşluklarda kayıt yoktur. Fareyle grafiğin üzerinde gezinerek veya grafiğe odaklanıp ok tuşlarını kullanarak evreleri inceleyebilirsin. Toplam uykuya varsa şekerleme eklenir, uyanık süre eklenmez. Bugün ekranı her kayıtta ilk uyku evresinden önceki uyanıklığı gizler. Gece yarısından önce başlayan kesintisiz uykunun tamamını gösterir.

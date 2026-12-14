@@ -12,6 +12,8 @@ Click a workout to see heart rate and SpO₂ recorded by the same source during 
 
 In **Band**, expand a row to change settings. **Quick actions** includes alarms, weather and watch faces. **Band settings** groups health tracking, alerts, display, language and profile options. [Sample Band tab in Turkish](docs/band-tr.png)
 
+While connected, **Scan**, **Pair via HiChain** and **Activate after factory reset** are disabled. The **Weather** row shows the city, temperature and conditions. Expand it for the daily range, humidity, wind and other details. [Sample weather view in Turkish](docs/weather-tr.png)
+
 In **Health → Total sleep**, each daily bar shows light sleep, deep sleep, REM and naps. Hover over a day for stage durations. Awake time appears separately and does not increase the total. [Sample charts in Turkish](docs/sleep-stages-tr.png)
 
 **Sleep stages** plots local time from left to right. Block widths show elapsed time. Gaps have no recording. Hover over the chart or focus it and use the arrow keys to inspect a stage. The totals include recorded naps and exclude awake time. Today skips awake time before the first sleep stage of each recording and includes the continuous part of the night before midnight. Health charts still split sleep by calendar day.

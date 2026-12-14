@@ -54,6 +54,7 @@ pub(crate) struct Ui {
     archive: RefCell<Option<Archive>>,
     settings: RefCell<settings::AppSettings>,
     busy: Cell<bool>,
+    scan_button: gtk::Button,
     scan_busy: Cell<bool>,
     scan_retry: RefCell<Option<glib::SourceId>>,
     device_busy: Rc<Cell<bool>>,
@@ -76,7 +77,16 @@ pub(crate) struct Ui {
     find_phone_dialog: RefCell<Option<adw::AlertDialog>>,
 }
 
+// An expired HiChain session is renewed on the next request over the existing link.
+fn has_band_link() -> bool {
+    band::connected() || band::session_expired()
+}
+
 impl Ui {
+    fn setup_available(&self) -> bool {
+        !self.scan_busy.get() && !self.device_busy.get() && !has_band_link()
+    }
+
     fn set_sync_sensitive(&self, sensitive: bool) {
         self.sync_button.set_sensitive(sensitive);
         self.today_sync_button.set_sensitive(sensitive);
@@ -124,6 +134,16 @@ fn band_details(
     icon: &str,
     tone: &str,
 ) -> gtk::Box {
+    band_expander(group, title, subtitle, icon, tone).1
+}
+
+fn band_expander(
+    group: &adw::PreferencesGroup,
+    title: &str,
+    subtitle: &str,
+    icon: &str,
+    tone: &str,
+) -> (adw::ExpanderRow, gtk::Box) {
     let row = adw::ExpanderRow::builder()
         .use_markup(false)
         .title(title)
@@ -144,7 +164,7 @@ fn band_details(
     );
     group.add(&row);
     group.set_visible(true);
-    inner
+    (row, inner)
 }
 
 fn text(value: &str) -> gtk::Label {
@@ -507,7 +527,7 @@ fn forward_desktop_notifications(
     if !settings.forward_notifications || ui.device_busy.get() {
         return;
     }
-    if !band::connected() && !band::session_expired() {
+    if !has_band_link() {
         return;
     }
     let Some(target) = ui.sync_target.borrow().clone() else {
@@ -749,6 +769,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         archive: RefCell::new(None),
         settings: RefCell::new(loaded_settings),
         busy: Cell::new(false),
+        scan_button: gtk::Button::with_label(tr!("Scan", "Ara")),
         scan_busy: Cell::new(false),
         scan_retry: RefCell::new(None),
         device_busy: Rc::new(Cell::new(false)),
@@ -802,16 +823,21 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         "oxygen",
     ));
     let connection_group = band_group(&device, tr!("Connection and sync", "Bağlantı ve eşitleme"));
-    let scan_button = gtk::Button::with_label(tr!("Scan", "Ara"));
-    let app_ui = ui.clone();
-    scan_button.connect_clicked(move |_| scan(&app_ui));
+    let app_ui = Rc::downgrade(&ui);
+    ui.scan_button.connect_clicked(move |_| {
+        if let Some(ui) = app_ui.upgrade()
+            && ui.setup_available()
+        {
+            scan(&ui);
+        }
+    });
     let connection = action_row(
         &connection_group,
         "Bluetooth",
         tr!("Waiting for the band…", "Bileklik bağlantısı bekleniyor…"),
         "bluetooth-symbolic",
         "oxygen",
-        &scan_button,
+        &ui.scan_button,
     );
     action_row(
         &connection_group,
@@ -876,6 +902,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
             request_sync(&ui, SyncRequest::Health(kind, name));
         }
     });
+    row.set_sensitive(false);
     device.append(&ui.devices);
 
     let weak = Rc::downgrade(&ui);
@@ -887,6 +914,12 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
             return glib::ControlFlow::Break;
         };
         ui.bar.tick(&ui);
+        ui.scan_button.set_sensitive(ui.setup_available());
+        row.set_sensitive(
+            ui.sync_target.borrow().is_some()
+                && !ui.device_busy.get()
+                && ui.pending_sync.get().is_none(),
+        );
         if !ui.busy.get() && day != Local::now().date_naive() {
             day = Local::now().date_naive();
             refresh(&ui);
@@ -901,7 +934,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
 
         if !ui.settings.borrow().forward_notifications {
             let _ = band::notifications::drain_pending();
-        } else if !ui.device_busy.get() && (band::connected() || band::session_expired()) {
+        } else if !ui.device_busy.get() && has_band_link() {
             let pending_notifs = band::notifications::drain_pending();
             if !pending_notifs.is_empty() {
                 forward_desktop_notifications(&ui, pending_notifs);
@@ -1434,6 +1467,7 @@ fn scan(ui: &Rc<Ui>) {
     if ui.scan_busy.replace(true) {
         return;
     }
+    ui.scan_button.set_sensitive(false);
     if let Some(retry) = ui.scan_retry.take() {
         retry.remove();
     }
@@ -1489,6 +1523,10 @@ fn scan(ui: &Rc<Ui>) {
                     } else {
                         tr!("Check status", "Durumu oku")
                     });
+                    ui.scan_button
+                        .bind_property("sensitive", &connect, "sensitive")
+                        .sync_create()
+                        .build();
                     let device_row = action_row(
                         &group,
                         &band.name,
@@ -1518,7 +1556,7 @@ fn scan(ui: &Rc<Ui>) {
                         let window = ui.window.clone();
                         let pair_ui = Rc::downgrade(&ui);
                         connect.connect_clicked(move |_| {
-                            if waiting.get() {
+                            if !pair_ui.upgrade().is_some_and(|ui| ui.setup_available()) {
                                 return;
                             }
                             let dialog = adw::AlertDialog::new(
@@ -1658,7 +1696,7 @@ fn band_action(
     action: BandAction,
     on_success: impl FnOnce() + 'static,
 ) {
-    if waiting.replace(true) {
+    if has_band_link() || waiting.replace(true) {
         return;
     }
     result.set_text(if !matches!(action, BandAction::Inspect) {
@@ -2167,7 +2205,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     );
 
     if features.measurement_support.weather {
-        let weather_card = band_details(
+        let (header, weather_card) = band_expander(
             &quick,
             tr!("Weather", "Hava durumu"),
             tr!(
@@ -2177,7 +2215,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
             "weather-clear-symbolic",
             "stress",
         );
-        render_weather(ui, &weather_card);
+        render_weather(ui, &header, &weather_card);
     }
     let alarm_card = band_details(
         &quick,
@@ -2798,16 +2836,21 @@ fn measure_stress(ui: Rc<Ui>, band: band::Band, calibrate: bool) {
     });
 }
 
-fn render_weather(ui: &Rc<Ui>, container: &gtk::Box) {
+fn render_weather(ui: &Rc<Ui>, header: &adw::ExpanderRow, container: &gtk::Box) {
+    let details = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    container.append(&details);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let summary = text(tr!("Loading weather…", "Hava durumu okunuyor…"));
-    summary.set_hexpand(true);
-    row.append(&summary);
     let feedback = text("");
     feedback.add_css_class("dim-label");
+    feedback.connect_label_notify(|label| label.set_visible(!label.label().is_empty()));
+    feedback.set_visible(false);
+    let refresh = gtk::Button::with_label(tr!("Refresh now", "Şimdi yenile"));
+    refresh.set_sensitive(false);
     let panel = Rc::new(WeatherPanel {
         ui: Rc::downgrade(ui),
-        summary,
+        header: header.downgrade(),
+        details,
+        refresh_button: refresh.downgrade(),
         feedback,
     });
     let choose = panel.clone();
@@ -2818,19 +2861,25 @@ fn render_weather(ui: &Rc<Ui>, container: &gtk::Box) {
         }
     });
     let refresh_panel = panel.clone();
-    button(&row, tr!("Refresh now", "Şimdi yenile"), move || {
-        refresh_panel.refresh()
-    });
+    refresh.connect_clicked(move |_| refresh_panel.refresh());
+    row.append(&refresh);
     let weak = Rc::downgrade(&panel);
     let mut last_refresh = std::time::Instant::now();
     glib::timeout_add_local(Duration::from_secs(3), move || {
         let Some(panel) = weak.upgrade() else {
             return glib::ControlFlow::Break;
         };
-        if panel.summary.root().is_none() {
+        if panel.details.root().is_none() {
             return glib::ControlFlow::Break;
         }
         let requested = band::take_weather_request();
+        if !panel
+            .refresh_button
+            .upgrade()
+            .is_some_and(|button| button.is_sensitive())
+        {
+            return glib::ControlFlow::Continue;
+        }
         if let Some(ui) = panel.ui.upgrade()
             && ui.pending_weather_location.borrow().is_none()
             && (last_refresh.elapsed() >= Duration::from_secs(1800)
@@ -2859,29 +2908,123 @@ fn render_weather(ui: &Rc<Ui>, container: &gtk::Box) {
         })
         .await;
         match result {
-            Ok(Ok((location, observation))) => panel.show(location.as_ref(), observation.as_ref()),
-            Ok(Err(err)) => panel.summary.set_text(&tr_format!(
+            Ok(Ok((location, observation))) => {
+                panel.show(location.as_ref(), observation.as_ref());
+                panel.enable_refresh(location.is_some() || observation.is_some());
+            }
+            Ok(Err(err)) => panel.feedback.set_text(&tr_format!(
                 "Could not read weather. {err:#}",
                 "Hava durumu okunamadı. {err:#}"
             )),
             Err(_) => panel
-                .summary
+                .feedback
                 .set_text(tr!("Could not read weather.", "Hava durumu okunamadı.")),
         }
     });
 }
 
+fn weather_fields(o: &weather::Observation) -> Vec<(&'static str, String)> {
+    let mut fields = Vec::new();
+    if let Some((low, high)) = o.low_c.zip(o.high_c) {
+        fields.push((tr!("Today", "Bugün"), format!("{low}–{high} °C")));
+    }
+    if let Some(feel) = o.feels_like_c {
+        fields.push((tr!("Feels like", "Hissedilen"), format!("{feel} °C")));
+    }
+    if let Some(hum) = o.humidity_pct {
+        fields.push((tr!("Humidity", "Nem"), tr_format!("{hum}%", "%{hum}")));
+    }
+    if let Some(wind) = o.wind_kmh {
+        fields.push((
+            tr!("Wind", "Rüzgâr"),
+            tr_format!("{wind} km/h", "{wind} km/sa"),
+        ));
+    }
+    if let Some(uv) = o.uv_index {
+        fields.push((tr!("UV index", "UV indeksi"), uv.to_string()));
+    }
+    fields
+}
+
+fn weather_details(container: &gtk::Box, o: &weather::Observation, online: bool) {
+    let grid = gtk::Grid::builder()
+        .column_spacing(12)
+        .row_spacing(6)
+        .build();
+    let add = |index: usize, name: &str, value: &str| {
+        let x = (index % 2 * 2) as i32;
+        let y = (index / 2) as i32;
+        let label = text(name);
+        label.add_css_class("dim-label");
+        let value = text(value);
+        value.set_hexpand(true);
+        grid.attach(&label, x, y, 1, 1);
+        grid.attach(&value, x + 1, y, 1, 1);
+    };
+    let fields = weather_fields(o);
+    for (i, (name, value)) in fields.iter().enumerate() {
+        add(i, name, value);
+    }
+    if let Some(day) = o.daily.first() {
+        let start = fields.len().next_multiple_of(2);
+        for (i, (label, time)) in [
+            (tr!("Sunrise", "Gün doğumu"), day.sunrise),
+            (tr!("Sunset", "Gün batımı"), day.sunset),
+            (tr!("Moonrise", "Ay doğumu"), day.moonrise),
+            (tr!("Moonset", "Ay batımı"), day.moonset),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if let Some(time) = time.and_then(|t| DateTime::from_timestamp(t, 0)) {
+                add(
+                    start + i,
+                    label,
+                    &time
+                        .with_timezone(o.observed_at.offset())
+                        .format("%H:%M")
+                        .to_string(),
+                );
+            }
+        }
+    }
+    if grid.first_child().is_some() {
+        container.append(&grid);
+    }
+    let source = if online {
+        "Open-Meteo"
+    } else {
+        tr!("Local data", "Yerel veri")
+    };
+    let caption = text(&format!(
+        "{source} · {}",
+        o.observed_at.format("%d.%m %H:%M")
+    ));
+    caption.add_css_class("caption");
+    caption.add_css_class("dim-label");
+    container.append(&caption);
+}
+
 struct WeatherPanel {
     ui: std::rc::Weak<Ui>,
-    summary: gtk::Label,
+    header: glib::WeakRef<adw::ExpanderRow>,
+    details: gtk::Box,
+    refresh_button: glib::WeakRef<gtk::Button>,
     feedback: gtk::Label,
 }
 
 impl WeatherPanel {
+    fn enable_refresh(&self, enabled: bool) {
+        if let Some(button) = self.refresh_button.upgrade() {
+            button.set_sensitive(enabled);
+        }
+    }
+
     fn refresh(self: &Rc<Self>) {
         if let Some(ui) = self.ui.upgrade()
             && ui.pending_weather_location.borrow().is_none()
         {
+            self.enable_refresh(false);
             self.feedback.set_text(tr!(
                 "Weather refresh queued.",
                 "Hava durumu yenileme sırasına alındı."
@@ -2899,82 +3042,26 @@ impl WeatherPanel {
         location: Option<&weather::Location>,
         observation: Option<&weather::Observation>,
     ) {
+        let Some(header) = self.header.upgrade() else {
+            return;
+        };
+        clear(&self.details);
         if let Some(observation) = observation {
-            let range = match (observation.low_c, observation.high_c) {
-                (Some(low), Some(high)) => format!(" · {low}–{high} °C"),
-                _ => String::new(),
-            };
-            let sun_moon = match observation.daily.first() {
-                Some(today) => {
-                    let offset = *observation.observed_at.offset();
-                    let fmt = |epoch: i64| {
-                        DateTime::from_timestamp(epoch, 0)
-                            .map(|t| t.with_timezone(&offset).format("%H:%M").to_string())
-                            .unwrap_or_else(|| "--:--".into())
-                    };
-                    let mut parts = Vec::new();
-                    if let Some((rise, set)) = today.sunrise.zip(today.sunset) {
-                        parts.push(tr_format!(
-                            "Sunrise {} · Sunset {}",
-                            "Gündoğumu {} · Günbatımı {}",
-                            fmt(rise),
-                            fmt(set)
-                        ));
-                    }
-                    if let Some((mrise, mset)) = today.moonrise.zip(today.moonset) {
-                        parts.push(tr_format!(
-                            "Moonrise {} · Moonset {}",
-                            "Aydoğumu {} · Aybatımı {}",
-                            fmt(mrise),
-                            fmt(mset)
-                        ));
-                    }
-                    if parts.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" · {}", parts.join(" · "))
-                    }
-                }
-                None => String::new(),
-            };
-            let mut extras = Vec::new();
-            if let Some(feel) = observation.feels_like_c {
-                extras.push(tr_format!("Feels {feel} °C", "Hissedilen {feel} °C"));
-            }
-            if let Some(hum) = observation.humidity_pct {
-                extras.push(tr_format!("Humidity {hum}%", "Nem %{hum}"));
-            }
-            if let Some(wind) = observation.wind_kmh {
-                extras.push(tr_format!("Wind {wind} km/h", "Rüzgâr {wind} km/sa"));
-            }
-            if let Some(uv) = observation.uv_index {
-                extras.push(format!("UV {uv}"));
-            }
-            let extra_text = if extras.is_empty() {
-                String::new()
-            } else {
-                format!(" · {}", extras.join(" · "))
-            };
-            let source = if location.is_some() {
-                "Open-Meteo"
-            } else {
-                tr!("Local data", "Yerel veri")
-            };
-            self.summary.set_text(&format!(
-                "{} · {} °C · {}{range}{extra_text}{sun_moon} · {source} · {}",
+            header.set_subtitle(&format!(
+                "{} · {} °C · {}",
                 observation.location,
                 observation.current_c,
-                observation.condition.label(),
-                observation.observed_at.format("%d.%m %H:%M"),
+                observation.condition.label()
             ));
+            weather_details(&self.details, observation, location.is_some());
         } else if let Some(location) = location {
-            self.summary.set_text(&tr_format!(
+            header.set_subtitle(&tr_format!(
                 "{} · Waiting for current weather",
                 "{} · Güncel hava durumu bekleniyor",
                 location.label()
             ));
         } else {
-            self.summary.set_text(tr!(
+            header.set_subtitle(tr!(
                 "Choose a city for automatic weather updates.",
                 "Otomatik hava durumu için şehir seç."
             ));
@@ -3062,6 +3149,7 @@ impl WeatherPanel {
             return false;
         };
         self.show(Some(&location), None);
+        self.enable_refresh(false);
         self.feedback.set_text(if ui.device_busy.get() {
             tr!(
                 "City selected. Weather will be sent after the Bluetooth operation finishes.",
@@ -3214,6 +3302,7 @@ fn start_city_weather_update(ui: &Rc<Ui>, target: BandSync, selection: WeatherSe
         };
         ui.device_busy.set(false);
         if ui.pending_weather_location.borrow().is_none() {
+            panel.enable_refresh(true);
             panel.feedback.set_text(&message);
             ui.status.set_text(&message);
         }
@@ -5449,6 +5538,36 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn weather_omits_missing_fields_and_keeps_zero_readings() {
+        let mut o: weather::Observation = serde_json::from_str(
+            r#"{
+            "location":"Test", "current_c":0, "condition":"clear",
+            "observed_at":"2026-01-01T12:00:00+03:00"
+        }"#,
+        )
+        .unwrap();
+        assert!(weather_fields(&o).is_empty());
+        o.low_c = Some(-4);
+        o.high_c = Some(2);
+        o.feels_like_c = Some(0);
+        o.humidity_pct = Some(80);
+        o.wind_kmh = Some(0);
+        o.uv_index = Some(0);
+        let fields = weather_fields(&o);
+        let values: Vec<_> = fields.iter().map(|(_, v)| v.as_str()).collect();
+        assert_eq!(
+            values,
+            [
+                "-4–2 °C",
+                "0 °C",
+                tr!("80%", "%80"),
+                tr!("0 km/h", "0 km/sa"),
+                "0"
+            ]
+        );
+    }
 
     #[test]
     fn heart_outcome_text_displays_band_error_code() {

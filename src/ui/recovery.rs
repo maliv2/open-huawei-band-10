@@ -429,6 +429,10 @@ pub(super) fn controls(ui: &Rc<Ui>, target: &BandSync) {
         },
     );
     target.features.append(&row);
+    ui.scan_button
+        .bind_property("sensitive", &activate_row, "sensitive")
+        .sync_create()
+        .build();
     target.features.append(&activate_row);
     target.features.append(&text(tr!(
         "Includes synced history and last confirmed settings. Encrypted with this computer’s keyring. Use Activate after factory reset when the band is on the QR setup screen.",
@@ -494,6 +498,13 @@ pub(super) fn prompt_activate(ui: Rc<Ui>, band: Band, feedback: gtk::Label) {
 }
 
 fn run_activate(ui: Rc<Ui>, b: Band, feedback: gtk::Label, backup: Option<PathBuf>) {
+    if has_band_link() {
+        feedback.set_text(tr!(
+            "The band is already connected.",
+            "Bileklik zaten bağlı."
+        ));
+        return;
+    }
     if ui.busy.get() || ui.device_busy.replace(true) {
         feedback.set_text(tr!(
             "Wait for the current operation to finish.",
