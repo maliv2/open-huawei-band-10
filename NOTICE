@@ -4,7 +4,8 @@ The Bluetooth Low Energy discovery name, Huawei packet framing, battery
 command, phone information, account-free setup (AccountRelated), connection status, locale settings, notification text fields, weather commands, live music
 acknowledgements, expanded capabilities and DataSync find-device commands
 (HuaweiState, HuaweiDataSyncFindDevice and DataSync, including work by Me7c7), display/date-format/wear-location/rotate-wrist/disconnect-alert/
-dnd-not-worn settings, user profile, and step goal are based on the public
+dnd-not-worn settings, user profile, step goal, and workout recovery duration
+(Workout and HuaweiWorkoutGbParser) are based on the public
 Gadgetbridge Huawei implementation.
 Gadgetbridge's Huawei source credits the Gadgetbridge contributors, including
 Damien Gaignon and Martin.JM, and is licensed under AGPL-3.0-or-later.

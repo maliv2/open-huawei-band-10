@@ -35,6 +35,8 @@ You'll need a Huawei Band 10 and a computer with Bluetooth LE. This independent 
 
 Open **Workouts** and select a session. The two charts below follow the same 40-minute run. Each point averages one minute of readings. A gap means there was no sample.
 
+Zone times estimate how long you spent in each heart rate zone using minute averages and the saved thresholds for the band, or the defaults if unavailable. Missing minutes and readings below the warm-up threshold are excluded. Sync **Workouts** again to retrieve recovery times for recent sessions. When the band reports a duration, the percentage shows how much of that interval has elapsed since the workout ended.
+
 <p align="center">
   <img src="docs/workout-en.png" width="520" alt="Workout details for a 5.80 km run with heart rate and blood oxygen charts from 08:10 to 08:50">
 </p>

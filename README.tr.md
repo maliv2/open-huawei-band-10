@@ -35,6 +35,8 @@ Huawei Band 10 ve Bluetooth LE destekli bir Linux bilgisayar gerekir. Bu bağım
 
 **Antrenmanlar** sekmesinden bir kayıt seç. Aşağıdaki iki grafik aynı 40 dakikalık koşuda nabzın ve kan oksijeninin nasıl değiştiğini gösteriyor. Her nokta bir dakikanın ortalamasıdır. Boşluklar o sırada ölçüm olmadığını gösterir.
 
+Bölge süreleri, dakikalık nabız ortalamaları ve bileklik için kaydedilen eşiklerle tahmin edilir. Kayıtlı eşik yoksa varsayılanlar kullanılır. Ölçüm olmayan dakikalar ve ısınma eşiğinin altındaki değerler hesaba katılmaz. Son antrenmanların toparlanma sürelerini almak için **Antrenmanlar** verilerini yeniden eşitle. Bileklik süre bildirdiğinde yüzde, bu sürenin antrenman bitiminden itibaren ne kadarının geçtiğini gösterir.
+
 <p align="center">
   <img src="docs/workout-tr.png" width="520" alt="5,80 kilometrelik açık hava koşusunda 08.10 ile 08.50 arasındaki nabız ve SpO₂ grafikleri">
 </p>

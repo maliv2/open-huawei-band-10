@@ -4303,6 +4303,11 @@ fn spin_row(
     (row, spin)
 }
 
+fn zone_key(band: &band::Band) -> String {
+    let identity = openssl::sha::sha256(band.address.to_string().as_bytes());
+    format!("heart_rate_zones.{}", hex::encode(identity))
+}
+
 fn render_heart_rate_zones(
     band: &band::Band,
     waiting: &Rc<Cell<bool>>,
@@ -4312,8 +4317,7 @@ fn render_heart_rate_zones(
     if !support.hr_zones {
         return;
     }
-    let identity = openssl::sha::sha256(band.address.to_string().as_bytes());
-    let pref_key = format!("heart_rate_zones.{}", hex::encode(identity));
+    let pref_key = zone_key(band);
     let saved: band::HeartRateZonesConfig = archive_path()
         .ok()
         .and_then(|path| archive::open(&path).ok())
@@ -4903,6 +4907,7 @@ fn start_pending_sync(ui: &Rc<Ui>) {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
+            let zones = zone_key(&band);
             let all = match request {
                 SyncRequest::All => {
                     let directory = current.path.parent().context(tr!(
@@ -4952,6 +4957,9 @@ fn start_pending_sync(ui: &Rc<Ui>) {
             };
             let mut db = archive::open(&current.path)?;
             let count = archive::save_activity(&mut db, &all.records)?;
+            if let Some(record) = all.records.iter().find(|r| workout::is_workout(r)) {
+                archive::set_preference(&db, &format!("workout_zones.{}", record.source), &zones)?;
+            }
             let mut message = tr_format!(
                 "Read {} health records, added or updated {count}.",
                 "{} sağlık kaydı okundu, {count} kayıt eklendi veya güncellendi.",
@@ -5076,7 +5084,11 @@ fn refresh(ui: &Rc<Ui>) {
             };
             let summary = history::dashboard_summary(samples, now.date_naive(), goal);
             let values = bar::readings(samples, now.date_naive(), &summary);
-            let sessions = workout::sessions(&rows);
+            let sessions = workout::sessions(&rows, |source| {
+                let key = archive::preference(&db, &format!("workout_zones.{source}")).ok()??;
+                let json = archive::preference(&db, &key).ok()??;
+                serde_json::from_str(&json).ok()
+            });
             Ok((rows, total, summary, values, sessions))
         },
         move |ui, (rows, total, summary, values, sessions)| {

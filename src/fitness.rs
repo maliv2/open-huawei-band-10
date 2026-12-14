@@ -721,7 +721,21 @@ fn workout_type_label(code: u8) -> &'static str {
     }
 }
 
+const RECOVERY_PREFIX: &str = " · Toparlanma ";
+
+pub fn workout_recovery_minutes(value: &str) -> Option<u16> {
+    let (_, duration) = value.rsplit_once(RECOVERY_PREFIX)?;
+    duration
+        .strip_suffix(" dk")?
+        .parse()
+        .ok()
+        .filter(|m| (1..=32767).contains(m))
+}
+
 pub fn display_workout(value: &str) -> String {
+    let value = value
+        .rsplit_once(RECOVERY_PREFIX)
+        .map_or(value, |(summary, _)| summary);
     if crate::i18n::turkish() {
         return value.to_owned();
     }
@@ -799,6 +813,16 @@ pub fn workout_total_record(data: &[u8], source: &str) -> Result<Option<Record>>
     }
     if let Some(load) = load {
         summary.push(format!("Yük {load}"));
+    }
+    // Workout totals 0x11 is a signed big-endian duration in minutes.
+    if let Some(minutes) = inner
+        .iter()
+        .find(|(tag, _)| *tag == 0x11)
+        .and_then(|(_, bytes)| <[u8; 2]>::try_from(*bytes).ok())
+        .map(i16::from_be_bytes)
+        .filter(|&minutes| minutes > 0)
+    {
+        summary.push(format!("Toparlanma {minutes} dk"));
     }
     Ok(Some(Record {
         source: source.into(),
@@ -1152,6 +1176,16 @@ mod tests {
         let rec = workout_total_record(&totals_pkt, "Test Band")?.context("missing workout")?;
         assert_eq!(rec.kind, BAND_WORKOUT_KIND);
         assert_eq!(rec.value, "Açık alan koşusu · 30 dk · 4500 m · 210 kcal");
+        assert_eq!(workout_recovery_minutes(&rec.value), None);
+        for (raw, expected) in [(0u16, None), (65535, None), (750, Some(750))] {
+            let mut inner = totals_inner.clone();
+            crate::hichain::tlv(&mut inner, 0x11, &raw.to_be_bytes());
+            let mut packet = Vec::new();
+            crate::hichain::tlv(&mut packet, 0x81, &inner);
+            let updated = workout_total_record(&packet, "Test Band")?.unwrap();
+            assert_eq!(workout_recovery_minutes(&updated.value), expected);
+            assert_eq!(display_workout(&updated.value), display_workout(&rec.value));
+        }
         Ok(())
     }
 }
