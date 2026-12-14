@@ -9,6 +9,11 @@ Sync your Huawei Band 10 over Bluetooth, explore your sleep and workouts, and co
   <br><em>Today in dark mode with the sleep timeline and daily totals. All screenshots use sample data.</em>
 </p>
 
+<p align="center">
+  <img src="docs/panel-en.png" width="480" alt="Omarchy panel showing Band 10 battery, six daily readings and a breakdown of sleep stages">
+  <br><em>Click the band icon at the top right of the Omarchy bar to check your sleep or start a heart rate or stress measurement.</em>
+</p>
+
 ## Get started
 
 You'll need a Huawei Band 10 and a computer with Bluetooth LE. This independent project is unaffiliated with Huawei.

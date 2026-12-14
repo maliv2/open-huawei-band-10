@@ -9,6 +9,11 @@ Huawei Band 10’unu Bluetooth üzerinden Linux’a bağla. Uykunu ve antrenmanl
   <br><em>Koyu temada Bugün ekranı, uyku evreleri ve günlük toplamlar. Tüm görsellerde örnek veriler kullanıldı.</em>
 </p>
 
+<p align="center">
+  <img src="docs/panel-tr.png" width="480" alt="Omarchy panelinde Band 10 pil seviyesi, altı günlük gösterge ve uyku evrelerinin dağılımı">
+  <br><em>Omarchy’de sağ üstteki bileklik simgesine tıklayarak uyku evrelerini inceleyebilir, nabız veya stres ölçümü başlatabilirsin.</em>
+</p>
+
 ## İlk kurulum
 
 Huawei Band 10 ve Bluetooth LE destekli bir Linux bilgisayar gerekir. Bu bağımsız projenin Huawei ile resmî bir bağlantısı yoktur.
