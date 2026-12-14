@@ -6,7 +6,7 @@ Huawei Band 10’unu Bluetooth üzerinden Linux’a bağla. Uykunu ve antrenmanl
 
 <p align="center">
   <img src="docs/today-tr.png" width="560" alt="Bugün ekranında 12.569 adım, 7 saat 15 dakika uyku, uyku evreleri ve yüzde 78 pil">
-  <br><em>Koyu temada Bugün ekranı. Tüm görsellerde örnek veriler kullanıldı.</em>
+  <br><em>Koyu temada Bugün ekranı, uyku evreleri ve günlük toplamlar. Tüm görsellerde örnek veriler kullanıldı.</em>
 </p>
 
 ## İlk kurulum

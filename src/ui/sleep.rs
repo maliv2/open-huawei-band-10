@@ -323,10 +323,9 @@ fn averages(card: &gtk::Box, values: [Option<SleepAverage>; 3], report: &mut Vec
 
 pub(super) fn content(card: &gtk::Box, summary: &history::TodaySummary) -> String {
     let Some(plot) = Timeline::new(&summary.timeline) else {
-        card.append(&gtk::Label::new(Some(tr!(
-            "No sleep recorded yet",
-            "Henüz uyku kaydı yok"
-        ))));
+        let empty = gtk::Label::new(Some(tr!("No sleep recorded yet", "Henüz uyku kaydı yok")));
+        empty.set_vexpand(true);
+        card.append(&empty);
         return String::new();
     };
     let stamp = |t| {

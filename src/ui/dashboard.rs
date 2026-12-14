@@ -162,6 +162,7 @@ fn tile(
         .tooltip_text(tooltip)
         .build();
     button.add_css_class("tile");
+    button.set_vexpand(true);
     button.add_css_class(metric.tone());
     let weak = Rc::downgrade(ui);
     button.connect_clicked(move |_| {
@@ -306,6 +307,8 @@ pub(super) fn render(ui: &Rc<Ui>, s: &history::TodaySummary, total: i64) {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let fraction = steps as f64 / f64::from(goal);
         let pct = (fraction * 100.).round();
+        row.set_vexpand(true);
+        row.set_valign(gtk::Align::Center);
         row.append(&Metric::Steps.icon(20));
         row.append(&text(&tr_format!(
             "Step goal · {goal}",
@@ -322,6 +325,8 @@ pub(super) fn render(ui: &Rc<Ui>, s: &history::TodaySummary, total: i64) {
     }
     let extras = gtk::Box::new(gtk::Orientation::Horizontal, 14);
     extras.set_homogeneous(true);
+    extras.set_vexpand(true);
+    extras.set_valign(gtk::Align::Center);
     let add = |metric: Metric, name: &str, value: String| {
         let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
         let label = gtk::Label::new(Some(name));
@@ -366,7 +371,8 @@ pub(super) fn render(ui: &Rc<Ui>, s: &history::TodaySummary, total: i64) {
     ));
     footer.add_css_class("dim-label");
     footer.add_css_class("caption");
-    footer.set_halign(gtk::Align::Center);
+    footer.set_vexpand(true);
+    footer.set_xalign(0.5);
     ui.today_content.append(&footer);
 }
 

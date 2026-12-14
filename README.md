@@ -6,7 +6,7 @@ Sync your Huawei Band 10 over Bluetooth, explore your sleep and workouts, and co
 
 <p align="center">
   <img src="docs/today-en.png" width="560" alt="Today shows 12,569 steps, 7 hours 15 minutes of sleep, a sleep timeline and 78% battery">
-  <br><em>Today in light mode. All screenshots use sample data.</em>
+  <br><em>Today in dark mode with the sleep timeline and daily totals. All screenshots use sample data.</em>
 </p>
 
 ## Get started
