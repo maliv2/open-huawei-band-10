@@ -7,8 +7,9 @@ use std::{io::Write, time::Instant};
 pub(super) struct Bar {
     enabled: Cell<bool>,
     pub battery: Cell<Option<u8>>,
-    pub heart: RefCell<glib::WeakRef<gtk::Button>>,
-    pub stress: RefCell<glib::WeakRef<gtk::Button>>,
+    // None until the selected band reports live measurement support.
+    pub calibration: Cell<Option<bool>>,
+    pub stop: RefCell<Option<Arc<AtomicBool>>>,
     readings: RefCell<Value>,
     pending: Cell<Option<(&'static str, Instant)>>,
     active: Cell<Option<&'static str>>,
@@ -83,8 +84,7 @@ pub(super) fn readings(
 impl Bar {
     pub fn reset_target(&self) {
         self.battery.take();
-        self.heart.take();
-        self.stress.take();
+        self.calibration.take();
         self.pending.take();
         self.result.take();
     }
@@ -137,15 +137,18 @@ impl Bar {
     }
 
     pub fn tick(&self, ui: &Rc<Ui>) {
-        if !self.enabled.get() {
-            return;
-        }
         self.publish();
         let Some((key, since)) = self.pending.get() else {
             return;
         };
         if since.elapsed() > Duration::from_secs(90) {
             self.pending.take();
+            if matches!(key, "heart" | "stress") {
+                ui.measurement.set_text(tr!(
+                    "Measurement request expired.",
+                    "Ölçüm isteğinin süresi doldu."
+                ));
+            }
             self.result.set(Some((key, false, Instant::now())));
             self.publish();
             return;
@@ -159,24 +162,24 @@ impl Bar {
             return;
         }
         self.pending.take();
-        if ui.sync_target.borrow().is_none() || ui.archive.borrow().is_none() {
-            self.result.set(Some((key, false, Instant::now())));
-            self.publish();
-            return;
-        }
-        match key {
-            "heart" | "stress" => {
-                let button = if key == "heart" {
-                    &self.heart
-                } else {
-                    &self.stress
-                };
-                if let Some(button) = button.borrow().upgrade() {
-                    button.emit_clicked();
-                } else {
-                    self.result.set(Some((key, false, Instant::now())));
-                    self.publish();
+        let band = ui
+            .sync_target
+            .borrow()
+            .as_ref()
+            .map(|target| target.band.clone())
+            .filter(|_| ui.archive.borrow().is_some());
+        match (key, band, self.calibration.get()) {
+            ("heart", Some(band), Some(_)) => measure_heart(ui.clone(), band),
+            ("stress", Some(band), Some(calibrate)) => measure_stress(ui.clone(), band, calibrate),
+            ("heart" | "stress", _, _) | (_, None, _) => {
+                if matches!(key, "heart" | "stress") {
+                    ui.measurement.set_text(tr!(
+                        "Live measurement unavailable. Connect the band and sync all.",
+                        "Canlı ölçüm kullanılamıyor. Bilekliği bağla ve tümünü eşitle."
+                    ));
                 }
+                self.result.set(Some((key, false, Instant::now())));
+                self.publish();
             }
             _ => {
                 self.start(key);
@@ -197,22 +200,31 @@ pub(super) fn command(ui: &Rc<Ui>, key: Option<&str>) {
     let bar = &ui.bar;
     ui.window.set_hide_on_close(true);
     bar.enabled.set(true);
+    request(ui, key);
+}
+
+pub(super) fn request(ui: &Rc<Ui>, key: Option<&str>) {
+    let bar = &ui.bar;
     let keys = ["heart", "stress", "oxygen", "sleep", "steps", "calories"];
     if let Some(metric) = keys.into_iter().find(|&k| Some(k) == key) {
         if bar.active.get() == Some(metric) && matches!(metric, "heart" | "stress") {
-            let button = if metric == "heart" {
-                &bar.heart
-            } else {
-                &bar.stress
-            };
-            if let Some(button) = button.borrow().upgrade() {
-                button.emit_clicked();
+            if let Some(stop) = bar.stop.borrow().as_ref() {
+                stop.store(true, Ordering::Relaxed);
             }
         } else if bar.pending.get().is_some_and(|p| p.0 == metric) {
             bar.pending.take();
+            if matches!(metric, "heart" | "stress") {
+                ui.measurement.set_text("");
+            }
         } else if bar.pending.get().is_none() && bar.active.get() != Some(metric) {
             bar.result.set(None);
             bar.pending.set(Some((metric, Instant::now())));
+            if matches!(metric, "heart" | "stress") {
+                ui.measurement.set_text(tr!(
+                    "Measurement queued. Click again to cancel.",
+                    "Ölçüm sırada. İptal etmek için tekrar tıkla."
+                ));
+            }
         }
     }
     bar.tick(ui);

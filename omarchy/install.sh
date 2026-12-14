@@ -16,7 +16,7 @@ for id in "$plugin" "$panel"; do
   if [[ $id == "$plugin" ]]; then
     install -m644 "$src"/{BarWidget.qml,manifest.json} "$dest/"
   else
-    install -m644 "$src"/{BandButton.qml,BandPanel.qml,band.png} "$dest/"
+    install -m644 "$src"/{BandButton.qml,BandPanel.qml,band.png,open.png} "$dest/"
     install -m644 "$src/panel.json" "$dest/manifest.json"
   fi
   omarchy plugin validate "$dest"

@@ -6,13 +6,13 @@ A Linux desktop companion for Huawei Band 10 built with Rust, GTK 4 and libadwai
 
 ## Today
 
-Select a reading to open **Health** at the matching chart when available. Select the band image to open **Band**. The battery level comes from the last successful battery reading during a full sync. A dash means no reading is available. **Workouts** and **Health** share the same date range.
+Select **Heart rate** or **Stress** to start a live measurement. Select the same tile again to stop or cancel a queued request. Other readings open **Health** at the matching chart when available. Select the band image to open **Band**. The battery level comes from the last successful battery reading during a full sync. A dash means no reading is available. **Workouts** and **Health** share the same date range.
 
-**Sleep stages** plots local time from left to right. Block widths show elapsed time. Gaps have no recording. Hover over the chart or focus it and use the arrow keys to inspect a stage. The totals include recorded naps and exclude awake time. Today includes the continuous part of the night before midnight. Health charts still split sleep by calendar day.
+**Sleep stages** plots local time from left to right. Block widths show elapsed time. Gaps have no recording. Hover over the chart or focus it and use the arrow keys to inspect a stage. The totals include recorded naps and exclude awake time. Today skips awake time before the first sleep stage of each recording and includes the continuous part of the night before midnight. Health charts still split sleep by calendar day.
 
 Average sleeping heart rate, HRV and SpO₂ use TruSleep session values when available, weighted by recorded sleep duration. Without a device average, heart rate and SpO₂ use samples recorded during sleep. Hover over a value for its source. Missing stages and unavailable averages are hidden. TruSleep summaries treat `4294967295` as missing. “HRV relative to baseline” stays raw until its unit is confirmed.
 
-[Light theme preview with sample data](docs/today-en.png) · [Dark theme preview in Turkish](docs/today-tr.png)
+[Light theme preview with sample data](docs/today-en.png) · [Dark theme preview in Turkish](docs/today-tr.png) · [Omarchy panel with sample data](docs/panel-tr.png)
 
 ## Downloads
 
@@ -49,7 +49,7 @@ The band can reject an encrypted HiChain session while Bluetooth stays connected
 
 On Omarchy with Quickshell, quit any running copy with Ctrl+Q and run `./omarchy/install.sh` from this checkout. It installs the release binary in `~/.local/bin` and places the six readings after the weather and a band icon next to FreeBuds when available. The widget starts the app in the background and uses the existing auto-sync preference. Closing the window hides it. Ctrl+Q quits the app.
 
-- Click the band icon for the last synced battery level and six color controls. Hover over the moon or open the panel for light, deep, REM, awake and nap durations. The daily total includes naps and excludes awake time. Missing stages appear as dashes.
+- Click the band icon for the last synced battery level and six color controls. Hover over the moon or open the panel for light, deep, REM, awake and nap durations. The daily total includes naps and excludes awake time. The panel shows each stage’s share of recorded time in one colored bar. Missing stages appear as dashes. The connection dot turns red when disconnected. Select the arrow to open the app.
 - Use **Today → Copy sleep summary** to copy each stage’s start, end and duration with its timestamped readings in chronological order. Heart rate, SpO₂ and other measurements keep their original times. TruSleep session averages and sleep scores appear separately. When individual HRV samples are unavailable, the app does not fill in minutes with the average. Device fields with unconfirmed units are marked as raw. The button resets three seconds after the last click. A clipboard manager may retain this health data.
 - Click the heart or brain to measure heart rate or stress. Click again to stop or cancel a queued request.
 - Click the droplet, footprint or flame to sync activity including recorded SpO₂, steps and active calories. Click the moon to sync sleep and TruSleep.

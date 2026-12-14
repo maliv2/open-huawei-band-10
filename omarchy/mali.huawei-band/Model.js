@@ -37,3 +37,12 @@ function stageLabel(values, index, format) {
   const minutes = values && Array.isArray(values.stages) ? values.stages[index] : null
   return valid(minutes, 1500) ? label("sleep", minutes, format) : "–"
 }
+
+function stageShares(values) {
+  const durations = stages.map((_, index) => {
+    const n = values && Array.isArray(values.stages) ? values.stages[index] : null
+    return valid(n, 1500) ? n : 0
+  })
+  const total = durations.reduce((sum, n) => sum + n, 0)
+  return durations.map(n => total ? n / total : 0)
+}

@@ -161,6 +161,15 @@ pub fn dashboard_summary(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> 
         }
     }
     spans.reverse();
+    // Keep wakefulness only after sleep has begun in this continuous recording.
+    let mut previous_end = None;
+    spans.retain(|span| {
+        if span.stage == 3 && previous_end != Some(span.start) {
+            return false;
+        }
+        previous_end = Some(span.end);
+        true
+    });
     out.stages = [0; 5];
     for span in &spans {
         out.stages[span.stage] += span.end - span.start;
@@ -556,6 +565,26 @@ mod tests {
                 Some(SleepAverage::TruSleep(97))
             ]
         );
+    }
+
+    #[test]
+    fn dashboard_skips_leading_awake_time_but_keeps_interruptions() {
+        let t = midnight();
+        let day = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+        let mut rows = vec![
+            sample(BAND_TRUSLEEP_KIND, "4", t - 240, t + 240),
+            sample(BAND_TRUSLEEP_KIND, "1", t + 240, t + 900),
+            sample(BAND_TRUSLEEP_KIND, "4", t + 900, t + 960),
+            sample(BAND_TRUSLEEP_KIND, "3", t + 960, t + 1800),
+            sample(BAND_TRUSLEEP_KIND, "4", t + 3600, t + 3660),
+            sample(BAND_TRUSLEEP_KIND, "5", t + 3660, t + 3960),
+        ];
+        normalize_sleep(&mut rows, t - 86400, t + 86400);
+        let s = dashboard_summary(&rows, day, None);
+        assert_eq!(s.timeline[0].start, t + 240);
+        assert_eq!(s.stages, [660, 840, 0, 60, 300]);
+        assert_eq!(s.sleep_seconds, 1800);
+        assert_eq!(today_summary(&rows, day, None).stages[3], 360);
     }
 
     #[test]

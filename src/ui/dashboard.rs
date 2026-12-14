@@ -26,29 +26,38 @@ pub(super) fn update_battery(row: &gtk::Box, level: Option<u8>) {
         .content_height(16)
         .valign(gtk::Align::Center)
         .build();
-    icon.add_css_class(if level.is_some_and(|p| p <= 15) {
-        "pulse"
-    } else {
-        "steps"
-    });
     icon.set_draw_func(move |widget, c, _, _| {
+        let rounded = |x: f64, y: f64, w: f64, h: f64, radius: f64| {
+            let r = radius.min(w / 2.);
+            let q = std::f64::consts::FRAC_PI_2;
+            c.new_sub_path();
+            c.arc(x + w - r, y + r, r, -q, 0.);
+            c.arc(x + w - r, y + h - r, r, 0., q);
+            c.arc(x + r, y + h - r, r, q, 2. * q);
+            c.arc(x + r, y + r, r, 2. * q, 3. * q);
+            c.close_path();
+        };
         let color = widget.color();
-        c.set_source_rgb(
+        c.set_source_rgba(
             color.red().into(),
             color.green().into(),
             color.blue().into(),
+            0.65,
         );
-        c.set_line_width(1.5);
-        c.rectangle(1., 1., 25., 14.);
+        c.set_line_width(1.25);
+        rounded(1., 1.5, 25., 13., 3.5);
         let _ = c.stroke();
-        c.rectangle(27., 5., 2., 6.);
-        c.rectangle(
-            3.,
-            3.,
-            21. * f64::from(level.unwrap_or_default()) / 100.,
-            10.,
-        );
+        rounded(27.5, 5.5, 2.5, 5., 1.);
         let _ = c.fill();
+        if let Some(p) = level.filter(|p| *p > 0) {
+            if p <= 15 {
+                c.set_source_rgb(1., 0.46, 0.53);
+            } else {
+                c.set_source_rgb(0.38, 0.87, 0.75);
+            }
+            rounded(3., 3.5, 21. * f64::from(p) / 100., 9., 1.5);
+            let _ = c.fill();
+        }
     });
     row.append(&icon);
     let label = gtk::Label::new(Some(
@@ -135,19 +144,33 @@ fn tile(
     caption.add_css_class("dim-label");
     caption.add_css_class("caption");
     col.append(&caption);
+    let measurement = match metric {
+        Metric::Pulse => Some("heart"),
+        Metric::Stress => Some("stress"),
+        _ => None,
+    };
+    let tooltip = if measurement.is_some() {
+        tr_format!(
+            "Measure {title} · Click again to stop or cancel",
+            "{title} ölç · Durdurmak veya iptal etmek için tekrar tıkla"
+        )
+    } else {
+        tr_format!("Health history · {title}", "Sağlık geçmişi · {title}")
+    };
     let button = gtk::Button::builder()
         .child(&col)
-        .tooltip_text(tr_format!(
-            "Health history · {title}",
-            "Sağlık geçmişi · {title}"
-        ))
+        .tooltip_text(tooltip)
         .build();
     button.add_css_class("tile");
     button.add_css_class(metric.tone());
     let weak = Rc::downgrade(ui);
     button.connect_clicked(move |_| {
         if let Some(ui) = weak.upgrade() {
-            open_chart(&ui, metric)
+            if measurement.is_some() {
+                bar::request(&ui, measurement);
+            } else {
+                open_chart(&ui, metric)
+            }
         }
     });
     button

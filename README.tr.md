@@ -8,13 +8,13 @@ Uygulama İngilizce açılır. Sağ üstteki dişliden (**Settings / Ayarlar**) 
 
 ## Bugün
 
-Bir ölçüme tıklayınca **Sağlık** sekmesinde varsa ilgili grafik açılır. Bileklik görseline tıklayarak **Bileklik** ayarlarına geçebilirsin. Pil yüzdesi tam eşitleme sırasında alınan son başarılı okumayı gösterir. Çizgi, ölçüm bulunmadığı anlamına gelir. **Antrenmanlar** ve **Sağlık** aynı tarih aralığını kullanır.
+**Nabız** veya **Stres** kartına tıklayınca canlı ölçüm başlar. Tekrar tıklayarak ölçümü durdurabilir veya sıradaki isteği iptal edebilirsin. Diğer kartlara tıklayınca **Sağlık** sekmesinde varsa ilgili grafik açılır. Bileklik görseline tıklayarak **Bileklik** ayarlarına geçebilirsin. Pil yüzdesi tam eşitleme sırasında alınan son başarılı okumayı gösterir. Çizgi, ölçüm bulunmadığı anlamına gelir. **Antrenmanlar** ve **Sağlık** aynı tarih aralığını kullanır.
 
-**Uyku evreleri** grafiğinde her renkli bölümün genişliği o evrenin süresini gösterir. Boşluklarda kayıt yoktur. Fareyle grafiğin üzerinde gezinerek veya grafiğe odaklanıp ok tuşlarını kullanarak evreleri inceleyebilirsin. Toplam uykuya varsa şekerleme eklenir, uyanık süre eklenmez. Bugün ekranı gece yarısından önce başlayan kesintisiz uykunun tamamını gösterir.
+**Uyku evreleri** grafiğinde her renkli bölümün genişliği o evrenin süresini gösterir. Boşluklarda kayıt yoktur. Fareyle grafiğin üzerinde gezinerek veya grafiğe odaklanıp ok tuşlarını kullanarak evreleri inceleyebilirsin. Toplam uykuya varsa şekerleme eklenir, uyanık süre eklenmez. Bugün ekranı her kayıtta ilk uyku evresinden önceki uyanıklığı gizler. Gece yarısından önce başlayan kesintisiz uykunun tamamını gösterir.
 
 Uykudaki ortalama kalp atış hızı (KAH), HRV ve SpO₂ için TruSleep oturum ortalamaları uyku süresine göre ağırlıklandırılır. Bileklik KAH veya SpO₂ ortalamasını vermediğinde uyku sırasında kaydedilen ölçümler kullanılır. Kaynağı görmek için değerin üzerinde bekle. Kaydı olmayan evreler ve hesaplanamayan ortalamalar gizlenir. TruSleep özetlerinde `4294967295` eksik veri olarak değerlendirilir. “Referansa göre HRV” alanı, birimi doğrulanana kadar ham değer olarak gösterilir.
 
-[Örnek verilerle koyu tema önizlemesi](docs/today-tr.png) · [İngilizce açık tema önizlemesi](docs/today-en.png)
+[Örnek verilerle koyu tema önizlemesi](docs/today-tr.png) · [İngilizce açık tema önizlemesi](docs/today-en.png) · [Örnek verilerle Omarchy paneli](docs/panel-tr.png)
 
 ## İndir
 
@@ -36,7 +36,7 @@ Debian ve Ubuntu'da geliştirme için güncel Rust, bir C derleyicisi, `pkg-conf
 
 Quickshell kullanan Omarchy’de açık uygulamayı Ctrl+Q ile kapatıp proje dizininde `./omarchy/install.sh` çalıştır. Betik uygulamayı `~/.local/bin` altına kurar ve altı göstergeyi hava durumunun sağına, bileklik simgesini de varsa FreeBuds simgesinin yanına ekler. Eklenti uygulamayı arka planda başlatır ve mevcut otomatik eşitleme ayarını kullanır. Pencereyi kapatınca uygulama gizlenir. Ctrl+Q ile uygulamadan çıkabilirsin.
 
-- Bileklik simgesine tıklayınca son eşitlemedeki pil düzeyi ve altı renkli düğme görünür. Panelde ve ay simgesinin üzerinde hafif uyku, derin uyku, REM, uyanıklık ve şekerleme süreleri yer alır. Günlük toplam şekerlemeyi içerir, uyanık süreyi dışarıda tutar. Kayıt bulunmayan evreler çizgiyle gösterilir.
+- Bileklik simgesine tıklayınca son eşitlemedeki pil düzeyi ve altı renkli düğme görünür. Panelde ve ay simgesinin üzerinde hafif uyku, derin uyku, REM, uyanıklık ve şekerleme süreleri yer alır. Günlük toplam şekerlemeyi içerir, uyanık süreyi dışarıda tutar. Paneldeki renkli çubuk, her evrenin kayıtlı süre içindeki payını gösterir. Kayıt bulunmayan evreler çizgiyle gösterilir. Bağlantı kesildiğinde sol üstteki nokta kırmızıya döner. Sağ üstteki ok uygulamayı açar.
 - **Bugün → Uyku özetini kopyala** ile evrelerin başlangıç ve bitiş saatlerini, sürelerini ve her evredeki kayıtları zaman sırasıyla alabilirsin. KAH, SpO₂ ve diğer ölçümler kendi kayıt saatleriyle listelenir. TruSleep oturum ortalamaları ve uyku puanı ayrı gösterilir. Tekil HRV ölçümü yoksa ortalama HRV dakikalara dağıtılmaz. Birimi doğrulanmamış cihaz alanları ham değer olarak işaretlenir. “Kopyalandı” yazısı son tıklamadan üç saniye sonra kaybolur. Sağlık verileri pano geçmişinde kalabilir.
 - Kalbe tıklayınca nabız, beyin simgesine tıklayınca stres ölçülür. Tekrar tıklayarak durdurabilir veya sıradaki isteği iptal edebilirsin.
 - Damla, ayak izi ve alev simgeleri kayıtlı SpO₂, adım ve aktif kalori verilerini eşitler. Ay simgesi uyku ve TruSleep kayıtlarını eşitler.
@@ -97,7 +97,7 @@ Bluetooth bağlıyken bileklik şifreli HiChain oturumunu reddedebilir. Uygulama
 
 Bileklik bağlıyken PC'deki MPRIS destekli oynatıcıyı (oynat/duraklat, destekliyorsa sonraki/önceki) ve PipeWire (`wpctl`) üzerinden sistem sesini **manuel oturum başlatmadan** doğrudan bileklikteki Müzik ekranından yönetebilirsin. **Bileklik → Müzik kontrolü** altındaki isteğe bağlı alanlar yalnızca elle deneme parçası göndermek içindir.
 
-**Bileklik → Nabız ölçümü** bölümünde **Nabzı ölç** düğmesi tek seferlik canlı nabız ölçümü yapar; **Stres ölçümü** bölümündeki **Stres ölç** düğmesi ise bileklik takılı ve hareketsizken ~40 saniye boyunca RRI/HRV verisi toplayarak stres puanını (1–99) hesaplar, Sağlık arşivine kaydeder ve bilekliğin stres kalibrasyonunu (`0x20/0x09`) günceller. **Durdur** ile ölçümü erken sonlandırabilirsin.
+**Bugün → Nabız** kartı tek seferlik canlı nabız ölçümü yapar. **Stres** kartı ise bileklik takılı ve hareketsizken ~40 saniye boyunca RRI/HRV verisi toplayarak stres puanını (1–99) hesaplar, Sağlık arşivine kaydeder ve bilekliğin stres kalibrasyonunu (`0x20/0x09`) günceller. Aynı karta tekrar tıklayarak ölçümü erken sonlandırabilirsin.
 
 **Kadranlar** sekmesinde yüklü ve etkin kadranları görebilirsin. Etkin olmayan özel kadranları bu sekmeden silebilirsin.
 

@@ -39,7 +39,8 @@ Column {
       Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         width: root.dp(7); height: width; radius: width / 2
-        color: root.snapshot.connected ? root.colors[4] : root.subtle
+        color: root.snapshot.connected ? root.colors[4] : root.colors[0]
+        Accessible.name: root.t(root.snapshot.connected ? "connected" : "offline")
       }
       Label {
         text: "HUAWEI Band 10"
@@ -47,11 +48,16 @@ Column {
         font.weight: Font.DemiBold
       }
     }
-    Label {
+    Image {
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      color: launch.containsMouse ? root.ink : root.subtle
-      text: root.t("app") + "  ↗"
+      source: Qt.resolvedUrl("open.png")
+      width: root.dp(25); height: width
+      mipmap: true
+      opacity: launch.containsMouse ? 1 : 0.85
+      Accessible.role: Accessible.Button
+      Accessible.name: root.t("app")
+      Accessible.onPressAction: root.openApp()
       MouseArea {
         id: launch
         anchors.fill: parent
@@ -171,11 +177,23 @@ Column {
       text: root.t("sleepShort") + (root.sleep ? "  ·  " + Qt.locale(Commons.I18n.formatLocale).toString(new Date(root.sleep.stamp + "T12:00"), "dd.MM.yyyy") : "")
       font.weight: Font.DemiBold
     }
-    Label {
-      anchors.right: parent.right
-      text: root.snapshot.connected ? root.t("connected") : root.t("offline")
-      color: root.subtle
-      font.pixelSize: root.dp(11)
+  }
+  Rectangle {
+    width: parent.width
+    height: root.dp(5)
+    color: Qt.alpha(root.ink, 0.1)
+    Row {
+      anchors.fill: parent
+      Repeater {
+        model: Model.stageShares(root.values)
+        delegate: Rectangle {
+          required property real modelData
+          required property int index
+          width: parent.width * modelData
+          height: parent.height
+          color: root.phaseColors[index]
+        }
+      }
     }
   }
   Row {
@@ -187,15 +205,9 @@ Column {
         required property int index
         width: parent.width / 5
         spacing: root.dp(4)
-        Rectangle {
-          anchors.horizontalCenter: parent.horizontalCenter
-          color: root.phaseColors[parent.index]
-          width: parent.width - root.dp(4); height: root.dp(3); radius: height / 2
-          opacity: duration.text === "–" ? 0.2 : 1
-        }
         Label {
           anchors.horizontalCenter: parent.horizontalCenter
-          color: root.subtle
+          color: duration.text === "–" ? root.subtle : root.phaseColors[parent.index]
           font.pixelSize: root.dp(10)
           text: root.t(parent.modelData)
         }

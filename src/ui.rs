@@ -68,6 +68,7 @@ pub(crate) struct Ui {
     workouts: gtk::Box,
     history: gtk::DropDown,
     today_content: gtk::Box,
+    measurement: gtk::Label,
     today_status: gtk::Label,
     battery: gtk::Box,
     find_phone_dialog: RefCell<Option<adw::AlertDialog>>,
@@ -619,6 +620,10 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     today_header.append(&today_sync_button);
     today.append(&today_header);
 
+    let measurement = text("");
+    measurement.set_visible(false);
+    measurement.connect_label_notify(|label| label.set_visible(!label.text().is_empty()));
+    today.append(&measurement);
     let today_content = gtk::Box::new(gtk::Orientation::Vertical, 14);
     today_content.append(&text(tr!(
         "Opening local archive…",
@@ -696,6 +701,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         workouts,
         history,
         today_content,
+        measurement,
         today_status,
         battery: dashboard::battery(None),
         find_phone_dialog: RefCell::new(None),
@@ -1378,6 +1384,7 @@ fn scan(ui: &Rc<Ui>) {
         retry.remove();
     }
     ui.bar.reset_target();
+    ui.measurement.set_text("");
     dashboard::update_battery(&ui.battery, None);
     ui.sync_target.replace(None);
     clear(&ui.watchfaces);
@@ -2101,20 +2108,11 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     }
     container.append(&quick_card);
 
-    ui.bar.heart.take();
-    ui.bar.stress.take();
-    if features.live_heart_rate {
-        let live_card = section_card();
-        render_live_heart_rate(ui, band, &live_card);
-        live_card.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        render_live_stress(
-            ui,
-            band,
-            &live_card,
-            features.measurement_support.auto_stress,
-        );
-        container.append(&live_card);
-    }
+    ui.bar.calibration.set(
+        features
+            .live_heart_rate
+            .then_some(features.measurement_support.auto_stress),
+    );
 
     if features.measurement_support.weather {
         let weather_card = section_card();
@@ -2458,139 +2456,98 @@ fn heart_outcome_text(outcome: band::HeartOutcome) -> String {
     }
 }
 
-fn render_live_heart_rate(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box) {
-    let heading = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    heading.append(&chart::Metric::Pulse.icon(24));
-    heading.append(&text(tr!("Heart rate measurement", "Nabız ölçümü")));
-    heading.add_css_class("title-3");
-    container.append(&heading);
-    let hint = text(tr!(
-        "Measures live heart rate while worn. If a live signal cannot be read, the app falls back to the latest recorded sample from the past 30 minutes.",
-        "Bileklik takılıyken anlık nabzı ölçer. Geçerli canlı sinyal alınamazsa son 30 dakikanın kayıtlı nabız örneğini gösterir."
+fn measure_heart(ui: Rc<Ui>, band: band::Band) {
+    ui.device_busy.set(true);
+    let readout = ui.measurement.clone();
+    ui.bar.start("heart");
+    let stop = Arc::new(AtomicBool::new(false));
+    let progress = Arc::new(Mutex::new(band::HeartProgress::default()));
+    ui.bar.stop.replace(Some(stop.clone()));
+    readout.set_text(tr!(
+        "Measuring heart rate… 0 sec · 0 valid beats",
+        "Nabız ölçülüyor… 0 sn · 0 geçerli atım"
     ));
-    hint.add_css_class("dim-label");
-    container.append(&hint);
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let readout = text(tr!("Ready to measure", "Ölçüm hazır"));
-    readout.set_hexpand(true);
-    row.append(&readout);
-    let start = gtk::Button::with_label(tr!("Measure heart rate", "Nabzı ölç"));
-    ui.bar.heart.replace(start.downgrade());
-    row.append(&start);
-    container.append(&row);
-
-    let weak_ui = Rc::downgrade(ui);
-    let band = band.clone();
-    let active = Rc::new(RefCell::<Option<Arc<AtomicBool>>>::new(None));
-    start.connect_clicked(move |button| {
-        if let Some(stop) = active.borrow().as_ref() {
-            stop.store(true, Ordering::Relaxed);
-            button.set_sensitive(false);
-            return;
+    let started = std::time::Instant::now();
+    let update_readout = readout.clone();
+    let update_progress = progress.clone();
+    let refresh_timer = glib::timeout_add_local(Duration::from_millis(250), move || {
+        let state = *update_progress.lock().unwrap();
+        let text = if state.restarting {
+            tr!(
+                "No signal. Restarting measurement…",
+                "Sinyal yok, ölçüm yeniden başlatılıyor…"
+            )
+            .into()
+        } else {
+            tr_format!(
+                "Measuring heart rate… {} sec · {} valid beats",
+                "Nabız ölçülüyor… {} sn · {} geçerli atım",
+                started.elapsed().as_secs(),
+                state.valid_beats
+            )
+        };
+        if update_readout.text().as_str() != text {
+            update_readout.set_text(&text);
         }
-        let Some(ui) = weak_ui.upgrade() else { return };
-        if ui.device_busy.replace(true) {
-            readout.set_text(tr!(
-                "A Bluetooth operation is in progress.",
-                "Bluetooth işlemi sürüyor."
-            ));
-            return;
-        }
-        ui.bar.start("heart");
-        let stop = Arc::new(AtomicBool::new(false));
-        let progress = Arc::new(Mutex::new(band::HeartProgress::default()));
-        active.replace(Some(stop.clone()));
-        button.set_label(tr!("Stop", "Durdur"));
-        readout.set_text(tr!(
-            "Measuring… 0 sec · 0 valid beats",
-            "Ölçülüyor… 0 sn · 0 geçerli atım"
+        glib::ControlFlow::Continue
+    });
+    let band_name = band.name.clone();
+    glib::spawn_future_local(async move {
+        let response = gio::spawn_blocking(move || -> Result<band::HeartOutcome> {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            let outcome = runtime.block_on(band::measure_heart_rate(band, progress, stop))?;
+            if let band::HeartOutcome::Measured { bpm, at, .. } = outcome {
+                let path = archive_path()?;
+                let mut db = archive::open(&path).with_context(|| {
+                    tr_format!(
+                        "Measured {bpm} bpm but could not open the archive.",
+                        "{bpm} atım/dk ölçüldü ancak arşiv açılamadı."
+                    )
+                })?;
+                let record = archive::Record {
+                    source: format!("HUAWEI Band 10 ({band_name})"),
+                    kind: "HKQuantityTypeIdentifierHeartRate".into(),
+                    start: at,
+                    end: at,
+                    unit: "count/min".into(),
+                    value: bpm.to_string(),
+                };
+                archive::save_activity(&mut db, &[record]).with_context(|| {
+                    tr_format!(
+                        "Measured {bpm} bpm but could not save the reading.",
+                        "{bpm} atım/dk ölçüldü ancak kaydedilemedi."
+                    )
+                })?;
+            }
+            Ok(outcome)
+        })
+        .await;
+        ui.bar.finish(matches!(
+            &response,
+            Ok(Ok(band::HeartOutcome::Measured { .. }))
         ));
-        let started = std::time::Instant::now();
-        let readout = readout.clone();
-        let update_readout = readout.clone();
-        let update_progress = progress.clone();
-        let refresh_timer = glib::timeout_add_local(Duration::from_millis(250), move || {
-            let state = *update_progress.lock().unwrap();
-            let text = if state.restarting {
-                tr!(
-                    "No signal. Restarting measurement…",
-                    "Sinyal yok, ölçüm yeniden başlatılıyor…"
-                )
-                .into()
-            } else {
-                tr_format!(
-                    "Measuring… {} sec · {} valid beats",
-                    "Ölçülüyor… {} sn · {} geçerli atım",
-                    started.elapsed().as_secs(),
-                    state.valid_beats
-                )
-            };
-            if update_readout.text().as_str() != text {
-                update_readout.set_text(&text);
-            }
-            glib::ControlFlow::Continue
-        });
-        let (band, button, active) = (band.clone(), button.clone(), active.clone());
-        let band_name = band.name.clone();
-        glib::spawn_future_local(async move {
-            let response = gio::spawn_blocking(move || -> Result<band::HeartOutcome> {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()?;
-                let outcome = runtime.block_on(band::measure_heart_rate(band, progress, stop))?;
-                if let band::HeartOutcome::Measured { bpm, at, .. } = outcome {
-                    let path = archive_path()?;
-                    let mut db = archive::open(&path).with_context(|| {
-                        tr_format!(
-                            "Measured {bpm} bpm but could not open the archive.",
-                            "{bpm} atım/dk ölçüldü ancak arşiv açılamadı."
-                        )
-                    })?;
-                    let record = archive::Record {
-                        source: format!("HUAWEI Band 10 ({band_name})"),
-                        kind: "HKQuantityTypeIdentifierHeartRate".into(),
-                        start: at,
-                        end: at,
-                        unit: "count/min".into(),
-                        value: bpm.to_string(),
-                    };
-                    archive::save_activity(&mut db, &[record]).with_context(|| {
-                        tr_format!(
-                            "Measured {bpm} bpm but could not save the reading.",
-                            "{bpm} atım/dk ölçüldü ancak kaydedilemedi."
-                        )
-                    })?;
+        refresh_timer.remove();
+        ui.bar.stop.take();
+        ui.device_busy.set(false);
+        match response {
+            Ok(Ok(outcome)) => {
+                readout.set_text(&heart_outcome_text(outcome));
+                if matches!(outcome, band::HeartOutcome::Measured { .. }) {
+                    refresh(&ui);
                 }
-                Ok(outcome)
-            })
-            .await;
-            ui.bar.finish(matches!(
-                &response,
-                Ok(Ok(band::HeartOutcome::Measured { .. }))
-            ));
-            refresh_timer.remove();
-            active.replace(None);
-            ui.device_busy.set(false);
-            button.set_sensitive(true);
-            button.set_label(tr!("Measure heart rate", "Nabzı ölç"));
-            match response {
-                Ok(Ok(outcome)) => {
-                    readout.set_text(&heart_outcome_text(outcome));
-                    if matches!(outcome, band::HeartOutcome::Measured { .. }) {
-                        refresh(&ui);
-                    }
-                }
-                Ok(Err(err)) => readout.set_text(&tr_format!(
-                    "Measurement failed. {err:#}",
-                    "Ölçüm tamamlanamadı. {err:#}"
-                )),
-                Err(_) => readout.set_text(tr!(
-                    "Heart rate measurement stopped.",
-                    "Nabız ölçümü sonlandırıldı."
-                )),
             }
-            start_pending_sync(&ui);
-        });
+            Ok(Err(err)) => readout.set_text(&tr_format!(
+                "Measurement failed. {err:#}",
+                "Ölçüm tamamlanamadı. {err:#}"
+            )),
+            Err(_) => readout.set_text(tr!(
+                "Heart rate measurement stopped.",
+                "Nabız ölçümü sonlandırıldı."
+            )),
+        }
+        start_pending_sync(&ui);
     });
 }
 
@@ -2639,140 +2596,99 @@ fn stress_outcome_text(outcome: band::StressOutcome) -> String {
     }
 }
 
-fn render_live_stress(ui: &Rc<Ui>, band: &band::Band, container: &gtk::Box, calibrate: bool) {
-    let heading = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    heading.append(&chart::Metric::Stress.icon(24));
-    heading.append(&text(tr!("Stress measurement", "Stres ölçümü")));
-    heading.add_css_class("title-3");
-    container.append(&heading);
-    let hint = text(tr!(
-        "Measures HRV for ~40 seconds while worn and still, calculates your stress score (1–99), saves it to Health history, and updates band stress calibration.",
-        "Bileklik takılı ve hareketsizken ~40 saniye boyunca HRV ölçer, stres puanını (1–99) hesaplayıp Sağlık geçmişine kaydeder ve bileklik stres kalibrasyonunu günceller."
+fn measure_stress(ui: Rc<Ui>, band: band::Band, calibrate: bool) {
+    ui.device_busy.set(true);
+    let readout = ui.measurement.clone();
+    ui.bar.start("stress");
+    let stop = Arc::new(AtomicBool::new(false));
+    let progress = Arc::new(Mutex::new(band::HeartProgress::default()));
+    ui.bar.stop.replace(Some(stop.clone()));
+    readout.set_text(tr!(
+        "Measuring stress… 0 sec · 0 valid beats",
+        "Stres ölçülüyor… 0 sn · 0 geçerli atım"
     ));
-    hint.add_css_class("dim-label");
-    container.append(&hint);
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let readout = text(tr!("Ready to measure", "Ölçüm hazır"));
-    readout.set_hexpand(true);
-    row.append(&readout);
-    let start = gtk::Button::with_label(tr!("Measure stress", "Stres ölç"));
-    ui.bar.stress.replace(start.downgrade());
-    row.append(&start);
-    container.append(&row);
-
-    let weak_ui = Rc::downgrade(ui);
-    let band = band.clone();
-    let active = Rc::new(RefCell::<Option<Arc<AtomicBool>>>::new(None));
-    start.connect_clicked(move |button| {
-        if let Some(stop) = active.borrow().as_ref() {
-            stop.store(true, Ordering::Relaxed);
-            button.set_sensitive(false);
-            return;
+    let started = std::time::Instant::now();
+    let update_readout = readout.clone();
+    let update_progress = progress.clone();
+    let refresh_timer = glib::timeout_add_local(Duration::from_millis(250), move || {
+        let state = *update_progress.lock().unwrap();
+        let text = if state.restarting {
+            tr!(
+                "No signal. Restarting measurement…",
+                "Sinyal yok, ölçüm yeniden başlatılıyor…"
+            )
+            .into()
+        } else {
+            tr_format!(
+                "Measuring stress… {} sec · {} valid beats",
+                "Stres ölçülüyor… {} sn · {} geçerli atım",
+                started.elapsed().as_secs(),
+                state.valid_beats
+            )
+        };
+        if update_readout.text().as_str() != text {
+            update_readout.set_text(&text);
         }
-        let Some(ui) = weak_ui.upgrade() else { return };
-        if ui.device_busy.replace(true) {
-            readout.set_text(tr!(
-                "A Bluetooth operation is in progress.",
-                "Bluetooth işlemi sürüyor."
-            ));
-            return;
-        }
-        ui.bar.start("stress");
-        let stop = Arc::new(AtomicBool::new(false));
-        let progress = Arc::new(Mutex::new(band::HeartProgress::default()));
-        active.replace(Some(stop.clone()));
-        button.set_label(tr!("Stop", "Durdur"));
-        readout.set_text(tr!(
-            "Measuring stress… 0 sec · 0 valid beats",
-            "Stres ölçülüyor… 0 sn · 0 geçerli atım"
+        glib::ControlFlow::Continue
+    });
+    let band_name = band.name.clone();
+    glib::spawn_future_local(async move {
+        let response = gio::spawn_blocking(move || -> Result<band::StressOutcome> {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            let outcome =
+                runtime.block_on(band::measure_stress(band, calibrate, progress, stop))?;
+            if let band::StressOutcome::Measured { score, at, .. } = outcome {
+                let path = archive_path()?;
+                let mut db = archive::open(&path).with_context(|| {
+                    tr_format!(
+                        "Measured stress {score} but could not open the archive.",
+                        "Stres {score} ölçüldü ancak arşiv açılamadı."
+                    )
+                })?;
+                let record = archive::Record {
+                    source: format!("HUAWEI Band 10 ({band_name})"),
+                    kind: crate::fitness::BAND_STRESS_KIND.into(),
+                    start: at,
+                    end: at,
+                    unit: "score".into(),
+                    value: score.to_string(),
+                };
+                archive::save_activity(&mut db, &[record]).with_context(|| {
+                    tr_format!(
+                        "Measured stress {score} but could not save the reading.",
+                        "Stres {score} ölçüldü ancak kaydedilemedi."
+                    )
+                })?;
+            }
+            Ok(outcome)
+        })
+        .await;
+        ui.bar.finish(matches!(
+            &response,
+            Ok(Ok(band::StressOutcome::Measured { .. }))
         ));
-        let started = std::time::Instant::now();
-        let readout = readout.clone();
-        let update_readout = readout.clone();
-        let update_progress = progress.clone();
-        let refresh_timer = glib::timeout_add_local(Duration::from_millis(250), move || {
-            let state = *update_progress.lock().unwrap();
-            let text = if state.restarting {
-                tr!(
-                    "No signal. Restarting measurement…",
-                    "Sinyal yok, ölçüm yeniden başlatılıyor…"
-                )
-                .into()
-            } else {
-                tr_format!(
-                    "Measuring stress… {} sec · {} valid beats",
-                    "Stres ölçülüyor… {} sn · {} geçerli atım",
-                    started.elapsed().as_secs(),
-                    state.valid_beats
-                )
-            };
-            if update_readout.text().as_str() != text {
-                update_readout.set_text(&text);
-            }
-            glib::ControlFlow::Continue
-        });
-        let (band, button, active) = (band.clone(), button.clone(), active.clone());
-        let band_name = band.name.clone();
-        glib::spawn_future_local(async move {
-            let response = gio::spawn_blocking(move || -> Result<band::StressOutcome> {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()?;
-                let outcome =
-                    runtime.block_on(band::measure_stress(band, calibrate, progress, stop))?;
-                if let band::StressOutcome::Measured { score, at, .. } = outcome {
-                    let path = archive_path()?;
-                    let mut db = archive::open(&path).with_context(|| {
-                        tr_format!(
-                            "Measured stress {score} but could not open the archive.",
-                            "Stres {score} ölçüldü ancak arşiv açılamadı."
-                        )
-                    })?;
-                    let record = archive::Record {
-                        source: format!("HUAWEI Band 10 ({band_name})"),
-                        kind: crate::fitness::BAND_STRESS_KIND.into(),
-                        start: at,
-                        end: at,
-                        unit: "score".into(),
-                        value: score.to_string(),
-                    };
-                    archive::save_activity(&mut db, &[record]).with_context(|| {
-                        tr_format!(
-                            "Measured stress {score} but could not save the reading.",
-                            "Stres {score} ölçüldü ancak kaydedilemedi."
-                        )
-                    })?;
+        refresh_timer.remove();
+        ui.bar.stop.take();
+        ui.device_busy.set(false);
+        match response {
+            Ok(Ok(outcome)) => {
+                readout.set_text(&stress_outcome_text(outcome));
+                if matches!(outcome, band::StressOutcome::Measured { .. }) {
+                    refresh(&ui);
                 }
-                Ok(outcome)
-            })
-            .await;
-            ui.bar.finish(matches!(
-                &response,
-                Ok(Ok(band::StressOutcome::Measured { .. }))
-            ));
-            refresh_timer.remove();
-            active.replace(None);
-            ui.device_busy.set(false);
-            button.set_sensitive(true);
-            button.set_label(tr!("Measure stress", "Stres ölç"));
-            match response {
-                Ok(Ok(outcome)) => {
-                    readout.set_text(&stress_outcome_text(outcome));
-                    if matches!(outcome, band::StressOutcome::Measured { .. }) {
-                        refresh(&ui);
-                    }
-                }
-                Ok(Err(err)) => readout.set_text(&tr_format!(
-                    "Measurement failed. {err:#}",
-                    "Ölçüm tamamlanamadı. {err:#}"
-                )),
-                Err(_) => readout.set_text(tr!(
-                    "Stress measurement stopped.",
-                    "Stres ölçümü sonlandırıldı."
-                )),
             }
-            start_pending_sync(&ui);
-        });
+            Ok(Err(err)) => readout.set_text(&tr_format!(
+                "Measurement failed. {err:#}",
+                "Ölçüm tamamlanamadı. {err:#}"
+            )),
+            Err(_) => readout.set_text(tr!(
+                "Stress measurement stopped.",
+                "Stres ölçümü sonlandırıldı."
+            )),
+        }
+        start_pending_sync(&ui);
     });
 }
 
@@ -4712,6 +4628,7 @@ fn render_profile_settings(
 fn select_sync_target(ui: &Rc<Ui>, target: BandSync) {
     if ui.sync_target.borrow().is_some() {
         ui.bar.reset_target();
+        ui.measurement.set_text("");
         dashboard::update_battery(&ui.battery, None);
     }
     ui.sync_target.replace(Some(target));
