@@ -170,6 +170,41 @@ impl Timeline {
     }
 }
 
+pub(super) fn stage_legend(present: [bool; 5]) -> (gtk::Box, [gtk::Box; 5], [gtk::Label; 5]) {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    row.set_homogeneous(true);
+    let markers = TONES.map(|tone| {
+        let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        dot.add_css_class("phase");
+        dot.add_css_class(tone);
+        dot.set_valign(gtk::Align::Center);
+        dot
+    });
+    let values = std::array::from_fn(|_| gtk::Label::new(None));
+    for (((name, present), marker), time) in history::stage_labels()
+        .into_iter()
+        .zip(present)
+        .zip(&markers)
+        .zip(&values)
+    {
+        if !present {
+            continue;
+        }
+        let col = gtk::Box::new(gtk::Orientation::Vertical, 3);
+        let caption = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        caption.set_halign(gtk::Align::Center);
+        caption.append(marker);
+        let label = gtk::Label::new(Some(name));
+        label.add_css_class("dim-label");
+        caption.append(&label);
+        col.append(&caption);
+        time.add_css_class("phase-value");
+        col.append(time);
+        row.append(&col);
+    }
+    (row, markers, values)
+}
+
 fn timeline(card: &gtk::Box, plot: Timeline, markers: [gtk::Box; 5], range: &str) {
     let area = gtk::DrawingArea::builder()
         .content_height(110)
@@ -310,37 +345,17 @@ pub(super) fn content(card: &gtk::Box, summary: &history::TodaySummary) -> Strin
         stamp(last)
     );
     let mut report = vec![range.clone()];
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    row.set_homogeneous(true);
-    let markers = TONES.map(|tone| {
-        let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        dot.add_css_class("phase");
-        dot.add_css_class(tone);
-        dot.set_valign(gtk::Align::Center);
-        dot
-    });
-    for ((name, seconds), marker) in history::stage_labels()
+    let (row, markers, values) = stage_legend(summary.stages.map(|s| s > 0));
+    for ((name, seconds), time) in history::stage_labels()
         .into_iter()
         .zip(summary.stages)
-        .zip(&markers)
+        .zip(values)
     {
-        if seconds <= 0 {
-            continue;
+        if seconds > 0 {
+            let value = duration(seconds);
+            report.push(format!("{name}  {value}"));
+            time.set_text(&value);
         }
-        let col = gtk::Box::new(gtk::Orientation::Vertical, 3);
-        let caption = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        caption.set_halign(gtk::Align::Center);
-        caption.append(marker);
-        let label = gtk::Label::new(Some(name));
-        label.add_css_class("dim-label");
-        caption.append(&label);
-        col.append(&caption);
-        let value = duration(seconds);
-        report.push(format!("{name}  {value}"));
-        let time = gtk::Label::new(Some(&value));
-        time.add_css_class("phase-value");
-        col.append(&time);
-        row.append(&col);
     }
     timeline(card, plot, markers, &range);
     card.append(&row);

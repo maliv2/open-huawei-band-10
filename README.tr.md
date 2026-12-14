@@ -12,6 +12,8 @@ Uygulama İngilizce açılır. Sağ üstteki dişliden (**Settings / Ayarlar**) 
 
 Bir antrenmana tıklayarak aynı kaynağın o sırada kaydettiği nabız ve SpO₂ değerlerini inceleyebilirsin. Grafikler dakika ortalamalarını gösterir. Eksik ölçümler boş kalır. Antrenman eşitlemesi özeti getirir. Grafikler için aktivite verilerini de son 24 saat içinde eşitle. [Örnek antrenman](docs/workout-tr.png)
 
+**Sağlık → Toplam uyku** grafiğinde her günün sütunu hafif uyku, derin uyku, REM ve şekerleme sürelerine göre renklendirilir. Evre sürelerini görmek için imleci günün üzerine getir. Uyanık süre ayrıca gösterilir ve toplama eklenmez. [Örnek grafikler](docs/sleep-stages-tr.png)
+
 **Uyku evreleri** grafiğinde her renkli bölümün genişliği o evrenin süresini gösterir. Boşluklarda kayıt yoktur. Fareyle grafiğin üzerinde gezinerek veya grafiğe odaklanıp ok tuşlarını kullanarak evreleri inceleyebilirsin. Toplam uykuya varsa şekerleme eklenir, uyanık süre eklenmez. Bugün ekranı her kayıtta ilk uyku evresinden önceki uyanıklığı gizler. Gece yarısından önce başlayan kesintisiz uykunun tamamını gösterir.
 
 Uykudaki ortalama kalp atış hızı (KAH), HRV ve SpO₂ için TruSleep oturum ortalamaları uyku süresine göre ağırlıklandırılır. Bileklik KAH veya SpO₂ ortalamasını vermediğinde uyku sırasında kaydedilen ölçümler kullanılır. Kaynağı görmek için değerin üzerinde bekle. Kaydı olmayan evreler ve hesaplanamayan ortalamalar gizlenir. TruSleep özetlerinde `4294967295` eksik veri olarak değerlendirilir. “Referansa göre HRV” alanı, birimi doğrulanana kadar ham değer olarak gösterilir.

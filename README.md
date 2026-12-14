@@ -10,6 +10,8 @@ Select **Heart rate** or **Stress** to start a live measurement. Select the same
 
 Click a workout to see heart rate and SpO₂ recorded by the same source during the session. Charts show minute averages with gaps for missing readings. Workout sync fetches summaries. Sync activity within 24 hours of the workout to capture samples for the charts. [Sample workout in Turkish](docs/workout-tr.png)
 
+In **Health → Total sleep**, each daily bar shows light sleep, deep sleep, REM and naps. Hover over a day for stage durations. Awake time appears separately and does not increase the total. [Sample charts in Turkish](docs/sleep-stages-tr.png)
+
 **Sleep stages** plots local time from left to right. Block widths show elapsed time. Gaps have no recording. Hover over the chart or focus it and use the arrow keys to inspect a stage. The totals include recorded naps and exclude awake time. Today skips awake time before the first sleep stage of each recording and includes the continuous part of the night before midnight. Health charts still split sleep by calendar day.
 
 Average sleeping heart rate, HRV and SpO₂ use TruSleep session values when available, weighted by recorded sleep duration. Without a device average, heart rate and SpO₂ use samples recorded during sleep. Hover over a value for its source. Missing stages and unavailable averages are hidden. TruSleep summaries treat `4294967295` as missing. “HRV relative to baseline” stays raw until its unit is confirmed.

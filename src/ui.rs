@@ -4935,7 +4935,7 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
     let mut imported_steps = BTreeMap::new();
     let mut hr_by_day: BTreeMap<i32, (f64, usize)> = BTreeMap::new();
     let mut stress_by_day: BTreeMap<i32, (f64, usize)> = BTreeMap::new();
-    let mut sleep_by_day: BTreeMap<i32, f64> = BTreeMap::new();
+    let mut sleep_by_day = chart::SleepDays::new();
     let mut spo2_by_day = BTreeMap::new();
     let mut resting_by_day = BTreeMap::new();
     let mut sleep_lines = Vec::new();
@@ -4967,11 +4967,9 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
             let seconds = row.end - row.start;
             if let Some(index) = history::sleep_stage(&row) {
                 stages[index] += seconds;
-            }
-            if crate::history::asleep(&row) {
-                *sleep_by_day
+                sleep_by_day
                     .entry(date.date_naive().num_days_from_ce())
-                    .or_default() += seconds as f64 / 60.0;
+                    .or_default()[index] += seconds;
             }
             if sleep_lines.len() < 100
                 && let Some(end) = DateTime::from_timestamp(row.end, 0)
@@ -5188,7 +5186,7 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
         (
             tr!("Total sleep · minutes", "Toplam uyku · dakika"),
             Metric::Sleep,
-            sleep_by_day,
+            chart::sleep_totals(&sleep_by_day),
         ),
         (
             tr!("Stress · average score", "Stres · ortalama puan"),
@@ -5208,6 +5206,11 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
             by_day,
             days,
             hourly && metric != Metric::Sleep,
+            if metric == Metric::Sleep {
+                std::mem::take(&mut sleep_by_day)
+            } else {
+                BTreeMap::new()
+            },
         );
     }
     if sleep_count > 0 {
