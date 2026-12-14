@@ -1,36 +1,90 @@
 # Open Huawei Band 10
 
-English · [Türkçe](README.tr.md)
+**English** · [Türkçe](README.tr.md)　|　[Download for Linux](https://github.com/maliv2/open-huawei-band-10/releases/latest) · [Build from source](#build-from-source)
 
-A Linux desktop companion for Huawei Band 10 built with Rust, GTK 4 and libadwaita. Pair over Bluetooth, review activity and sleep, and keep a local health archive without a Huawei account. This is an independent project, unaffiliated with Huawei.
+Sync your Huawei Band 10 over Bluetooth, explore your sleep and workouts, and control music from your wrist. Your health history stays on your Linux computer. No Huawei account is required.
 
-## Today
+<p align="center">
+  <img src="docs/today-en.png" width="560" alt="Today shows 12,569 steps, 7 hours 15 minutes of sleep, a sleep timeline and 78% battery">
+  <br><em>Today in light mode. All screenshots use sample data.</em>
+</p>
 
-Select **Heart rate** or **Stress** to start a live measurement. Select the same tile again to stop or cancel a queued request. Other readings open **Health** at the matching chart when available. Select the band image to open **Band**. The battery level comes from the last successful battery reading during a full sync. A dash means no reading is available. **Workouts** and **Health** share the same date range.
+## Get started
 
-Click a workout to see heart rate and SpO₂ recorded by the same source during the session. Charts show minute averages with gaps for missing readings. Workout sync fetches summaries. Sync activity within 24 hours of the workout to capture samples for the charts. [Sample workout in Turkish](docs/workout-tr.png)
+You'll need a Huawei Band 10 and a computer with Bluetooth LE. This independent project is unaffiliated with Huawei.
 
-In **Band**, expand a row to change settings. **Quick actions** includes alarms, weather and watch faces. **Band settings** groups health tracking, alerts, display, language and profile options. [Sample Band tab in Turkish](docs/band-tr.png)
+1. **Install the app.** Choose the Ubuntu 24.04 package (`.deb`) or the Linux x86_64 archive (`.tar.gz`) from [Releases](https://github.com/maliv2/open-huawei-band-10/releases/latest). Open the package with your software installer or extract the archive and run `huawei-band-linux`.
+2. **Pair in Linux.** Open Bluetooth settings and pair your Band 10. Make sure your desktop keyring is unlocked.
+3. **Confirm on your wrist.** In the app, choose **Band → Pair via HiChain** and accept the prompt on the band. The app saves the key and tries to reconnect automatically next time.
+4. **Select Sync all** on **Today**. In **Settings**, you can schedule a sync every 15, 30 or 60 minutes, change the theme or switch to Turkish. Changing the app language restarts the app and leaves the band's language unchanged.
 
-While connected, **Scan**, **Pair via HiChain** and **Activate after factory reset** are disabled. The **Weather** row shows the city, temperature and conditions. Expand it for the daily range, humidity, wind and other details. [Sample weather view in Turkish](docs/weather-tr.png)
+> This guide shows the current `main` branch. The redesigned dashboard, workout charts, desktop panel and local watch face installation arrived after v0.2.0. [Build from source](#build-from-source) to try them if your package is older.
 
-In **Health → Total sleep**, each daily bar shows light sleep, deep sleep, REM and naps. Hover over a day for stage durations. Awake time appears separately and does not increase the total. [Sample charts in Turkish](docs/sleep-stages-tr.png)
+## Read your day
 
-**Sleep stages** plots local time from left to right. Block widths show elapsed time. Gaps have no recording. Hover over the chart or focus it and use the arrow keys to inspect a stage. The totals include recorded naps and exclude awake time. Today skips awake time before the first sleep stage of each recording and includes the continuous part of the night before midnight. Health charts still split sleep by calendar day.
+- **Check a live reading.** Select **Heart rate** or **Stress** on **Today**. Select it again to stop. Stay still for about 40 seconds for stress. If live heart rate fails, check the timestamp. The app may show a sample from the past 30 minutes.
+- **Explore a night.** Hover over **Sleep stages** or focus the chart and use the arrow keys. Naps count toward sleep. Awake time is listed separately. **Copy sleep summary** copies the timeline and readings to your clipboard.
+- **Compare days.** Open **Health → Total sleep** and hover over a bar to see light, deep, REM and nap durations. **Today** includes the part of your night before midnight. **Health** splits sleep by calendar day.
 
-Average sleeping heart rate, HRV and SpO₂ use TruSleep session values when available, weighted by recorded sleep duration. Without a device average, heart rate and SpO₂ use samples recorded during sleep. Hover over a value for its source. Missing stages and unavailable averages are hidden. TruSleep summaries treat `4294967295` as missing. “HRV relative to baseline” stays raw until its unit is confirmed.
+### Review a workout
 
-[Light theme preview with sample data](docs/today-en.png) · [Dark theme preview in Turkish](docs/today-tr.png) · [Omarchy panel with sample data](docs/panel-tr.png)
+Open **Workouts** and select a session. The two charts below follow the same 40-minute run. Each point averages one minute of readings. A gap means there was no sample.
 
-## Downloads
+<p align="center">
+  <img src="docs/workout-en.png" width="520" alt="Workout details for a 5.80 km run with heart rate and blood oxygen charts from 08:10 to 08:50">
+</p>
 
-[GitHub Releases](https://github.com/maliv2/open-huawei-band-10/releases/latest) provides an Ubuntu 24.04 amd64 package, a Linux x86_64 tarball and SHA256SUMS. The tarball requires compatible system libraries. Download both files and the checksum list into one directory to verify them with `sha256sum -c SHA256SUMS`. On Ubuntu, install the downloaded package with `sudo apt install ./huawei-band-linux_*_amd64.deb`.
+**Missing a chart?** Workout sync retrieves summaries. Sync **Activity** within 24 hours of your workout to collect readings from the same source. **Health** and **Workouts** share a date range.
 
-## Run from source
+## Make the band your own
 
-You need a Bluetooth LE adapter, BlueZ, D-Bus, GTK 4.10+, libadwaita 1.5+, OpenSSL, a C compiler, pkg-config and Rust. The project pins Rust 1.99.1 in [mise.toml](mise.toml). Install `secret-tool` and unlock a Secret Service keyring such as GNOME Keyring for pairing. Automatic weather uses `curl`.
+Open **Band** to edit alarms, set a step goal or adjust health tracking. Expand a row to see its controls. While connected, scan, pairing and reset activation are disabled.
 
-On Arch Linux or Omarchy, with Rust installed, run the following commands.
+| Weather | Watch faces |
+| :--- | :--- |
+| <img src="docs/weather-en.png" width="340" alt="Expanded weather for İzmir showing 12 °C, wind and sunset"> | <img src="docs/watchface-en.png" width="340" alt="Preview of the Gece watch face with the Install and activate button"> |
+| **Band → Weather → Choose city** sends your search or coordinates to [Open-Meteo](https://open-meteo.com/). Forecasts refresh at launch, on full sync and every 30 minutes while open. | After syncing, open **Watch faces → Choose .hwt…**. Select a trusted Band 10 file (194 × 368), review the preview and choose **Install & activate**. Keep the band nearby. |
+
+Installation is experimental. The Terminal face was installed and activated on a real Band 10. Other packages may be rejected. If the app cannot verify compatibility, only preview is available. If confirmation fails, refresh the list before retrying. The app never deletes faces to make room.
+
+### From your desktop or your wrist
+
+- **Desktop panel** — Choose **System tray** or **No icon** at first launch. On Omarchy with Quickshell you can also choose **Omarchy bar**. Change this later in **Settings → Desktop panel**. With the tray active, closing the window hides the app. Press **Ctrl+Q** to quit.
+- **Notifications and music** — In **Settings**, turn on notification forwarding and exclude any apps you want to keep private. While connected, use the band to pause playback, skip tracks or change volume.
+- **Find a device** — **Band → Find my band** plays an alert for five seconds. Press **Stop** to end it early. If Bluetooth drops, dismiss the alert on the band and keep the app open so it can retry. The band's **Find Phone** action alerts your computer or runs a command you set in **Settings**.
+
+## Keep your history safe
+
+**The local archive, CSV and JSON exports are unencrypted.** The archive is restricted to your user account. Clipboard managers may keep copied sleep reports.
+
+| What you want to do | Where to go |
+| :--- | :--- |
+| Import an Apple Health export | **Archive → Import Apple Health XML**. Extract the export and select `export.xml`. Only Huawei records are imported. Repeat imports skip duplicates. |
+| Move history to another computer | In **Archive**, create an encrypted `.bandvault` with a separate password of at least 12 characters. Keep the password safe. Restore merges records and keeps local values on conflicts. |
+| Prepare for a factory reset | **Band → Band backup → Save band settings**. Wait for verification and keep the original system keyring. The backup includes synced history and confirmed settings. |
+
+<details>
+<summary>Restore a band that has already been reset</summary>
+
+On the QR setup screen, pair in Linux, then select **Band → Band backup → Activate after factory reset**. Review the device statements before confirming. Choose **Activate from scratch** or **Activate & restore backup…** and select your `Band-*.bandvault`.
+
+The app can restore supported settings, profile, step goal, missing event alarms and the selected face if still installed. It cannot recover custom face files or unsynced data. Use **Archive → Restore history from local band backup** to merge saved history.
+
+</details>
+
+## Troubleshooting
+
+- **Bluetooth is connected but sync fails.** Try syncing again with the keyring unlocked. The app can renew a rejected session with the saved key. A gray phone icon can coexist with a working connection. A reset is unnecessary for this check.
+- **One category failed.** Completed categories are kept. Use **Band → Sync one category → Sync selected** to retry without updating time or weather. Activity covers 24 hours, basic sleep 48 hours, TruSleep and stress 7 days, and workouts 30 days.
+- **A control is missing.** Firmware determines available commands. Do Not Disturb and smart alarms were unavailable on the tested band. Turning Bluetooth off did not trigger disconnect vibration.
+
+## Technical reference
+
+### Build from source
+
+Use Rust 1.99.1 ([mise.toml](mise.toml)), a C compiler, pkg-config, GTK 4.10+, libadwaita 1.5+, OpenSSL, BlueZ and D-Bus. Pairing needs `secret-tool` and an unlocked Secret Service keyring. Weather uses `curl`.
+
+On Arch Linux or Omarchy with Rust installed, run
 
 ```sh
 sudo pacman -S --needed base-devel git bluez bluez-utils gtk4 libadwaita libsecret gnome-keyring openssl curl
@@ -40,82 +94,25 @@ cd open-huawei-band-10
 cargo run --release --locked
 ```
 
-To build and install an Arch package instead, run `cd packaging && makepkg -si` from the checkout. Launch **Huawei Band 10 Linux** from your desktop menu or run `huawei-band-linux`.
+For an Arch package, run `cd packaging && makepkg -si` from the checkout. On Debian or Ubuntu install `build-essential pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev libssl-dev bluez libsecret-tools gnome-keyring curl`. Fedora development packages include `gtk4-devel libadwaita-devel dbus-devel openssl-devel`.
 
-For Debian or Ubuntu, use a release with the required GTK and libadwaita versions. Install `build-essential pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev libssl-dev bluez libsecret-tools` alongside Rust and a keyring. Fedora development packages include `gtk4-devel libadwaita-devel dbus-devel openssl-devel`.
+<details>
+<summary>Release verification and desktop integration</summary>
 
-## First launch
+Download both Linux packages and `SHA256SUMS` into one directory and run `sha256sum -c SHA256SUMS`. On Ubuntu, run `sudo apt install ./huawei-band-linux_*_amd64.deb`. The tarball needs compatible system libraries.
 
-1. **Choose your language & settings.** English is the default. Open the gear in the top right (**Settings**) to configure app language (restarts on change), appearance (System / Light / Dark), periodic automatic health sync (Off / 15 / 30 / 60 min), automatic Linux desktop notification forwarding (with an optional ignored-apps filter), and an optional custom command/app to launch when **Find Phone** is triggered from the band. Finish any active operation before changing language. App language is separate from **Band → Display and language → Band language**.
-2. **Pair the band** in Linux Bluetooth settings. Open **Band → Pair via HiChain** and accept the prompt on the band. The key is saved in your system keyring. On subsequent launches the app tries to reconnect and sync automatically.
-3. **Review your data.** Open **Today** for steps, goal progress, recent readings and sleep. **Health** shows trends and individual values. Gaps mean no samples were recorded. Band and Apple Health steps are shown separately.
-4. **Refresh as needed.** Use **Sync all** for a full refresh. **Sync selected** retries one category without updating time or weather. A partial sync keeps completed categories.
+GNOME needs AppIndicator support for the tray. KDE Plasma uses StatusNotifierItem. Music controls use MPRIS and PipeWire (`wpctl`). Track skipping depends on the player.
 
-The band can reject an encrypted HiChain session while Bluetooth stays connected. The app checks once after 35 seconds and before reusing the session. If the band rejects it, the next request renews the session using the saved key. On a band previously paired to Huawei Health, the phone icon may stay gray; activating a factory-reset Band 10 directly from this app turns the connection icon blue.
+On Omarchy, move portable builds to a permanent location before enabling the bar. For a source install, quit the app and run `./omarchy/install.sh`. Use `./omarchy/update-panel.sh` for panel-only updates. The widget starts the app in the background and reads a user-only summary under `$XDG_RUNTIME_DIR`. Remove the widget and quit the app to stop background use.
 
-## Desktop panel
+</details>
 
-[Compact panel preview without a connected band](docs/tray-tr.png)
+<details>
+<summary>Local files and offline weather input</summary>
 
-On first launch, choose **System tray** or **No icon**. Change your choice under **Settings → Desktop panel**. The desktop controls placement. Ubuntu and other GNOME sessions need AppIndicator support. KDE Plasma and other desktops need a StatusNotifierItem tray. If registration fails, closing the main window still works normally.
+The SQLite archive defaults to `~/.local/share/huawei-band-linux/health.sqlite`. Portable backups use SQLCipher. Automatic backup passwords and pairing keys stay in the system keyring. Preferences live in `$XDG_CONFIG_HOME/huawei-band-linux/` (normally `~/.config/huawei-band-linux/`) as `language` and `settings.json`.
 
-Click the icon or choose **Band panel** from its menu. The compact window shows battery and connection status and lets you measure heart rate and stress. SpO₂, sleep, steps and active energy are read-only. Hover over a reading for its date. The menu also opens the full app, syncs all data or quits. With the tray active, closing the main window hides the app. Ctrl+Q quits. Enabling the tray does not add a login startup entry.
-
-## Omarchy top bar
-
-On Omarchy with Quickshell, first launch also offers **Omarchy bar**. The plugin is bundled with the app. Move a portable binary to its permanent location first. To install from source, quit any running copy with Ctrl+Q and run `./omarchy/install.sh` from this checkout. It installs the release binary in `~/.local/bin` and opens it. Choosing the Omarchy bar adds a band icon on the right, next to FreeBuds when available. The widget starts the app in the background and uses the existing auto-sync preference. An existing panel suppresses the second icon.
-
-To apply panel-only changes without rebuilding the application, run `./omarchy/update-panel.sh`. Each revision gets a distinct component path so Quickshell loads the updated files.
-
-- Click the band icon for the last synced battery level and six colored tiles. The panel shows light, deep, REM, awake and nap durations. The daily total includes naps and excludes awake time. The panel shows each stage’s share of recorded time in one colored bar. Missing stages appear as dashes. The connection dot turns red when disconnected. Select the arrow to open the app.
-- Use **Today → Copy sleep summary** to copy each stage’s start, end and duration with its timestamped readings in chronological order. Heart rate, SpO₂ and other measurements keep their original times. TruSleep session averages and sleep scores appear separately. When individual HRV samples are unavailable, the app does not fill in minutes with the average. Device fields with unconfirmed units are marked as raw. The button resets three seconds after the last click. A clipboard manager may retain this health data.
-- Click the heart or brain to measure heart rate or stress. Click again to stop or cancel a queued request.
-- SpO₂, sleep, steps and active calories show the latest synced data. Clicking these tiles does not start a sync.
-- Right-click the band icon to open the app. Steps and calories are daily totals. Other values use the latest available day in the last seven days. A dash means no record.
-
-The running app shares only a compact summary and operation status in a user-only file under `$XDG_RUNTIME_DIR`. Readings are visible when the panel is open. Remove the band icon in Omarchy bar settings and quit the app to stop background use.
-
-## Before a factory reset
-
-On **Band**, choose **Band backup → Save band settings** and wait for verification. This syncs the band and creates an encrypted `Band-*.bandvault` in the app data folder. Keep the original system keyring. For a portable copy of health history, use the separate password-protected backup on **Archive**.
-
-After a factory reset (once you select the language on the band and reach the QR setup screen), pair the band in Linux Bluetooth settings, then open **Band → Band backup → Activate after factory reset** (or **Pair via HiChain → Pair after factory reset**). This skips the previous key, requests a new HiChain pairing, sets the clock, sends the initial device/service queries, declares account-free setup (the app never confirms an account switch), and—with your explicit confirmation—sends a one-time acceptance of Huawei’s three device statements so the band leaves the QR screen and shows a blue connection icon. You can either **Activate from scratch** or choose **Activate & restore backup…** to immediately apply a saved `Band-*.bandvault` (supported preferences, profile, step goal, missing event alarms and the selected watch face if still installed). You can also run **Import band settings** separately at any time. Settings come from the last confirmed values in this app; alarms and the face selection are read from the band. Custom face files, unrecorded preferences and unsynced data cannot be recovered. Use **Archive → Restore history from local band backup** to merge the saved records into the computer’s archive.
-
-## Features and device testing
-
-The following results are from a Band 10 on Linux. Available commands depend on firmware.
-
-| Feature | Status |
-| --- | --- |
-| Pairing, post-reset activation (blue connection icon), reconnection, battery, steps, calories, distance, heart rate, resting heart rate, SpO₂ and basic sleep | Tested on hardware |
-| Find my band, Find computer (band-triggered alert), manual & automatic desktop notifications, daily step goal and weather updates | Tested on hardware (Find computer & automatic desktop forwarding added) |
-| TruSleep, stress, emotions, HRV, workouts, alarms, measurement settings, heart rate zones and installed watch faces | Implemented with device-dependent support |
-| Live heart rate & stress measurement | Tested on hardware (live heart rate and ~40-second HRV stress measurement with band stress calibration; heart rate falls back to a recorded sample from the past 30 minutes if unavailable) |
-| Disconnect vibration | Did not trigger when Bluetooth was turned off. The phone icon can remain gray during a working sync. |
-| Music controls | Automatic while connected via MPRIS (play/pause, next/previous when supported by the active player) and PipeWire (`wpctl`) system volume |
-| Custom watch faces | Experimental local .hwt installation, pending hardware verification |
-| Do Not Disturb and smart alarms | Unsupported on the tested firmware |
-
-After syncing, go to **Watch faces → Choose .hwt…**. Choose a trusted Band 10 file (194 × 368). The app checks the package and screen metadata locally and shows the cover when available. [Example preview in Turkish](docs/watchface-tr.png). If the screen, file type or installed list cannot be verified, only preview is available.
-
-Choose **Install & activate** and keep the band nearby. The app transfers the face under a new name and checks the active entry in the band's list. Firmware may reject an otherwise compatible package. If confirmation fails, refresh the list before trying again. The app never removes a face to free space.
-
-**Find my band** sends a stop command after five seconds or when you press **Stop**. A Bluetooth outage can delay the stop. If the alert continues, dismiss it on the band. Keep the app open so it can retry the stop when the connection returns.
-
-To try music controls, close the app and run `HUAWEI_BAND_MUSIC=1 cargo run --locked`. Start playback in an MPRIS player. Under **Band**, leave the artist and title blank and start the music session. Stop the session before other Bluetooth operations.
-
-## Privacy and backups
-
-- Bluetooth and health processing stay on your computer. **The local SQLite database is unencrypted** and uses user-only permissions. Its default location is `~/.local/share/huawei-band-linux/health.sqlite` under the XDG data directory. CSV and JSON exports are also unencrypted.
-- In **Archive**, select **Import Apple Health XML** and open `export.xml` from an extracted Apple Health export. Only records with Huawei in the source or device information are imported. Repeated imports skip duplicates.
-- Use a SQLCipher-encrypted `.bandvault` backup to move records between computers. Choose a separate password of at least 12 characters. Automatic backups store the password in the system keyring. Restore merges records and preserves existing local values on conflicts. Keep the password available separately.
-- App language (`language`) and app settings (`settings.json`: theme, auto-sync interval, notification forwarding) are stored in `$XDG_CONFIG_HOME/huawei-band-linux/`, normally under `~/.config`. Changing them leaves the archive intact.
-
-### Optional weather
-
-Use **Band → Weather → Choose city**. City searches and forecasts send the search text or selected coordinates to [Open-Meteo](https://open-meteo.com/). Weather refreshes on launch, on full sync and every 30 minutes while the app is open, including feels-like temperature, humidity, wind, UV index, hourly precipitation probability, sunrise/sunset, moonrise/moonset and moon phase when supported by the band. Use **Refresh now** for an immediate update. The band display may take a few seconds to catch up.
-
-Without a selected city, the app can read `weather.json` next to the database. Replace the sample values and timestamp with current observations.
+With no city selected, place `weather.json` beside the database. Replace the example values and timestamp with current observations.
 
 ```json
 {
@@ -128,11 +125,11 @@ Without a selected city, the app can read `weather.json` next to the database. R
 }
 ```
 
-Supported conditions are `clear`, `partly_cloudy`, `cloudy`, `rain`, `thunderstorm`, `snow` and `fog`. Daily lows and highs are optional.
+Use `clear`, `partly_cloudy`, `cloudy`, `rain`, `thunderstorm`, `snow` or `fog`. Daily lows and highs are optional.
 
-## Development
+</details>
 
-[CI](https://github.com/maliv2/open-huawei-band-10/actions/workflows/ci.yml) checks formatting, desktop packaging, Clippy and both languages, then builds Linux artifacts for pull requests and pushes to main. Pushing a tag matching the Cargo version (for example `v0.1.0`) runs the same checks and publishes the verified packages via the [release workflow](.github/workflows/release.yml).
+### Development
 
 ```sh
 cargo fmt --check
@@ -140,6 +137,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-Default tests use synthetic packets and temporary archives. To check a paired device, close the app and run `cargo test --locked paired_band_status -- --ignored --nocapture` with one paired Band 10. Run hardware tests individually. Some change device settings or send alerts. Remove health data, credentials and device identifiers from issue reports.
+[CI](.github/workflows/ci.yml) tests both languages and builds Linux packages. A version tag matching Cargo.toml triggers the [release workflow](.github/workflows/release.yml).
 
-Licensed under [AGPL-3.0-or-later](LICENSE). See [NOTICE](NOTICE) for protocol sources and attribution.
+Default tests use synthetic data. For a hardware check, close the app and run `cargo test --locked paired_band_status -- --ignored --nocapture` with one paired band. Run hardware tests individually. Some change settings or trigger alerts. Remove health data, identifiers and keys from issue reports.
+
+[AGPL-3.0-or-later](LICENSE) · [Protocol sources and credits](NOTICE)
