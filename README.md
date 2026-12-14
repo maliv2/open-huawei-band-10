@@ -45,9 +45,17 @@ For Debian or Ubuntu, use a release with the required GTK and libadwaita version
 
 The band can reject an encrypted HiChain session while Bluetooth stays connected. The app checks once after 35 seconds and before reusing the session. If the band rejects it, the next request renews the session using the saved key. On a band previously paired to Huawei Health, the phone icon may stay gray; activating a factory-reset Band 10 directly from this app turns the connection icon blue.
 
+## Desktop panel
+
+[Compact panel preview without a connected band](docs/tray-tr.png)
+
+On first launch, choose **System tray** or **No icon**. Change your choice under **Settings → Desktop panel**. The desktop controls placement. Ubuntu and other GNOME sessions need AppIndicator support. KDE Plasma and other desktops need a StatusNotifierItem tray. If registration fails, closing the main window still works normally.
+
+Click the icon or choose **Band panel** from its menu. The compact window shows battery and connection status and lets you measure heart rate and stress or sync SpO₂, sleep, steps and active energy. Hover over a reading for its date. The menu also opens the full app, syncs all data or quits. With the tray active, closing the main window hides the app. Ctrl+Q quits. Enabling the tray does not add a login startup entry.
+
 ## Omarchy top bar
 
-On Omarchy with Quickshell, quit any running copy with Ctrl+Q and run `./omarchy/install.sh` from this checkout. It installs the release binary in `~/.local/bin` and places a single band icon on the right, next to FreeBuds when available. The widget starts the app in the background and uses the existing auto-sync preference. Closing the window hides it. Ctrl+Q quits the app.
+On Omarchy with Quickshell, first launch also offers **Omarchy bar**. The plugin is bundled with the app. Move a portable binary to its permanent location first. To install from source, quit any running copy with Ctrl+Q and run `./omarchy/install.sh` from this checkout. It installs the release binary in `~/.local/bin` and opens it. Choosing the Omarchy bar adds a band icon on the right, next to FreeBuds when available. The widget starts the app in the background and uses the existing auto-sync preference. An existing panel suppresses the second icon.
 
 To apply panel-only changes without rebuilding the application, run `./omarchy/update-panel.sh`. Each revision gets a distinct component path so Quickshell loads the updated files.
 

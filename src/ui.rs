@@ -4,6 +4,7 @@ mod dashboard;
 mod design;
 mod recovery;
 mod sleep;
+mod tray;
 use crate::{archive, band, history, secrets, settings, weather};
 use adw::prelude::*;
 use anyhow::{Context, Result, ensure};
@@ -46,6 +47,7 @@ enum SyncRequest {
 
 pub(crate) struct Ui {
     bar: bar::Bar,
+    tray: tray::Desktop,
     window: adw::ApplicationWindow,
     status: gtk::Label,
     spinner: gtk::Spinner,
@@ -176,6 +178,14 @@ fn show_settings(ui: &Rc<Ui>) {
     ]);
     theme_picker.set_selected(current.theme.index());
     preferences.append(&theme_picker);
+    let panel = gtk::Button::with_label(tr!("Desktop panel…", "Masaüstü paneli…"));
+    let weak = Rc::downgrade(ui);
+    panel.connect_clicked(move |_| {
+        if let Some(ui) = weak.upgrade() {
+            tray::choose(&ui);
+        }
+    });
+    preferences.append(&panel);
 
     let sync_label = text(tr!(
         "Automatic health sync",
@@ -272,6 +282,7 @@ fn show_settings(ui: &Rc<Ui>) {
         if let Some(dialog)=close.upgrade(){dialog.close();}
         let Some(ui) = weak.upgrade() else { return };
         let updated = settings::AppSettings {
+            tray: ui.settings.borrow().tray,
             theme: settings::Theme::from_index(theme_picker.selected()),
             auto_sync_minutes: settings::AppSettings::auto_sync_from_index(sync_picker.selected()),
             forward_notifications: notif_switch.is_active(),
@@ -304,7 +315,7 @@ fn show_settings(ui: &Rc<Ui>) {
         match i18n::save(turkish) {
             Ok(()) => {
                 if let Some(app) = ui.window.application() {
-                    crate::RESTART_BAR.store(ui.window.hides_on_close(), Ordering::Relaxed);
+                    crate::RESTART_BAR.store(ui.bar.enabled.get(), Ordering::Relaxed);
                     crate::RESTART.store(true, Ordering::Relaxed);
                     app.quit();
                 }
@@ -510,10 +521,12 @@ fn update_status_pill(label: &gtk::Label, text_val: &str, state: u8) {
 
 pub fn activate(ui: &Rc<Ui>, background: bool, metric: Option<&str>) {
     if background {
+        tray::stop(ui);
         bar::command(ui, metric);
     }
     if !background || metric == Some("open") {
         ui.window.present();
+        tray::startup(ui);
     }
 }
 
@@ -682,6 +695,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
 
     let ui = Rc::new(Ui {
         bar: bar::Bar::default(),
+        tray: tray::Desktop::default(),
         window,
         status,
         spinner,

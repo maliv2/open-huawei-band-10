@@ -22,6 +22,7 @@ serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "time", "net", "sync", "macros"] }
 zeroize = "1"
+ksni = { version = "0.3.9", features = ["blocking"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

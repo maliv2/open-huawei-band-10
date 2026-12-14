@@ -32,9 +32,17 @@ Rust 1.99.1 veya daha yeni bir sürüm zaten etkinse doğrudan `cargo run --rele
 
 Debian ve Ubuntu'da geliştirme için güncel Rust, bir C derleyicisi, `pkg-config`, `libgtk-4-dev` (GTK 4.10+), `libadwaita-1-dev` (1.5+), `libdbus-1-dev` ve `libssl-dev` kullan. Çalışma sırasında `bluez` ve `libsecret-tools` gerekir. Fedora'da karşılıkları `gtk4-devel`, `libadwaita-devel`, `dbus-devel` ve `openssl-devel` paketleridir. Sistem anahtarlığı için `secret-tool` komutunu sağlayan libsecret paketini yükle.
 
+## Masaüstü paneli
+
+[Bileklik bağlı değilken küçük panelin görünümü](docs/tray-tr.png)
+
+Uygulamayı ilk açtığında **Sistem tepsisi** veya **Simge gösterme** seçeneğini seç. Tercihini **Ayarlar → Masaüstü paneli** üzerinden değiştirebilirsin. Simgenin konumunu masaüstü belirler. Ubuntu ve diğer GNOME oturumlarında AppIndicator desteği, KDE Plasma ve diğer masaüstlerinde StatusNotifierItem uyumlu bir tepsi gerekir. Tepsiye kayıt başarısız olursa ana pencere normal şekilde kapanır.
+
+Simgeye tıkla veya menüden **Bileklik paneli** seçeneğini aç. Küçük pencerede pil düzeyini ve bağlantıyı görebilir, nabız ve stres ölçebilir, SpO₂, uyku, adım ve aktif enerjiyi eşitleyebilirsin. Kayıt tarihini görmek için imleci değerin üzerinde tut. Menüden ana uygulamayı açabilir, tümünü eşitleyebilir veya çıkabilirsin. Tepsi etkinken ana pencereyi kapatmak uygulamayı gizler. Ctrl+Q uygulamadan çıkar. Tepsi seçimi oturum açılışına uygulama eklemez.
+
 ## Omarchy üst çubuğu
 
-Quickshell kullanan Omarchy’de açık uygulamayı Ctrl+Q ile kapatıp proje dizininde `./omarchy/install.sh` çalıştır. Betik uygulamayı `~/.local/bin` altına kurar ve sağ tarafa tek bir bileklik simgesi ekler. FreeBuds simgesi varsa bileklik onun yanında görünür. Eklenti uygulamayı arka planda başlatır ve mevcut otomatik eşitleme ayarını kullanır. Pencereyi kapatınca uygulama gizlenir. Ctrl+Q ile uygulamadan çıkabilirsin.
+Quickshell kullanan Omarchy’de ilk açılışta ayrıca **Omarchy çubuğu** seçeneği sunulur. Eklenti uygulamaya dahildir. Taşınabilir dosyayı önce kalıcı konumuna taşı. Kaynak koddan kurmak için açık uygulamayı Ctrl+Q ile kapatıp proje dizininde `./omarchy/install.sh` çalıştır. Betik uygulamayı `~/.local/bin` altına kurar ve açar. Omarchy çubuğunu seçersen sağ tarafa, varsa FreeBuds simgesinin yanına bir bileklik simgesi eklenir. Eklenti uygulamayı arka planda başlatır ve mevcut otomatik eşitleme ayarını kullanır. Mevcut panel algılanırsa ikinci simge eklenmez.
 
 Yalnızca panel değişikliklerini uygulamayı yeniden derlemeden yüklemek için `./omarchy/update-panel.sh` çalıştır. Quickshell’in güncel dosyaları yüklemesi için her sürüm ayrı bir bileşen yolu kullanır.
 

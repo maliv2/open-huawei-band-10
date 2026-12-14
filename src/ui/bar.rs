@@ -5,12 +5,12 @@ use std::{io::Write, time::Instant};
 
 #[derive(Default)]
 pub(super) struct Bar {
-    enabled: Cell<bool>,
+    pub(super) enabled: Cell<bool>,
     pub battery: Cell<Option<u8>>,
     // None until the selected band reports live measurement support.
     pub calibration: Cell<Option<bool>>,
     pub stop: RefCell<Option<Arc<AtomicBool>>>,
-    readings: RefCell<Value>,
+    pub(super) readings: RefCell<Value>,
     pending: Cell<Option<(&'static str, Instant)>>,
     active: Cell<Option<&'static str>>,
     result: Cell<Option<(&'static str, bool, Instant)>>,
@@ -82,6 +82,24 @@ pub(super) fn readings(
 }
 
 impl Bar {
+    pub(super) fn action_label(&self, key: &str) -> Option<&'static str> {
+        if self.pending.get().is_some_and(|p| p.0 == key) {
+            return Some(tr!("Queued", "Sırada"));
+        }
+        if self.active.get() == Some(key) {
+            return Some(tr!("Running…", "İşleniyor…"));
+        }
+        self.result
+            .get()
+            .filter(|(k, _, at)| *k == key && at.elapsed() < Duration::from_secs(3))
+            .map(|(_, ok, _)| {
+                if ok {
+                    tr!("Done", "Tamamlandı")
+                } else {
+                    tr!("Failed", "Başarısız")
+                }
+            })
+    }
     pub fn reset_target(&self) {
         self.battery.take();
         self.calibration.take();

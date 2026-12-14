@@ -46,6 +46,7 @@ pub const AUTO_SYNC_OPTIONS: [u32; 4] = [0, 15, 30, 60];
 #[serde(default)]
 pub struct AppSettings {
     pub theme: Theme,
+    pub tray: Option<bool>,
     pub auto_sync_minutes: u32,
     pub forward_notifications: bool,
     pub excluded_notification_apps: String,
@@ -107,6 +108,7 @@ mod tests {
 
         let custom = AppSettings {
             theme: Theme::Dark,
+            tray: Some(true),
             auto_sync_minutes: 30,
             forward_notifications: true,
             excluded_notification_apps: "spotify, discord".into(),
