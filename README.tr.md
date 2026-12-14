@@ -135,9 +135,10 @@ Geçerli hava koşulları `clear`, `partly_cloudy`, `cloudy`, `rain`, `thunderst
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+node omarchy/model.test.cjs
 ```
 
-[CI](.github/workflows/ci.yml) iki dili test eder ve Linux paketlerini oluşturur. Cargo.toml sürümüyle eşleşen sürüm etiketi [yayımlama iş akışını](.github/workflows/release.yml) başlatır.
+Her PR’da ve `main` dalına yapılan her gönderimde [CI](.github/workflows/ci.yml) varsayılan Rust testlerini İngilizce ve Türkçe çalıştırır, Omarchy panelini Node.js ile test eder ve biçimlendirme, Clippy ve kabuk betiği söz dizimi kontrollerini yapar. Her iki Linux paketinin sağlama toplamlarını, çalıştırılabilir dosyalarını ve masaüstü girdilerini doğrular. Cargo.toml sürümüyle eşleşen sürüm etiketi [yayımlama iş akışını](.github/workflows/release.yml) başlatır.
 
 Varsayılan testler örnek veriler kullanır. Donanım kontrolü için uygulamayı kapat ve tek bir eşleşmiş bileklikle `cargo test --locked paired_band_status -- --ignored --nocapture` çalıştır. Donanım testlerini tek tek çalıştır. Bazıları ayarları değiştirir veya uyarı başlatır. Hata bildirimlerinden sağlık verilerini, cihaz kimliklerini ve anahtarları çıkar.
 

@@ -135,9 +135,10 @@ Use `clear`, `partly_cloudy`, `cloudy`, `rain`, `thunderstorm`, `snow` or `fog`.
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+node omarchy/model.test.cjs
 ```
 
-[CI](.github/workflows/ci.yml) tests both languages and builds Linux packages. A version tag matching Cargo.toml triggers the [release workflow](.github/workflows/release.yml).
+On every pull request and push to `main`, [CI](.github/workflows/ci.yml) runs the default Rust suite in English and Turkish, tests the Omarchy panel with Node.js, checks formatting, Clippy and shell syntax, and verifies checksums, executables and desktop entries in both Linux packages. A version tag matching Cargo.toml triggers the [release workflow](.github/workflows/release.yml).
 
 Default tests use synthetic data. For a hardware check, close the app and run `cargo test --locked paired_band_status -- --ignored --nocapture` with one paired band. Run hardware tests individually. Some change settings or trigger alerts. Remove health data, identifiers and keys from issue reports.
 

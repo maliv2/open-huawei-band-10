@@ -211,6 +211,57 @@ mod tests {
     }
 
     #[test]
+    fn opens_uppercase_hwt_but_rejects_renamed_zip() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("face.HWT");
+        let bytes = zip(&[
+            (
+                "description.xml",
+                b"<HnTheme><screen>HNHD02</screen></HnTheme>",
+            ),
+            ("com.huawei.watchface", b"face"),
+        ])?;
+        std::fs::write(&path, bytes)?;
+        assert_eq!(Package::open(&path)?.data, b"face");
+        let renamed = path.with_extension("zip");
+        std::fs::rename(path, &renamed)?;
+        assert!(Package::open(&renamed).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn broken_optional_cover_preserves_valid_face() -> Result<()> {
+        let package = Package::parse(&zip(&[
+            (
+                "description.xml",
+                b"<HwTheme><screen>194x368</screen></HwTheme>",
+            ),
+            ("com.huawei.watchface", b"face"),
+            ("preview/cover.png", b"invalid"),
+        ])?)?;
+        assert!(package.preview.is_none());
+        assert_eq!(package.data, b"face");
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_truncated_raw_and_nested_faces() -> Result<()> {
+        let short = b"abc";
+        let nested = zip(&[("watchface.bin", short)])?;
+        for payload in [short.as_slice(), &nested] {
+            let bytes = zip(&[
+                (
+                    "description.xml",
+                    b"<HwTheme><screen>HWHD07</screen></HwTheme>",
+                ),
+                ("com.huawei.watchface", payload),
+            ])?;
+            assert!(Package::parse(&bytes).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn rejects_wrong_screen_missing_payload_and_broken_zip() -> Result<()> {
         for screen in ["", "HWHD09", "368*194</screen><screen>HWHD07"] {
             assert!(

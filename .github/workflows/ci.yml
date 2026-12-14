@@ -35,20 +35,37 @@ jobs:
         run: |
           cargo fmt --check
           desktop-file-validate packaging/*.desktop
-          bash -n packaging/PKGBUILD
+          for script in packaging/PKGBUILD packaging/*.sh omarchy/*.sh; do
+            bash -n "$script"
+          done
+      - name: Test Omarchy panel and translations
+        run: node omarchy/model.test.cjs
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Test English and Turkish
+      - name: Run Rust tests (default English)
+        run: XDG_CONFIG_HOME="$(mktemp -d)" cargo test --locked
+      - name: Run Rust tests (Turkish)
         run: |
-          export XDG_CONFIG_HOME="$RUNNER_TEMP/test-config"
+          XDG_CONFIG_HOME=$(mktemp -d)
+          export XDG_CONFIG_HOME
           mkdir -p "$XDG_CONFIG_HOME/huawei-band-linux"
-          cargo test --locked
           echo tr > "$XDG_CONFIG_HOME/huawei-band-linux/language"
           cargo test --locked
       - name: Build and package Linux x86_64
         run: |
           cargo build --locked --release
           bash packaging/linux-release.sh
+      - name: Verify Linux packages
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          stage=$(mktemp -d)
+          tar -xzf dist/*.tar.gz -C "$stage" --strip-components=1
+          dpkg-deb -x dist/*.deb "$stage/deb"
+          for bin in "$stage/huawei-band-linux" "$stage/deb/usr/bin/huawei-band-linux"; do
+            test -x "$bin"
+            cmp target/release/huawei-band-linux "$bin"
+          done
+          desktop-file-validate "$stage"/*.desktop "$stage/deb/usr/share/applications/"*.desktop
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-x86_64

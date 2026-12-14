@@ -238,6 +238,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn changing_band_clears_queued_measurements_and_previous_results() {
+        let bar = Bar::default();
+        bar.calibration.set(Some(true));
+        bar.battery.set(Some(80));
+        bar.pending.set(Some(("heart", Instant::now())));
+        bar.result.set(Some(("stress", true, Instant::now())));
+        bar.reset_target();
+        assert_eq!(bar.calibration.get(), None);
+        assert_eq!(bar.battery.get(), None);
+        assert_eq!(bar.pending.get(), None);
+        assert_eq!(bar.result.get(), None);
+    }
+
+    #[test]
+    fn measurement_labels_are_scoped_to_the_metric_and_expire() {
+        let bar = Bar::default();
+        bar.active.set(Some("heart"));
+        assert_eq!(
+            bar.action_label("heart"),
+            Some(tr!("Running…", "İşleniyor…"))
+        );
+        assert_eq!(bar.action_label("stress"), None);
+        bar.active.take();
+        bar.result.set(Some(("heart", false, Instant::now())));
+        assert_eq!(bar.action_label("heart"), Some(tr!("Failed", "Başarısız")));
+        bar.result.set(Some((
+            "heart",
+            false,
+            Instant::now() - Duration::from_secs(4),
+        )));
+        assert_eq!(bar.action_label("heart"), None);
+    }
+
+    #[test]
     fn show_recent_band_samples_without_carrying_daily_totals_forward() {
         let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
         let at = day

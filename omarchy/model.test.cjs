@@ -27,3 +27,24 @@ assert.equal(model.visibleStages(null).length, 0)
 
 for (const key of ["heart", "stress"]) assert.equal(model.canMeasure(key), true)
 for (const key of ["oxygen", "sleep", "steps", "calories", "other"]) assert.equal(model.canMeasure(key), false)
+
+// BandData.qml uses the same parser for runtime snapshots and the Turkish catalog.
+const snapshot = JSON.stringify({values: {heart: [72, "2026-12-14 09:15"]}})
+const parsed = model.parse(snapshot.padEnd(2048))
+assert.equal(model.reading(parsed.values, "heart").n, 72)
+for (const raw of [snapshot.padEnd(2049), "[]", "null", "true", "42"]) {
+  assert.deepEqual(Object.keys(model.parse(raw)), [])
+}
+
+const plugin = __dirname + "/mali.band-panel"
+const manifest = JSON.parse(fs.readFileSync(plugin + "/manifest.json", "utf8"))
+assert.ok(fs.statSync(plugin + "/" + manifest.entryPoints.barWidget).isFile())
+const en = JSON.parse(fs.readFileSync(plugin + "/i18n/en.json", "utf8"))
+const tr = model.parse(fs.readFileSync(plugin + "/i18n/tr.json", "utf8"))
+assert.deepEqual(Object.keys(tr).sort(), Object.keys(en).sort())
+const required = vm.runInNewContext('[...stages, ...keys.map(key => key + "Short")]', model)
+for (const catalog of [en, tr]) {
+  for (const key of [...required, "app", "connected", "offline"]) {
+    assert.ok(catalog[key]?.trim(), "Missing panel translation: " + key)
+  }
+}
