@@ -49,6 +49,8 @@ The band can reject an encrypted HiChain session while Bluetooth stays connected
 
 On Omarchy with Quickshell, quit any running copy with Ctrl+Q and run `./omarchy/install.sh` from this checkout. It installs the release binary in `~/.local/bin` and places a single band icon on the right, next to FreeBuds when available. The widget starts the app in the background and uses the existing auto-sync preference. Closing the window hides it. Ctrl+Q quits the app.
 
+To apply panel-only changes without rebuilding the application, run `./omarchy/update-panel.sh`. Each revision gets a distinct component path so Quickshell loads the updated files.
+
 - Click the band icon for the last synced battery level and six color controls. The panel shows light, deep, REM, awake and nap durations. The daily total includes naps and excludes awake time. The panel shows each stage’s share of recorded time in one colored bar. Missing stages appear as dashes. The connection dot turns red when disconnected. Select the arrow to open the app.
 - Use **Today → Copy sleep summary** to copy each stage’s start, end and duration with its timestamped readings in chronological order. Heart rate, SpO₂ and other measurements keep their original times. TruSleep session averages and sleep scores appear separately. When individual HRV samples are unavailable, the app does not fill in minutes with the average. Device fields with unconfirmed units are marked as raw. The button resets three seconds after the last click. A clipboard manager may retain this health data.
 - Click the heart or brain to measure heart rate or stress. Click again to stop or cancel a queued request.

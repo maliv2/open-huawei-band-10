@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "mali.band-panel",
   "name": "Huawei Band Panel",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "mali",
   "description": "Local Band 10 readings and measurement controls",
   "kinds": [
