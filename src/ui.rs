@@ -54,6 +54,8 @@ pub(crate) struct Ui {
     spinner: gtk::Spinner,
     archive: RefCell<Option<Archive>>,
     settings: RefCell<settings::AppSettings>,
+    forwarding_row: glib::WeakRef<adw::SwitchRow>,
+    forwarding_actions: glib::WeakRef<gtk::Box>,
     busy: Cell<bool>,
     scan_button: gtk::Button,
     scan_busy: Cell<bool>,
@@ -84,6 +86,28 @@ fn has_band_link() -> bool {
 }
 
 impl Ui {
+    fn save_settings(&self, updated: settings::AppSettings) -> bool {
+        if let Err(e) = settings::save(&updated) {
+            self.status.set_text(&tr_format!(
+                "Could not save settings. {e}",
+                "Ayarlar kaydedilemedi. {e}"
+            ));
+            return false;
+        }
+        let enabled = updated.forward_notifications;
+        self.settings.replace(updated);
+        band::notifications::set_forwarding(enabled);
+        if let Some(row) = self.forwarding_row.upgrade() {
+            row.set_active(enabled);
+        }
+        if let Some(actions) = self.forwarding_actions.upgrade() {
+            actions.set_visible(false);
+        }
+        self.status
+            .set_text(tr!("Settings saved.", "Ayarlar kaydedildi."));
+        true
+    }
+
     fn setup_available(&self) -> bool {
         !self.scan_busy.get() && !self.device_busy.get() && !has_band_link()
     }
@@ -208,6 +232,32 @@ fn button(parent: &gtk::Box, label: &str, action: impl Fn() + 'static) {
     parent.append(&widget);
 }
 
+fn forwarding_switch(parent: &gtk::Box, enabled: bool) -> adw::SwitchRow {
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .build();
+    list.add_css_class("boxed-list");
+    let row = adw::SwitchRow::builder()
+        .title(tr!(
+            "Forward desktop notifications to the band",
+            "Masaüstü bildirimlerini bilekliğe otomatik ilet"
+        ))
+        .active(enabled)
+        .build();
+    let update = |row: &adw::SwitchRow| {
+        row.set_subtitle(if row.is_active() {
+            tr!("On", "Açık")
+        } else {
+            tr!("Off", "Kapalı")
+        });
+    };
+    update(&row);
+    row.connect_active_notify(update);
+    list.append(&row);
+    parent.append(&list);
+    row
+}
+
 fn show_settings(ui: &Rc<Ui>) {
     use crate::i18n;
     let current = ui.settings.borrow().clone();
@@ -271,18 +321,7 @@ fn show_settings(ui: &Rc<Ui>) {
     sync_picker.set_selected(current.auto_sync_index());
     automation.append(&sync_picker);
 
-    let notif_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let notif_label = text(tr!(
-        "Forward desktop notifications to the band",
-        "Masaüstü bildirimlerini bilekliğe otomatik ilet"
-    ));
-    notif_label.set_hexpand(true);
-    let notif_switch = gtk::Switch::new();
-    notif_switch.set_valign(gtk::Align::Center);
-    notif_switch.set_active(current.forward_notifications);
-    notif_row.append(&notif_label);
-    notif_row.append(&notif_switch);
-    automation.append(&notif_row);
+    let notif_switch = forwarding_switch(&automation, current.forward_notifications);
 
     let exclude_entry = gtk::Entry::builder()
         .placeholder_text(tr!(
@@ -322,13 +361,7 @@ fn show_settings(ui: &Rc<Ui>) {
     command.append(&hint);
     find_cmd_buffer.connect_changed(move |buffer| hint.set_visible(buffer.char_count() == 0));
 
-    for title in [
-        &lang_label,
-        &theme_label,
-        &sync_label,
-        &find_cmd_label,
-        &notif_label,
-    ] {
+    for title in [&lang_label, &theme_label, &sync_label, &find_cmd_label] {
         title.set_selectable(false);
     }
     lang_label.add_css_class("oxygen");
@@ -376,17 +409,11 @@ fn show_settings(ui: &Rc<Ui>) {
             excluded_notification_apps: exclude_entry.text().trim().to_owned(),
             find_phone_command: find_cmd_buffer.text(&start, &end, true).trim().to_owned(),
         };
-        updated.theme.apply();
-        if let Err(e) = settings::save(&updated) {
-            ui.status.set_text(&tr_format!(
-                "Could not save settings. {e}",
-                "Ayarlar kaydedilemedi. {e}"
-            ));
-        } else {
-            ui.settings.replace(updated);
-            ui.status
-                .set_text(tr!("Settings saved.", "Ayarlar kaydedildi."));
+        let theme = updated.theme;
+        if !ui.save_settings(updated) {
+            return;
         }
+        theme.apply();
 
         let turkish = lang_picker.selected() == 1;
         if turkish == i18n::turkish() {
@@ -563,6 +590,7 @@ fn forward_desktop_notifications(
     }
     let band = target.band;
     let status = ui.status.clone();
+    let generation = band::notifications::generation();
     glib::spawn_future_local(async move {
         let count = filtered.len();
         let res = gio::spawn_blocking(move || -> Result<()> {
@@ -570,6 +598,9 @@ fn forward_desktop_notifications(
                 .enable_all()
                 .build()?;
             for notif in filtered {
+                if generation != band::notifications::generation() {
+                    return Ok(());
+                }
                 rt.block_on(band::send_notification(
                     band.clone(),
                     notif.title,
@@ -579,6 +610,9 @@ fn forward_desktop_notifications(
             Ok(())
         })
         .await;
+        if generation != band::notifications::generation() {
+            return;
+        }
         match res {
             Ok(Ok(())) => status.set_text(&tr_format!(
                 "Forwarded {count} desktop notification(s) to the band.",
@@ -625,6 +659,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     let loaded_settings = settings::load();
     loaded_settings.theme.apply();
     design::install();
+    band::notifications::set_forwarding(loaded_settings.forward_notifications);
     band::notifications::start_monitor();
 
     let stack = adw::ViewStack::new();
@@ -788,6 +823,8 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         spinner,
         archive: RefCell::new(None),
         settings: RefCell::new(loaded_settings),
+        forwarding_row: glib::WeakRef::new(),
+        forwarding_actions: glib::WeakRef::new(),
         busy: Cell::new(false),
         scan_button: gtk::Button::with_label(tr!("Scan", "Ara")),
         scan_busy: Cell::new(false),
@@ -952,9 +989,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
             handle_find_phone(&ui, start);
         }
 
-        if !ui.settings.borrow().forward_notifications {
-            let _ = band::notifications::drain_pending();
-        } else if !ui.device_busy.get() && has_band_link() {
+        if ui.settings.borrow().forward_notifications && !ui.device_busy.get() && has_band_link() {
             let pending_notifs = band::notifications::drain_pending();
             if !pending_notifs.is_empty() {
                 forward_desktop_notifications(&ui, pending_notifs);
@@ -2332,21 +2367,48 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
             "preferences-system-notifications-symbolic",
             "oxygen",
         );
-        let fwd_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let fwd_hint = text(tr!(
-            "Automatic Linux desktop notification forwarding can be configured in Settings.",
-            "Linux masaüstü bildirimlerini bilekliğe otomatik iletmeyi Ayarlar'dan açıp kapatabilirsin."
-        ));
-        fwd_hint.add_css_class("dim-label");
-        fwd_hint.set_hexpand(true);
-        fwd_row.append(&fwd_hint);
+        let row = forwarding_switch(&inner, ui.settings.borrow().forward_notifications);
+        ui.forwarding_row.set(Some(&row));
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        actions.set_halign(gtk::Align::End);
+        actions.set_visible(false);
+        inner.append(&actions);
+        ui.forwarding_actions.set(Some(&actions));
         let weak = Rc::downgrade(ui);
-        button(&fwd_row, tr!("Settings", "Ayarlar"), move || {
+        let switch = row.clone();
+        button(&actions, tr!("Cancel", "Vazgeç"), move || {
             if let Some(ui) = weak.upgrade() {
-                show_settings(&ui);
+                switch.set_active(ui.settings.borrow().forward_notifications);
             }
         });
-        inner.append(&fwd_row);
+        let save = gtk::Button::with_label(tr!("Save", "Kaydet"));
+        save.add_css_class("suggested-action");
+        actions.append(&save);
+        let weak = Rc::downgrade(ui);
+        row.connect_active_notify(move |row| {
+            if let Some(ui) = weak.upgrade()
+                && let Some(controls) = ui.forwarding_actions.upgrade()
+            {
+                controls.set_visible(row.is_active() != ui.settings.borrow().forward_notifications);
+            }
+        });
+        let weak = Rc::downgrade(ui);
+        save.connect_clicked(move |_| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut updated = ui.settings.borrow().clone();
+            updated.forward_notifications = row.is_active();
+            ui.save_settings(updated);
+        });
+        let weak = Rc::downgrade(ui);
+        button(
+            &inner,
+            tr!("Ignored apps…", "Yoksayılan uygulamalar…"),
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    show_settings(&ui);
+                }
+            },
+        );
 
         let n_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let title_entry = gtk::Entry::builder()

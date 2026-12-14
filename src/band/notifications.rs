@@ -1,6 +1,6 @@
 use gtk::{gio, glib, prelude::*};
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -10,11 +10,55 @@ pub struct DesktopNotification {
     pub body: String,
 }
 
-static QUEUE: OnceLock<Arc<Mutex<VecDeque<DesktopNotification>>>> = OnceLock::new();
+#[derive(Default)]
+struct Forwarding {
+    enabled: bool,
+    generation: u64,
+    pending: VecDeque<DesktopNotification>,
+    recent: HashMap<(String, String), Instant>,
+}
+
+impl Forwarding {
+    fn set_enabled(&mut self, enabled: bool) {
+        if self.enabled != enabled {
+            self.enabled = enabled;
+            self.generation += 1;
+            self.pending.clear();
+            self.recent.clear();
+        }
+    }
+
+    fn enqueue(&mut self, notif: DesktopNotification) {
+        if !self.enabled {
+            return;
+        }
+        let now = Instant::now();
+        let key = (notif.title.clone(), notif.body.clone());
+        self.recent
+            .retain(|_, t| now.duration_since(*t) < Duration::from_secs(5));
+        if let std::collections::hash_map::Entry::Vacant(e) = self.recent.entry(key) {
+            e.insert(now);
+            if self.pending.len() >= 16 {
+                self.pending.pop_front();
+            }
+            self.pending.push_back(notif);
+        }
+    }
+}
+
+static QUEUE: LazyLock<Mutex<Forwarding>> = LazyLock::new(Default::default);
 static STARTED: OnceLock<()> = OnceLock::new();
 
-fn queue() -> &'static Arc<Mutex<VecDeque<DesktopNotification>>> {
-    QUEUE.get_or_init(|| Arc::new(Mutex::new(VecDeque::new())))
+fn queue() -> std::sync::MutexGuard<'static, Forwarding> {
+    QUEUE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn set_forwarding(enabled: bool) {
+    queue().set_enabled(enabled);
+}
+
+pub fn generation() -> u64 {
+    queue().generation
 }
 
 fn strip_markup(input: &str) -> String {
@@ -123,7 +167,6 @@ pub fn should_forward(notification: &DesktopNotification, excluded_apps: &str) -
 
 pub fn start_monitor() {
     STARTED.get_or_init(|| {
-        let queue = queue().clone();
         std::thread::Builder::new()
             .name("dbus-notify-monitor".into())
             .spawn(move || {
@@ -163,8 +206,6 @@ pub fn start_monitor() {
                     {
                         return;
                     }
-                    let recent = Arc::new(Mutex::new(HashMap::<(String, String), Instant>::new()));
-                    let q = queue.clone();
                     conn.add_filter(move |_conn, msg, incoming| {
                         if incoming
                             && msg.message_type() == gio::DBusMessageType::MethodCall
@@ -172,20 +213,13 @@ pub fn start_monitor() {
                             && (msg.path().as_deref() == Some("/org/freedesktop/Notifications")
                                 || msg.interface().as_deref()
                                     == Some("org.freedesktop.Notifications"))
-                            && let Some(body) = msg.body()
-                            && let Some(notif) = parse_notify_body(&body)
                         {
-                            let now = Instant::now();
-                            let key = (notif.title.clone(), notif.body.clone());
-                            let mut seen = recent.lock().unwrap_or_else(|e| e.into_inner());
-                            seen.retain(|_, t| now.duration_since(*t) < Duration::from_secs(5));
-                            if let std::collections::hash_map::Entry::Vacant(e) = seen.entry(key) {
-                                e.insert(now);
-                                let mut lock = q.lock().unwrap_or_else(|e| e.into_inner());
-                                if lock.len() >= 16 {
-                                    lock.pop_front();
-                                }
-                                lock.push_back(notif);
+                            let mut state = queue();
+                            if state.enabled
+                                && let Some(body) = msg.body()
+                                && let Some(notif) = parse_notify_body(&body)
+                            {
+                                state.enqueue(notif);
                             }
                         }
                         // Drop incoming messages on a monitor connection so GDBus never
@@ -202,8 +236,7 @@ pub fn start_monitor() {
 }
 
 pub fn drain_pending() -> Vec<DesktopNotification> {
-    let mut lock = queue().lock().unwrap_or_else(|e| e.into_inner());
-    lock.drain(..).collect()
+    queue().pending.drain(..).collect()
 }
 
 pub fn send_desktop_alert(title: &str, body: &str) {
@@ -240,6 +273,29 @@ pub fn send_desktop_alert(title: &str, body: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toggling_forwarding_discards_old_and_disabled_notifications() {
+        let mut state = Forwarding::default();
+        let notif = DesktopNotification {
+            app: "Example".into(),
+            title: "Message".into(),
+            body: "Hello".into(),
+        };
+        state.set_enabled(true);
+        let generation = state.generation;
+        state.enqueue(notif.clone());
+        state.set_enabled(true);
+        assert_eq!(state.pending.len(), 1);
+        state.set_enabled(false);
+        state.enqueue(notif.clone());
+        assert!(state.pending.is_empty());
+        state.set_enabled(true);
+        assert_ne!(generation, state.generation);
+        assert!(state.pending.is_empty());
+        state.enqueue(notif);
+        assert_eq!(state.pending.len(), 1);
+    }
 
     #[test]
     fn parses_notify_variant_and_strips_markup() {
