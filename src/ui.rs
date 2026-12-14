@@ -5,6 +5,7 @@ mod design;
 mod recovery;
 mod sleep;
 mod tray;
+mod watchface;
 mod workout;
 use crate::{archive, band, history, secrets, settings, weather};
 use adw::prelude::*;
@@ -2244,7 +2245,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         target,
         features.watchface_resolution,
         features.watchfaces,
-        features.watchface_upload,
+        features.watchface_file_type,
     );
 
     let support = &features.measurement_support;
@@ -2432,7 +2433,7 @@ fn render_watchfaces(
     target: &BandSync,
     resolution: Option<(u32, u32)>,
     faces: Vec<band::Watchface>,
-    upload_supported: bool,
+    file_type: Option<u8>,
 ) {
     let container = &ui.watchfaces;
     clear(container);
@@ -2442,14 +2443,7 @@ fn render_watchfaces(
     };
     let heading = design::heading(&title, "preferences-desktop-wallpaper-symbolic", "sleep");
     container.append(&heading);
-    if !upload_supported {
-        let note = text(tr!(
-            "This firmware does not advertise .hwt upload support.",
-            "Bu bileklik yazılımı .hwt yükleme komutunu bildirmiyor."
-        ));
-        note.add_css_class("dim-label");
-        container.append(&note);
-    }
+    watchface::add_picker(ui, target, resolution, file_type, !faces.is_empty());
     if faces.is_empty() {
         container.append(&text(tr!(
             "Could not read installed watch faces.",

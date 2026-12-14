@@ -23,6 +23,8 @@ tempfile = "3"
 tokio = { version = "1", features = ["rt", "time", "net", "sync", "macros"] }
 zeroize = "1"
 ksni = { version = "0.3.9", features = ["blocking"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

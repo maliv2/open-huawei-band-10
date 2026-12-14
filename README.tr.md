@@ -92,7 +92,7 @@ Bilekliği sıfırlayıp dil seçimini yaptıktan sonra (QR kurulum ekranındayk
 | Son 48 saatin temel uyku aralıkları | Gerçek Band 10 ile doğrulandı. Cihaz bildirirse hafif ve derin uyku |
 | TruSleep ayrıntıları, stres, duygu durumu, HRV ve antrenman eşitleme | Uygulandı |
 | Alarmlar ve ölçüm ayarları | Etkinleştirme, ekleme, düzenleme, silme ve ölçüm anahtarları |
-| Kadranlar | Yüklü kadranlar, etkinleştirme ve etkin olmayan özel kadranları silme |
+| Kadranlar | Yerel .hwt önizleme ve deneysel yükleme, etkinleştirme ve etkin olmayan özel kadranları silme |
 | Hava durumu | Açılışta, şehir seçiminden sonra ve elle eşitlemede anlık, hissedilen, nem, rüzgâr, UV, yağış olasılığı, saatlik/günlük tahmin ve güneş/ay bilgileri |
 | Bilekliği bul ve bilgisayarı bul | Gerçek Band 10 başlatma ve durdurma komutlarını kabul etti; bileklikten gelen "Telefonu bul" uyarısı bilgisayarda bildirim ve uyarı penceresi gösterir |
 | Bildirim | Elle gönderme gerçek Band 10 ile doğrulandı; Ayarlar'dan D-Bus üzerinden otomatik masaüstü bildirim iletme ve uygulama filtresi açılabilir |
@@ -117,7 +117,9 @@ Bileklik bağlıyken PC'deki MPRIS destekli oynatıcıyı (oynat/duraklat, deste
 
 **Bugün → Nabız** kartı tek seferlik canlı nabız ölçümü yapar. **Stres** kartı ise bileklik takılı ve hareketsizken ~40 saniye boyunca RRI/HRV verisi toplayarak stres puanını (1–99) hesaplar, Sağlık arşivine kaydeder ve bilekliğin stres kalibrasyonunu (`0x20/0x09`) günceller. Aynı karta tekrar tıklayarak ölçümü erken sonlandırabilirsin.
 
-**Kadranlar** sekmesinde yüklü ve etkin kadranları görebilirsin. Etkin olmayan özel kadranları bu sekmeden silebilirsin.
+Eşitlemeden sonra **Kadranlar → .hwt seç…** yoluyla güvendiğin bir Band 10 dosyası (194 × 368) seç. Uygulama paketi ve ekran bilgisini yerel olarak denetler, varsa kapak görselini gösterir. [Örnek önizleme](docs/watchface-tr.png). Bilekliğin ekranı, dosya türü veya yüklü kadran listesi doğrulanamazsa yalnızca önizleme yapılabilir.
+
+**Yükle ve etkinleştir** düğmesine bas ve bilekliği yakında tut. Uygulama kadranı yeni bir adla gönderir ve listede etkin olduğunu doğrular. Yükleme deneysel, gerçek cihazda henüz doğrulanmadı. Bileklik yazılımı uygun görünen bir paketi reddedebilir. Onay alınamazsa tekrar denemeden önce listeyi yenile. Uygulama yer açmak için kadran silmez. Etkin olmayan özel kadranları bu sekmeden kendin silebilirsin.
 
 **Bileklik → Ekran ve dil → Bileklik dili** bölümünde menü dilini ve ölçü birimini seçip **Uygula** düğmesine bas. Bu bölüm dil komutunu destekleyen bilekliklerde görünür.
 
@@ -148,7 +150,6 @@ Bileklik bağlıyken PC'deki MPRIS destekli oynatıcıyı (oynat/duraklat, deste
 
 | Özellik | Durum |
 |---|---|
-| Özel `.hwt` kadranı yükleme | Test edilen Band 10 yazılımı dosya yükleme komutunu bildirmedi |
 | Rahatsız etme ve akıllı alarm | Test edilen Band 10 komutları bildirmedi veya yanıtlamadı |
 | Canlı müzik | MPRIS oynatıcı kontrolü (oynat/duraklat, oynatıcı destekliyorsa sonraki/önceki) ve PipeWire (`wpctl`) sistem sesi |
 | Bağlantı kopma uyarısı | Bluetooth kapatıldığında bileklik son testte titremedi |

@@ -1,0 +1,237 @@
+use super::*;
+use band::hwt::Package;
+use std::sync::atomic::AtomicU8;
+
+pub(super) fn add_picker(
+    ui: &Rc<Ui>,
+    target: &BandSync,
+    screen: Option<(u32, u32)>,
+    kind: Option<u8>,
+    has_list: bool,
+) {
+    let available = screen == Some(band::hwt::SCREEN) && kind.is_some_and(|v| v != 0) && has_list;
+    let group = adw::PreferencesGroup::new();
+    let button = gtk::Button::with_label(tr!("Choose .hwt…", ".hwt seç…"));
+    let detail = if available {
+        tr!(
+            "Preview a local file before installing. Experimental.",
+            "Kurulumdan önce yerel dosyayı önizle. Deneysel."
+        )
+    } else {
+        tr!(
+            "Preview only. Sync to check the band’s screen, file format and installed faces.",
+            "Yalnızca önizleme. Ekran, dosya biçimi ve yüklü kadranları kontrol etmek için eşitle."
+        )
+    };
+    action_row(
+        &group,
+        tr!("Install watch face", "Kadran yükle"),
+        detail,
+        "document-open-symbolic",
+        "sleep",
+        &button,
+    );
+    ui.watchfaces.append(&group);
+    let weak = Rc::downgrade(ui);
+    let target = target.clone();
+    button.connect_clicked(move |_| {
+        let Some(ui) = weak.upgrade() else { return };
+        let picker = gtk::FileDialog::new();
+        picker.set_title(tr!("Choose a Huawei watch face", "Huawei kadranı seç"));
+        let filter = gtk::FileFilter::new();
+        filter.add_suffix("hwt");
+        filter.set_name(Some("Huawei (.hwt)"));
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        picker.set_filters(Some(&filters));
+        let target = target.clone();
+        let parent = ui.window.clone();
+        picker.open(Some(&parent), gio::Cancellable::NONE, move |selected| {
+            let Ok(file) = selected else { return };
+            glib::spawn_future_local(async move {
+                let result = gio::spawn_blocking(move || {
+                    let path = file
+                        .path()
+                        .context(tr!("Choose a local file.", "Yerel bir dosya seç."))?;
+                    Package::open(&path)
+                })
+                .await;
+                match result {
+                    Ok(Ok(package)) => confirm(&ui, target, package, available),
+                    Ok(Err(e)) => error(&ui, &format!("{e:#}")),
+                    Err(_) => error(
+                        &ui,
+                        tr!("File reader stopped.", "Dosya okuma işlemi durdu."),
+                    ),
+                }
+            });
+        });
+    });
+}
+
+fn error(ui: &Ui, reason: &str) {
+    let dialog = adw::AlertDialog::new(
+        Some(tr!("Could not install watch face", "Kadran yüklenemedi")),
+        Some(reason),
+    );
+    dialog.add_response("close", tr!("Close", "Kapat"));
+    dialog.present(Some(&ui.window));
+}
+
+fn preview(package: &mut Package, available: bool) -> adw::AlertDialog {
+    let heading = if package.title.is_empty() {
+        tr!("Watch face preview", "Kadran önizlemesi")
+    } else {
+        &package.title
+    };
+    let dialog = adw::AlertDialog::new(Some(heading), None);
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    if let Some(image) = package.preview.take() {
+        let (width, height) = image.dimensions();
+        let texture = gtk::gdk::MemoryTexture::new(
+            width as i32,
+            height as i32,
+            gtk::gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from_owned(image.into_raw()),
+            width as usize * 4,
+        );
+        let picture = gtk::Picture::for_paintable(&texture);
+        picture.set_size_request(118, 224);
+        picture.set_halign(gtk::Align::Center);
+        content.append(&picture);
+    } else {
+        content.append(&text(tr!(
+            "No readable cover image.",
+            "Okunabilir kapak görseli yok."
+        )));
+    }
+    let details = gtk::Label::new(Some(&format!(
+        "194 × 368  ·  {} KiB",
+        package.size().div_ceil(1024)
+    )));
+    details.add_css_class("dim-label");
+    content.append(&details);
+    let explanation = if available {
+        tr!(
+            "Experimental. Install and activate this face? Keep the band nearby. Firmware may reject the file.",
+            "Deneysel. Kadran yüklenip etkinleştirilsin mi? Bilekliği yakında tut. Bileklik yazılımı dosyayı reddedebilir."
+        )
+    } else {
+        tr!(
+            "Cannot verify band compatibility. Sync and try again.",
+            "Bileklik uyumluluğu doğrulanamadı. Eşitleyip tekrar dene."
+        )
+    };
+    content.append(&text(explanation));
+    dialog.set_extra_child(Some(&content));
+    dialog.add_response("cancel", tr!("Cancel", "Vazgeç"));
+    if available {
+        dialog.add_response("install", tr!("Install & activate", "Yükle ve etkinleştir"));
+        dialog.set_response_appearance("install", adw::ResponseAppearance::Suggested);
+    }
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog
+}
+
+fn confirm(ui: &Rc<Ui>, target: BandSync, mut package: Package, available: bool) {
+    let dialog = preview(&mut package, available);
+    let holder = RefCell::new(Some(package));
+    let weak = Rc::downgrade(ui);
+    dialog.connect_response(Some("install"), move |_, _| {
+        if let (Some(ui), Some(package)) = (weak.upgrade(), holder.take()) {
+            upload(ui, target.clone(), package);
+        }
+    });
+    dialog.present(Some(&ui.window));
+}
+
+fn upload(ui: Rc<Ui>, target: BandSync, package: Package) {
+    if ui
+        .sync_target
+        .borrow()
+        .as_ref()
+        .is_none_or(|selected| selected.band.address != target.band.address)
+    {
+        error(
+            &ui,
+            tr!("The selected band changed.", "Seçilen bileklik değişti."),
+        );
+        return;
+    }
+    if ui.device_busy.replace(true) {
+        error(
+            &ui,
+            tr!(
+                "Wait for the Bluetooth operation to finish.",
+                "Bluetooth işleminin bitmesini bekle."
+            ),
+        );
+        return;
+    }
+    let dialog = adw::AlertDialog::new(
+        Some(tr!("Installing watch face", "Kadran yükleniyor")),
+        Some(tr!("Keep the band nearby.", "Bilekliği yakında tut.")),
+    );
+    dialog.set_can_close(false);
+    let bar = gtk::ProgressBar::new();
+    bar.set_show_text(true);
+    dialog.set_extra_child(Some(&bar));
+    dialog.present(Some(&ui.window));
+    let progress = Arc::new(AtomicU8::new(0));
+    let value = progress.clone();
+    let timer = glib::timeout_add_local(Duration::from_millis(150), move || {
+        let percent = value.load(Ordering::Relaxed);
+        bar.set_fraction(f64::from(percent) / 100.);
+        bar.set_text(match percent {
+            0 => Some(tr!("Preparing…", "Hazırlanıyor…")),
+            99.. => Some(tr!("Checking installation…", "Kurulum doğrulanıyor…")),
+            _ => None,
+        });
+        glib::ControlFlow::Continue
+    });
+    let band = target.band.clone();
+    glib::spawn_future_local(async move {
+        let result = gio::spawn_blocking(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(band::upload_watchface(band, package, progress))
+        })
+        .await;
+        timer.remove();
+        ui.device_busy.set(false);
+        dialog.set_extra_child(gtk::Widget::NONE);
+        dialog.set_can_close(true);
+        dialog.add_response("close", tr!("Close", "Kapat"));
+        dialog.set_close_response("close");
+        let (heading, body) = match result {
+            Ok(Ok(())) => (
+                tr!("Watch face installed", "Kadran yüklendi"),
+                tr!("The new watch face is active.", "Yeni kadran etkin.").to_owned(),
+            ),
+            Ok(Err(e)) => (
+                tr!("Installation incomplete", "Kurulum tamamlanamadı"),
+                format!("{e:#}"),
+            ),
+            Err(_) => (
+                tr!("Upload stopped", "Aktarım durdu"),
+                tr!(
+                    "Check the band before retrying.",
+                    "Tekrar denemeden önce bilekliği kontrol et."
+                )
+                .to_owned(),
+            ),
+        };
+        dialog.set_heading(Some(heading));
+        dialog.set_body(&body);
+        if ui
+            .sync_target
+            .borrow()
+            .as_ref()
+            .is_some_and(|selected| selected.band.address == target.band.address)
+        {
+            load_device_features(&ui, target);
+        }
+    });
+}

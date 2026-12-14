@@ -1,3 +1,6 @@
+pub mod hwt;
+mod upload;
+pub use upload::upload_watchface;
 mod mpris;
 pub mod notifications;
 use crate::{archive::Record, fitness, hichain, secrets, weather};
@@ -523,7 +526,7 @@ pub struct DeviceFeatures {
     pub alarms: Vec<Alarm>,
     pub watchface_resolution: Option<(u32, u32)>,
     pub watchfaces: Vec<Watchface>,
-    pub watchface_upload: bool,
+    pub watchface_file_type: Option<u8>,
     pub live_heart_rate: bool,
     pub measurement_support: MeasurementSupport,
 }
@@ -604,6 +607,7 @@ enum SessionTask {
         AlarmChange,
         std::sync::Arc<std::sync::Mutex<Option<AlarmUpdate>>>,
     ),
+    UploadWatchface(Vec<u8>, Arc<AtomicU8>),
     ActivateWatchface(String, String),
     DeleteWatchface(String, String),
     HeartRateOnce(
@@ -905,10 +909,10 @@ async fn run_request(
     task: SessionTask,
     link: &mut Option<connection::Link>,
 ) -> Result<Status> {
-    let duration = if matches!(task, SessionTask::MusicSession(..)) {
-        86400
-    } else {
-        175
+    let duration = match task {
+        SessionTask::MusicSession(..) => 86400,
+        SessionTask::UploadWatchface(..) => 900,
+        _ => 175,
     };
     if let Some(active) = link {
         if !pair
@@ -944,11 +948,7 @@ async fn run_request(
     let adapter = session.default_adapter().await?;
     let device = adapter.device(band.address)?;
     let was_connected = timeout(Duration::from_secs(3), device.is_connected()).await??;
-    let session_timeout = match &task {
-        SessionTask::MusicSession(..) => 86_400,
-        _ if authenticate => 175,
-        _ => 21,
-    };
+    let session_timeout = if authenticate { duration } else { 21 };
     let result = timeout(Duration::from_secs(session_timeout), async {
         if !was_connected {
             device.connect().await?;
@@ -1701,6 +1701,10 @@ async fn execute_task(
             *slot.lock().unwrap() = Some(fresh);
             return Ok((None, None, Vec::new()));
         }
+        SessionTask::UploadWatchface(data, progress) => {
+            upload::install(channel, key, &data, &progress).await?;
+            return Ok((None, None, Vec::new()));
+        }
         SessionTask::ActivateWatchface(file_name, version) => {
             watchface_operation(channel, key, &file_name, &version, 1).await?;
             return Ok((None, None, Vec::new()));
@@ -2298,9 +2302,7 @@ async fn read_features_on_channel(channel: &mut Channel, key: &[u8]) -> Result<D
     let weather_cmds = supported_commands(channel, key, SVC_WEATHER, &[0x01]).await;
     let music_cmds = supported_commands(channel, key, MUSIC_SERVICE, &[MUSIC_INFO]).await;
     let locale_cmds = supported_commands(channel, key, SVC_LOCALE, &[LOCALE_CMD_SET]).await;
-    let upload = supported_commands(channel, key, 0x28, &[0x02]).await;
     let heart = supported_commands(channel, key, 0x19, &[0x01]).await;
-    features.watchface_upload = upload.contains(&0x02);
     features.live_heart_rate = heart.contains(&0x01);
     features.measurement_support = MeasurementSupport {
         language: locale_cmds.contains(&LOCALE_CMD_SET),
@@ -2331,22 +2333,9 @@ async fn read_features_on_channel(channel: &mut Channel, key: &[u8]) -> Result<D
         features.alarms_read = true;
         features.alarms = alarms;
     }
-    if let Ok(plain) = exchange_decrypted(
-        channel,
-        key,
-        SVC_WATCHFACE,
-        WATCHFACE_CMD_PARAMS,
-        &[1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 0x0e, 0, 0x0f, 0],
-    )
-    .await
-    {
-        let fields = fitness::fields(&plain)?;
-        if let (Some(w), Some(h)) = (
-            find_tlv(&fields, 0x02).and_then(be_uint),
-            find_tlv(&fields, 0x03).and_then(be_uint),
-        ) {
-            features.watchface_resolution = Some((w, h));
-        }
+    if let Ok((screen, file_type)) = upload::parameters(channel, key).await {
+        features.watchface_resolution = Some(screen);
+        features.watchface_file_type = file_type;
     }
     if let Ok(plain) = exchange_decrypted(
         channel,
@@ -2580,6 +2569,7 @@ async fn watchface_operation(
     let plain = exchange_decrypted(channel, key, SVC_WATCHFACE, WATCHFACE_CMD_OP, &req).await?;
     let fields = fitness::fields(&plain)?;
     if let Some(code) = find_tlv(&fields, 0x7f).and_then(be_uint)
+        && code != 0
         && code != 0x0001_86a0
     {
         anyhow::bail!(tr_format!(
@@ -5657,7 +5647,7 @@ mod tests {
                 );
                 let features = read_device_features(band).await?;
                 println!(
-                    "Alarmlar: {:?} · Kadran çözünürlüğü: {:?} · Kadranlar: {} · Ölçüm desteği: {:?} · HWT: {} · Canlı nabız: {}",
+                    "Alarmlar: {:?} · Kadran çözünürlüğü: {:?} · Kadranlar: {} · Ölçüm desteği: {:?} · HWT: {:?} · Canlı nabız: {}",
                     features
                         .alarms
                         .iter()
@@ -5666,7 +5656,7 @@ mod tests {
                     features.watchface_resolution,
                     features.watchfaces.len(),
                     features.measurement_support,
-                    features.watchface_upload,
+                    features.watchface_file_type,
                     features.live_heart_rate
                 );
                 Ok(())

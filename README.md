@@ -93,7 +93,12 @@ The following results are from a Band 10 on Linux. Available commands depend on 
 | Live heart rate & stress measurement | Tested on hardware (live heart rate and ~40-second HRV stress measurement with band stress calibration; heart rate falls back to a recorded sample from the past 30 minutes if unavailable) |
 | Disconnect vibration | Did not trigger when Bluetooth was turned off. The phone icon can remain gray during a working sync. |
 | Music controls | Automatic while connected via MPRIS (play/pause, next/previous when supported by the active player) and PipeWire (`wpctl`) system volume |
-| Custom watch face uploads, Do Not Disturb and smart alarms | Unsupported on the tested firmware |
+| Custom watch faces | Experimental local .hwt installation, pending hardware verification |
+| Do Not Disturb and smart alarms | Unsupported on the tested firmware |
+
+After syncing, go to **Watch faces → Choose .hwt…**. Choose a trusted Band 10 file (194 × 368). The app checks the package and screen metadata locally and shows the cover when available. [Example preview in Turkish](docs/watchface-tr.png). If the screen, file type or installed list cannot be verified, only preview is available.
+
+Choose **Install & activate** and keep the band nearby. The app transfers the face under a new name and checks the active entry in the band's list. Firmware may reject an otherwise compatible package. If confirmation fails, refresh the list before trying again. The app never removes a face to free space.
 
 **Find my band** sends a stop command after five seconds or when you press **Stop**. A Bluetooth outage can delay the stop. If the alert continues, dismiss it on the band. Keep the app open so it can retry the stop when the connection returns.
 

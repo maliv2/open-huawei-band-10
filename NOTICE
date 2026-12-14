@@ -11,6 +11,11 @@ Damien Gaignon and Martin.JM, and is licensed under AGPL-3.0-or-later.
 https://codeberg.org/Freeyourgadget/Gadgetbridge
 https://gadgetbridge.org/gadgets/wearables/huawei-honor/#huawei-band-10
 
+The watch face upload implementation follows Gadgetbridge FileUpload,
+HuaweiPacket.serializeFileChunk, HuaweiWatchfaceManager and WatchfaceConfirm,
+including work by Vitalii Tomin. Package formats and transfer behavior were
+cross-checked with Huawhoop and HuaSideload (links below).
+
 Protocol references evaluated during development:
 https://github.com/Kuberwastaken/Huawhoop
 https://github.com/vkieling/huabridge
