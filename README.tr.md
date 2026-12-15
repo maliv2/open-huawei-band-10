@@ -83,6 +83,15 @@ Desteklenen ayarlar, profil, adım hedefi, eksik etkinlik alarmları ve hâlâ y
 
 </details>
 
+## İleride eklenmesi düşünülen özellikler
+
+### Hava durumu, ay evresi ve gelgit bilgileri
+
+- Bilekliğin hava durumu ekranında hissedilen sıcaklık gibi eksik verileri göstermek.
+- Rüzgâr ve hava kirliliği gibi bilgilerin hatalı veya yanlış ekranda gösterilmesini düzeltmek.
+- Ay evresi bölümünde Ay’ın aydınlanma yüzdesini ve ay döngüsünün kaçıncı gününde olduğumuzu göstermek.
+- Gelgit (medcezir) bilgilerini eklemek.
+
 ## Sorun giderme
 
 - **Bluetooth bağlı ama eşitleme başarısız.** Anahtarlığın kilidini açıp tekrar eşitle. Uygulama reddedilen oturumu kayıtlı anahtarla yenileyebilir. Telefon simgesi gri kalsa da bağlantı çalışabilir. Bu kontrol için sıfırlama gerekmez.

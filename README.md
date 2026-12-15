@@ -83,6 +83,15 @@ The app can restore supported settings, profile, step goal, missing event alarms
 
 </details>
 
+## Features under consideration
+
+### Weather, moon phases and tides
+
+- Show missing details such as the feels-like temperature on the band’s weather screen.
+- Fix cases where wind, air pollution and other weather details appear incorrectly or on the wrong screen.
+- Show the percentage of the Moon’s visible surface that is illuminated and the current day of the lunar cycle in the moon phase section.
+- Add tide information.
+
 ## Troubleshooting
 
 - **Bluetooth is connected but sync fails.** Try syncing again with the keyring unlocked. The app can renew a rejected session with the saved key. A gray phone icon can coexist with a working connection. A reset is unnecessary for this check.
