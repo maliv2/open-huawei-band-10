@@ -118,6 +118,8 @@ Beta 4 tanılaması komut, yön, göreli süre, şifreleme ve sonuç bilgisini b
 
 ## Faz 3 — Yerel arşiv ve cihazlar arası eşitleme
 
+**Beta 30** · iOS sistem BLE eşleştirmesini (bond) ve `(i)` bilgi düğmesi / ANCS+AMS paylaşımını tetiklemek için bağlantıda tüm GATT servisleri keşfedilip `FE86` dışındaki okunabilir karakteristikler okunuyor. Apple Music aktif değilken bilekliğe zorla `"Apple Music"` gönderilmesi veya YouTube/Spotify çalarken Apple Music'in uyandırılması kaldırıldı. Gerçek cihaz doğrulaması bekleniyor.
+
 **Beta 29** · `MPVolumeView` SwiftUI arka planından çıkarılıp doğrudan etkin `UIWindow` üzerinde tam boyutla (`240×40`, `alpha = 0.01`) barındırıldı; `MPVolumeSlider` üzerinde tam `touchDown -> setValue -> valueChanged -> touchUpInside` akışı ve başarısızlıkta hedef/gerçek iOS seviyesi teşhisi eklendi. Gerçek cihaz doğrulaması bekleniyor.
 
 **Beta 28** · Mali Beta 27'de ses kısmanın çalıştığını ancak 2 sn sonra sesin ilk seviyeye döndüğünü bildirdi. `MPVolumeView` görünür pencere içinde (`alpha = 0.01`) tutuldu, `MPVolumeSlider` üzerinde `touchUpInside` kaldırılıp ertelenmiş `setValue` + `valueChanged` ve `outputVolume` KVO onayı eklendi. Arama ve müzik eşleştirme anahtarları kaldırılarak `CBConnectPeripheralOptionRequiresANCS: true` her zaman etkinleştirildi (iOS Bluetooth bildirim paylaşımı açıkken native ANCS/AMS desteği için). Gerçek cihaz doğrulaması bekleniyor.

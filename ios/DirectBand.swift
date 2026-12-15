@@ -370,7 +370,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     guard central === manager, peripheral === band else { return }
     trace = GPSTrace()
     notificationsAllowed = peripheral.ancsAuthorized
-    peripheral.discoverServices([service])
+    peripheral.discoverServices(nil)
   }
 
   func centralManager(
@@ -381,17 +381,32 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
 
   func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
     guard p === band else { return }
-    guard let svc = p.services?.first(where: { $0.uuid == service }) else {
+    guard let services = p.services, let svc = services.first(where: { $0.uuid == service }) else {
       fail(BandError.unsupported)
       return
     }
     p.discoverCharacteristics([writeID, notifyID], for: svc)
+    if !p.ancsAuthorized {
+      for other in services where other.uuid != service {
+        p.discoverCharacteristics(nil, for: other)
+      }
+    }
   }
 
   func peripheral(
     _ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?
   ) {
     guard p === band else { return }
+    if service.uuid != self.service {
+      // Touching a protected characteristic outside FE86 prompts iOS BLE bonding
+      // so the device appears with the (i) info button for ANCS/AMS sharing.
+      if !p.ancsAuthorized {
+        for ch in service.characteristics ?? [] where ch.properties.contains(.read) {
+          p.readValue(for: ch)
+        }
+      }
+      return
+    }
     guard let tx = service.characteristics?.first(where: { $0.uuid == writeID }),
       tx.properties.contains(.write) || tx.properties.contains(.writeWithoutResponse),
       let rx = service.characteristics?.first(where: { $0.uuid == notifyID })
@@ -1115,23 +1130,36 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private func media(_ cmd: UInt8, _ fields: Fields) throws {
     guard cmd != 2 else { return }
     try send(0x25, cmd, Wire.ok)
+    if cmd == 3, fields[1]?.last == 100 {
+      clearVolumeRequest()
+      musicOpen = false
+      return
+    }
+    let player = MPMusicPlayerController.systemMusicPlayer
+    let appleMusicActive =
+      MPMediaLibrary.authorizationStatus() == .authorized
+      && player.nowPlayingItem != nil
+      && (player.playbackState == .playing || player.playbackState == .paused)
+    // When iOS system sharing (ANCS/AMS) is authorized and Apple Music is not
+    // the active player, do not hijack YouTube/Spotify by waking Apple Music.
+    if notificationsAllowed && !appleMusicActive {
+      musicStatus = ""
+      return
+    }
     guard MPMediaLibrary.authorizationStatus() == .authorized else {
       musicStatus = label("Allow Apple Music access", "Apple Music erişimine izin ver")
       return
     }
-    let player = MPMusicPlayerController.systemMusicPlayer
     musicOpen = true
     if cmd == 3 {
-      switch fields[1]?.last {
-      case 1: player.play()
-      case 2: player.pause()
-      case 3: player.skipToPreviousItem()
-      case 4: player.skipToNextItem()
-      case 100:
-        clearVolumeRequest()
-        musicOpen = false
-        return
-      default: break
+      if appleMusicActive {
+        switch fields[1]?.last {
+        case 1: player.play()
+        case 2: player.pause()
+        case 3: player.skipToPreviousItem()
+        case 4: player.skipToNextItem()
+        default: break
+        }
       }
       if let target = BandVolume.target(fields, current: requestedVolume ?? outputLevel) {
         changeVolume(target)
@@ -1142,17 +1170,23 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
 
   private func track(force: Bool) throws {
     guard MPMediaLibrary.authorizationStatus() == .authorized else {
-      musicStatus = label("Allow Apple Music in Settings", "Ayarlardan Apple Music izni ver")
+      if !notificationsAllowed {
+        musicStatus = label("Allow Apple Music in Settings", "Ayarlardan Apple Music izni ver")
+      }
       return
     }
     let player = MPMusicPlayerController.systemMusicPlayer
     let item = player.nowPlayingItem
-    if !force && !musicOpen && item == nil && lastTrack.isEmpty {
+    let active = item != nil && (player.playbackState == .playing || player.playbackState == .paused)
+    if !active {
       musicStatus = ""
       return
     }
-    let title = item?.title ?? "Apple Music"
-    var info = Wire.tlv(1, Bytes((item?.artist ?? "").prefix(48).utf8))
+    guard let item, let title = item.title, !title.isEmpty else {
+      musicStatus = ""
+      return
+    }
+    var info = Wire.tlv(1, Bytes((item.artist ?? "").prefix(48).utf8))
     info += Wire.tlv(2, Bytes(title.prefix(80).utf8))
     let state: UInt8 =
       player.playbackState == .playing ? 3 : (player.playbackState == .paused ? 2 : 1)
