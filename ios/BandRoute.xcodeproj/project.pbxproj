@@ -1,0 +1,368 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+    A53B15EC0A12679AD2315001 = {isa = PBXBuildFile; fileRef = A53B15EC0A12679AD2315002; };
+		2986EC8A3C0EF411C7781CF9 /* BandWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F8F5D73BB475C41245314F /* BandWire.swift */; };
+		7AA3223CADE9412B1057291F /* Device.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77D0D732852A4746E4715370 /* Device.swift */; };
+		A5EAF34EE690186A0A6CD570 /* WatchPackage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7908D14C3C772B4B449FB649 /* WatchPackage.swift */; };
+		0F888D8C70C6B781F3C1C247 /* Archive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BF36AF649D100A2C5DA5191 /* Archive.swift */; };
+		044EE52FD2BF769DBDC5AA92 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE45B0D869AA7473845C1F91 /* Sync.swift */; };
+		0314D8E8541BCF311AA33E86 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE85795DB286820BA5D55872 /* Dashboard.swift */; };
+		C5C3D76F1C1737810EF88A92 /* Health.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4076AECBB29162B63262C142 /* Health.swift */; };
+		37F17C73DD06319CC1B724AF /* Packets.swift in Sources */ = {isa = PBXBuildFile; fileRef = E44C236A37D3FC44D37C0D94 /* Packets.swift */; };
+		6C46E4B264021BFF5E3900BB /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88E91A236F028D7EC6B90F68 /* PhoneLink.swift */; };
+		AC46E4B264021BFF5E3900BB /* Companion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8E91A236F028D7EC6B90F68 /* Companion.swift */; };
+		8EE11BF5503C5ABABADCCCA3 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FE50B77FF2F32525194629F0 /* Foundation.framework */; };
+		B518DB0308F5B0758248792A /* DirectBand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA373D2F23D4BA4E6F11527 /* DirectBand.swift */; };
+		E72637893539E7AA0D19417F /* HiChain.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED969AC5B3EEB59D95A35B7C /* HiChain.swift */; };
+		FAA120037ADC522053885A77 /* BandRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45E8BFE0555D2D790015F21B /* BandRoute.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+    A53B15EC0A12679AD2315002 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		45E8BFE0555D2D790015F21B /* BandRoute.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BandRoute.swift; sourceTree = "<group>"; };
+		5951E28ADC34DBBBB6A2B81D /* OpenBand10.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenBand10.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7EA373D2F23D4BA4E6F11527 /* DirectBand.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DirectBand.swift; sourceTree = "<group>"; };
+		7F1B5D85C5663E62225E70CD /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		88E91A236F028D7EC6B90F68 /* PhoneLink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneLink.swift; sourceTree = "<group>"; };
+		A8E91A236F028D7EC6B90F68 /* Companion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Companion.swift; sourceTree = "<group>"; };
+		B4F8F5D73BB475C41245314F /* BandWire.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BandWire.swift; sourceTree = "<group>"; };
+		77D0D732852A4746E4715370 /* Device.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Device.swift; sourceTree = "<group>"; };
+		7908D14C3C772B4B449FB649 /* WatchPackage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchPackage.swift; sourceTree = "<group>"; };
+		7BF36AF649D100A2C5DA5191 /* Archive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Archive.swift; sourceTree = "<group>"; };
+		EE45B0D869AA7473845C1F91 /* Sync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Sync.swift; sourceTree = "<group>"; };
+		EE85795DB286820BA5D55872 /* Dashboard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
+		4076AECBB29162B63262C142 /* Health.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Health.swift; sourceTree = "<group>"; };
+		E44C236A37D3FC44D37C0D94 /* Packets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Packets.swift; sourceTree = "<group>"; };
+		ED969AC5B3EEB59D95A35B7C /* HiChain.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HiChain.swift; sourceTree = "<group>"; };
+		FE50B77FF2F32525194629F0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C35973EC3F7B3544C41F5683 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8EE11BF5503C5ABABADCCCA3 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2012B4E3565852974572EF95 = {
+			isa = PBXGroup;
+			children = (
+				BA91A6BD643A3132790C3DF2 /* Products */,
+				3ECB5F1DA48743B2152852DA /* Frameworks */,
+				45E8BFE0555D2D790015F21B /* BandRoute.swift */,
+				E44C236A37D3FC44D37C0D94 /* Packets.swift */,
+				88E91A236F028D7EC6B90F68 /* PhoneLink.swift */,
+				A8E91A236F028D7EC6B90F68 /* Companion.swift */,
+				A53B15EC0A12679AD2315002,
+                7F1B5D85C5663E62225E70CD /* Info.plist */,
+				B4F8F5D73BB475C41245314F /* BandWire.swift */,
+				77D0D732852A4746E4715370 /* Device.swift */,
+				7908D14C3C772B4B449FB649 /* WatchPackage.swift */,
+				7BF36AF649D100A2C5DA5191 /* Archive.swift */,
+				EE45B0D869AA7473845C1F91 /* Sync.swift */,
+				EE85795DB286820BA5D55872 /* Dashboard.swift */,
+				4076AECBB29162B63262C142 /* Health.swift */,
+				ED969AC5B3EEB59D95A35B7C /* HiChain.swift */,
+				7EA373D2F23D4BA4E6F11527 /* DirectBand.swift */,
+			);
+			sourceTree = "<group>";
+		};
+		3ECB5F1DA48743B2152852DA /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				C0F1880DBE3FB4365165CF0A /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		BA91A6BD643A3132790C3DF2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5951E28ADC34DBBBB6A2B81D /* OpenBand10.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C0F1880DBE3FB4365165CF0A /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				FE50B77FF2F32525194629F0 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		D22DA9877F8618E663123391 /* BandRoute */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE923F642C3CCE7AB0BC9EE8 /* Build configuration list for PBXNativeTarget "BandRoute" */;
+			buildPhases = (
+				B2F9D9C9A7207F53A7B6DBC9 /* Sources */,
+				C35973EC3F7B3544C41F5683 /* Frameworks */,
+				6B08833733504F60DEF35838 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BandRoute;
+			productName = OpenBand10;
+			productReference = 5951E28ADC34DBBBB6A2B81D /* OpenBand10.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EEFEC84ED73FA2B59502616D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = B8DD57379770FCC7669686CF /* Build configuration list for PBXProject "BandRoute" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 2012B4E3565852974572EF95;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 100;
+			productRefGroup = BA91A6BD643A3132790C3DF2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D22DA9877F8618E663123391 /* BandRoute */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6B08833733504F60DEF35838 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+                A53B15EC0A12679AD2315001,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B2F9D9C9A7207F53A7B6DBC9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FAA120037ADC522053885A77 /* BandRoute.swift in Sources */,
+				37F17C73DD06319CC1B724AF /* Packets.swift in Sources */,
+				6C46E4B264021BFF5E3900BB /* PhoneLink.swift in Sources */,
+				AC46E4B264021BFF5E3900BB /* Companion.swift in Sources */,
+				2986EC8A3C0EF411C7781CF9 /* BandWire.swift in Sources */,
+				7AA3223CADE9412B1057291F /* Device.swift in Sources */,
+				A5EAF34EE690186A0A6CD570 /* WatchPackage.swift in Sources */,
+				0F888D8C70C6B781F3C1C247 /* Archive.swift in Sources */,
+				044EE52FD2BF769DBDC5AA92 /* Sync.swift in Sources */,
+				0314D8E8541BCF311AA33E86 /* Dashboard.swift in Sources */,
+				C5C3D76F1C1737810EF88A92 /* Health.swift in Sources */,
+				E72637893539E7AA0D19417F /* HiChain.swift in Sources */,
+				B518DB0308F5B0758248792A /* DirectBand.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		00BFDA39A63251D940F97877 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = OpenBand10;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		247D4E9920E01576A95C5607 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 26;
+				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mali.openhuaweiband10";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		91D2F2312433C71380BE583C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = OpenBand10;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		CC1AE8AD449F1EA1A2486C5D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 26;
+				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mali.openhuaweiband10";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B8DD57379770FCC7669686CF /* Build configuration list for PBXProject "BandRoute" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				00BFDA39A63251D940F97877 /* Debug */,
+				91D2F2312433C71380BE583C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DE923F642C3CCE7AB0BC9EE8 /* Build configuration list for PBXNativeTarget "BandRoute" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				247D4E9920E01576A95C5607 /* Release */,
+				CC1AE8AD449F1EA1A2486C5D /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = EEFEC84ED73FA2B59502616D /* Project object */;
+}

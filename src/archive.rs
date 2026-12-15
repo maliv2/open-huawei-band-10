@@ -119,7 +119,7 @@ pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
     let mut statement = db.prepare(
         "SELECT source, kind, start, end, unit, value FROM records WHERE start < ?2 AND (start >= ?1 OR ((kind = ?3 OR kind GLOB ?4) AND end > ?1)) AND NOT (value=?5 AND kind GLOB ?4) ORDER BY start DESC",
     )?;
-    Ok(statement
+    let mut rows = statement
         .query_map(
             params![
                 start,
@@ -152,7 +152,23 @@ pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
                 Ok(record)
             },
         )?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    // Native re-sync may later bring a more complete copy. Keep both on disk,
+    // but never sum a phone mirror and its native sample twice.
+    if rows.iter().any(|r| r.source == crate::companion::SOURCE) {
+        let native: std::collections::HashSet<_> = rows
+            .iter()
+            .filter(|r| {
+                r.source != crate::companion::SOURCE && r.source.starts_with("HUAWEI Band 10 (")
+            })
+            .map(|r| (r.kind.clone(), crate::companion::sample_time(r)))
+            .collect();
+        rows.retain(|r| {
+            r.source != crate::companion::SOURCE
+                || !native.contains(&(r.kind.clone(), crate::companion::sample_time(r)))
+        });
+    }
+    Ok(rows)
 }
 
 pub fn apple_xml(db: &mut Connection, path: &Path) -> Result<usize> {

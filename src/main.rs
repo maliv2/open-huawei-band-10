@@ -2,9 +2,11 @@
 mod i18n;
 mod archive;
 mod band;
+mod companion;
 mod fitness;
 mod hichain;
 mod history;
+mod route;
 mod secrets;
 mod settings;
 mod ui;

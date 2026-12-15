@@ -249,7 +249,7 @@ fn panel(ui: &Rc<Ui>) {
         let Some(ui) = weak.upgrade() else {
             return glib::ControlFlow::Break;
         };
-        let connection = if band::connected() {
+        let connection = if ui.bar.phone_connected.get() || band::connected() {
             tr!("Connected", "Bağlı")
         } else {
             tr!("Disconnected", "Bağlı değil")

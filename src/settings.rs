@@ -56,6 +56,7 @@ pub struct AppSettings {
     pub tray: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub panel_position: Option<PanelPosition>,
+    pub pause_reconnect: bool,
     pub auto_sync_minutes: u32,
     pub forward_notifications: bool,
     pub excluded_notification_apps: String,
@@ -119,6 +120,7 @@ mod tests {
             theme: Theme::Dark,
             tray: Some(true),
             panel_position: None,
+            pause_reconnect: true,
             auto_sync_minutes: 30,
             forward_notifications: true,
             excluded_notification_apps: "spotify, discord".into(),

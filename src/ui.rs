@@ -2,6 +2,7 @@ mod bar;
 mod chart;
 mod dashboard;
 mod design;
+mod iphone;
 mod recovery;
 mod sleep;
 mod tray;
@@ -35,6 +36,7 @@ struct Archive {
 
 #[derive(Clone)]
 struct BandSync {
+    supports_notifications: Rc<Cell<bool>>,
     band: band::Band,
     result: gtk::Label,
     features: gtk::Box,
@@ -58,9 +60,13 @@ pub(crate) struct Ui {
     scan_button: gtk::Button,
     scan_busy: Cell<bool>,
     scan_retry: RefCell<Option<glib::SourceId>>,
+    auth_failure: Cell<Option<bluer::Address>>,
     device_busy: Rc<Cell<bool>>,
     sync_button: gtk::Button,
     today_sync_button: gtk::Button,
+    phone: RefCell<Option<crate::companion::Session>>,
+    waiting_phone: RefCell<Option<crate::companion::Session>>,
+    phone_features: gtk::Box,
     sync_target: RefCell<Option<BandSync>>,
     pending_sync: Cell<Option<SyncRequest>>,
     pending_weather_location: RefCell<Option<WeatherSelection>>,
@@ -85,7 +91,10 @@ fn has_band_link() -> bool {
 
 impl Ui {
     fn setup_available(&self) -> bool {
-        !self.scan_busy.get() && !self.device_busy.get() && !has_band_link()
+        self.phone.borrow().is_none()
+            && !self.scan_busy.get()
+            && !self.device_busy.get()
+            && !has_band_link()
     }
 
     fn set_sync_sensitive(&self, sensitive: bool) {
@@ -263,6 +272,12 @@ fn show_settings(ui: &Rc<Ui>) {
     ]);
     sync_picker.set_selected(current.auto_sync_index());
     automation.append(&sync_picker);
+    let pause = gtk::CheckButton::with_label(tr!(
+        "Pause automatic Bluetooth reconnection",
+        "Otomatik Bluetooth bağlantısını duraklat"
+    ));
+    pause.set_active(current.pause_reconnect);
+    automation.append(&pause);
 
     let notif_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let notif_label = text(tr!(
@@ -362,6 +377,7 @@ fn show_settings(ui: &Rc<Ui>) {
         let Some(ui) = weak.upgrade() else { return };
         let (start, end) = find_cmd_buffer.bounds();
         let updated = settings::AppSettings {
+            pause_reconnect: pause.is_active(),
             tray: ui.settings.borrow().tray,
             panel_position: ui.settings.borrow().panel_position.clone(),
             theme: settings::Theme::from_index(theme_picker.selected()),
@@ -618,7 +634,9 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     let loaded_settings = settings::load();
     loaded_settings.theme.apply();
     design::install();
-    band::notifications::start_monitor();
+    if !cfg!(test) {
+        band::notifications::start_monitor();
+    }
 
     let stack = adw::ViewStack::new();
     let add = |name, title, icon, width| {
@@ -785,9 +803,13 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         scan_button: gtk::Button::with_label(tr!("Scan", "Ara")),
         scan_busy: Cell::new(false),
         scan_retry: RefCell::new(None),
+        auth_failure: Cell::new(None),
         device_busy: Rc::new(Cell::new(false)),
         sync_button,
         today_sync_button,
+        phone: RefCell::new(None),
+        waiting_phone: RefCell::new(None),
+        phone_features: gtk::Box::new(gtk::Orientation::Vertical, 12),
         sync_target: RefCell::new(None),
         pending_sync: Cell::new(None),
         pending_weather_location: RefCell::new(None),
@@ -836,6 +858,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         "oxygen",
     ));
     let connection_group = band_group(&device, tr!("Connection and sync", "Bağlantı ve eşitleme"));
+    iphone::append(&ui, &connection_group);
     let app_ui = Rc::downgrade(&ui);
     ui.scan_button.connect_clicked(move |_| {
         if let Some(ui) = app_ui.upgrade()
@@ -901,7 +924,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     let weak = Rc::downgrade(&ui);
     button(&row, tr!("Sync selected", "Seçileni eşitle"), move || {
         let Some(ui) = weak.upgrade() else { return };
-        if ui.sync_target.borrow().is_none() {
+        if ui.sync_target.borrow().is_none() && ui.phone.borrow().is_none() {
             ui.status.set_text(tr!(
                 "Select a paired band first.",
                 "Önce eşleşmiş bir bileklik seç."
@@ -917,8 +940,10 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     });
     row.set_sensitive(false);
     device.append(&ui.devices);
+    device.append(&ui.phone_features);
 
     let weak = Rc::downgrade(&ui);
+    let auth_monitor = (!cfg!(test)).then(|| iphone::monitor_authentication(&ui));
     let mut retry_at = std::time::Instant::now() + Duration::from_secs(30);
     let mut day = Local::now().date_naive();
     let mut last_auto_sync = std::time::Instant::now();
@@ -926,11 +951,17 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         let Some(ui) = weak.upgrade() else {
             return glib::ControlFlow::Break;
         };
+        let _keep_subscription = &auth_monitor;
         ui.bar.tick(&ui);
         ui.scan_button.set_sensitive(ui.setup_available());
         row.set_sensitive(
-            ui.sync_target.borrow().is_some()
-                && !ui.device_busy.get()
+            ui.phone.borrow().as_ref().map_or_else(
+                || ui.sync_target.borrow().is_some(),
+                |link| {
+                    let state = link.state.lock().unwrap();
+                    state.ready() && state.categories
+                },
+            ) && !ui.device_busy.get()
                 && ui.pending_sync.get().is_none(),
         );
         if !ui.busy.get() && day != Local::now().date_naive() {
@@ -955,7 +986,11 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         }
 
         let now = std::time::Instant::now();
-        let (message, state) = if band::session_expired() {
+        connection.set_visible(ui.phone.borrow().is_none());
+        let (message, state) = if let Some(link) = ui.phone.borrow().as_ref() {
+            let state = link.state.lock().unwrap();
+            (iphone::status(&state), if state.ready() { 1 } else { 0 })
+        } else if band::session_expired() {
             retry_at = now + Duration::from_secs(12);
             (
                 tr!(
@@ -987,6 +1022,22 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
             )
         } else if ui.device_busy.get() {
             (tr!("Connecting to the band…", "Bilekliğe bağlanılıyor…"), 0)
+        } else if ui.auth_failure.get().is_some() {
+            (
+                tr!(
+                    "Bluetooth authentication failed · Automatic retries paused",
+                    "Bluetooth doğrulaması başarısız · Otomatik denemeler durdu"
+                ),
+                2,
+            )
+        } else if ui.settings.borrow().pause_reconnect {
+            (
+                tr!(
+                    "Automatic connection paused · Sync manually",
+                    "Otomatik bağlantı durdu · Elle eşitle"
+                ),
+                0,
+            )
         } else if ui.sync_target.borrow().is_some() {
             if now >= retry_at && !ui.busy.get() && ui.pending_sync.get().is_none() {
                 retry_at = now + Duration::from_secs(45);
@@ -1146,14 +1197,17 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         ],
     );
 
+    iphone::route_cleanup(&ui, &tools);
     let change_ui = Rc::downgrade(&ui);
     ui.history.connect_selected_notify(move |_| {
         if let Some(ui) = change_ui.upgrade() {
             refresh(&ui);
         }
     });
-    unlock(&ui);
-    scan(&ui);
+    if !cfg!(test) {
+        unlock(&ui);
+        scan(&ui);
+    }
     ui
 }
 
@@ -1250,9 +1304,11 @@ fn open_archive(ui: &Rc<Ui>, path: PathBuf, migration: Option<(PathBuf, Key)>) {
                     "Arşiv açık. Otomatik yedek alınamadı. {err}"
                 ),
             };
-            Ok((Archive { path }, message))
+            let waiting = crate::companion::Session::restore(path.clone()).unwrap_or_default();
+            Ok((Archive { path }, message, waiting))
         },
-        |ui, (archive, message)| {
+        |ui, (archive, message, waiting)| {
+            ui.waiting_phone.replace(waiting);
             ui.archive.replace(Some(archive));
             ui.status.set_text(&message);
             refresh(ui);
@@ -1470,6 +1526,9 @@ fn archive_action(ui: &Rc<Ui>, action: Action, current: Archive, path: PathBuf, 
 }
 
 fn scan(ui: &Rc<Ui>) {
+    if ui.phone.borrow().is_some() {
+        return;
+    }
     if ui.device_busy.get() {
         ui.status.set_text(tr!(
             "A Bluetooth operation is in progress.",
@@ -1563,6 +1622,7 @@ fn scan(ui: &Rc<Ui>) {
                     if band.paired {
                         let features_box = gtk::Box::new(gtk::Orientation::Vertical, 16);
                         targets.push(BandSync {
+                            supports_notifications: Rc::default(),
                             band: band.clone(),
                             result: result.clone(),
                             features: features_box.clone(),
@@ -2314,6 +2374,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         container,
         tr!("Computer and backup", "Bilgisayar ve yedekleme"),
     );
+    target.supports_notifications.set(support.notifications);
     if support.notifications {
         let inner = band_details(
             &system,
@@ -2434,6 +2495,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         "stress",
     );
     let recovery_target = BandSync {
+        supports_notifications: target.supports_notifications.clone(),
         band: target.band.clone(),
         result: target.result.clone(),
         features: recovery_inner,
@@ -2888,6 +2950,7 @@ fn render_weather(ui: &Rc<Ui>, header: &adw::ExpanderRow, container: &gtk::Box) 
             return glib::ControlFlow::Continue;
         }
         if let Some(ui) = panel.ui.upgrade()
+            && ui.phone.borrow().is_none()
             && ui.pending_weather_location.borrow().is_none()
             && (last_refresh.elapsed() >= Duration::from_secs(1800)
                 || (requested && last_refresh.elapsed() >= Duration::from_secs(30)))
@@ -3029,6 +3092,7 @@ impl WeatherPanel {
 
     fn refresh(self: &Rc<Self>) {
         if let Some(ui) = self.ui.upgrade()
+            && ui.phone.borrow().is_none()
             && ui.pending_weather_location.borrow().is_none()
         {
             self.enable_refresh(false);
@@ -3155,6 +3219,9 @@ impl WeatherPanel {
         let Some(ui) = self.ui.upgrade() else {
             return false;
         };
+        if ui.phone.borrow().is_some() {
+            return false;
+        }
         self.show(Some(&location), None);
         self.enable_refresh(false);
         self.feedback.set_text(if ui.device_busy.get() {
@@ -3595,12 +3662,10 @@ fn measurement_key(band: &band::Band, setting: band::MeasurementSetting) -> Stri
     format!("measurement.{}.{setting}", hex::encode(identity))
 }
 
-fn render_measurement_settings(
-    band: &band::Band,
-    waiting: &Rc<Cell<bool>>,
+fn measurement_rows(
     container: &adw::PreferencesGroup,
     support: &band::MeasurementSupport,
-) {
+) -> Vec<(&'static str, band::MeasurementSetting, gtk::Box)> {
     let tracking = [
         (
             tr!("TruSleep sleep tracking", "TruSleep gelişmiş uyku"),
@@ -3683,8 +3748,8 @@ fn render_measurement_settings(
             alerts.as_slice(),
             tr!("Gestures and alerts", "Hareketler ve uyarılar"),
             tr!(
-                "Wrist gestures, reminders and Do Not Disturb",
-                "Bilek hareketleri, hatırlatmalar ve Rahatsız Etme"
+                "Wrist gestures, reminders and alerts",
+                "Bilek hareketleri, hatırlatmalar ve uyarılar"
             ),
             "preferences-system-symbolic",
             "stress",
@@ -3699,6 +3764,16 @@ fn render_measurement_settings(
             }
         }
     }
+    settings
+}
+
+fn render_measurement_settings(
+    band: &band::Band,
+    waiting: &Rc<Cell<bool>>,
+    container: &adw::PreferencesGroup,
+    support: &band::MeasurementSupport,
+) {
+    let settings = measurement_rows(container, support);
     if settings.is_empty() {
         return;
     }
@@ -4833,12 +4908,27 @@ fn select_sync_target(ui: &Rc<Ui>, target: BandSync) {
         ui.measurement.set_text("");
         dashboard::update_battery(&ui.battery, None);
     }
+    if ui.auth_failure.get() != Some(target.band.address) {
+        ui.auth_failure.set(None);
+    }
     ui.sync_target.replace(Some(target));
     ui.set_sync_sensitive(true);
-    request_sync(ui, SyncRequest::All);
+    if !ui.settings.borrow().pause_reconnect
+        && ui.phone.borrow().is_none()
+        && ui.auth_failure.get().is_none()
+    {
+        request_sync(ui, SyncRequest::All);
+    }
 }
 
 fn request_sync(ui: &Rc<Ui>, request: SyncRequest) {
+    if ui.phone.borrow().is_some() {
+        if let Some(action) = iphone::sync_action(request) {
+            iphone::send(ui, action);
+        }
+        return;
+    }
+    ui.auth_failure.set(None);
     ui.pending_sync.set(Some(request));
     schedule_pending_work(ui);
 }
@@ -4866,7 +4956,7 @@ fn schedule_pending_work(ui: &Rc<Ui>) {
 }
 
 fn start_pending_sync(ui: &Rc<Ui>) {
-    if ui.device_busy.get() {
+    if ui.phone.borrow().is_some() || ui.device_busy.get() {
         return;
     }
     let Some(target) = ui.sync_target.borrow().clone() else {
@@ -5024,11 +5114,15 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                         .borrow()
                         .as_ref()
                         .is_some_and(|selected| selected.band.address == target.band.address)
+                    && ui.phone.borrow().is_none()
                     && ui.pending_weather_location.borrow().is_none()
                 {
                     render_device_features(&ui, &target, features);
                 }
                 message
+            }
+            Ok(Err(_)) if ui.auth_failure.get() == Some(target.band.address) => {
+                iphone::auth_message().into()
             }
             Ok(Err(error)) => tr_format!(
                 "Band sync failed. {error:#}",

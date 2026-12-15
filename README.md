@@ -43,6 +43,21 @@ Zone times estimate how long you spent in each heart rate zone using minute aver
 
 **Missing a chart?** Workout sync retrieves summaries. Sync **Activity** within 24 hours of your workout to collect readings from the same source. **Health** and **Workouts** share a date range.
 
+### Open Band 10 · iPhone and Linux
+
+[Open Band 10](ios/README.md) · Beta 26
+
+Keep the band connected to the iPhone. On the same local network, open **Band → iPhone · Wi-Fi → Start Wi-Fi session** on Linux. Linux releases its own idle Bluetooth connection and pauses direct connection attempts during the session. No new pairing is necessary.
+
+1. Open **Band → Linux PC** on iPhone. Scan your own PC’s QR code within three minutes or enter the session code. Linux uses `qrencode` for the QR image and `ip` to find the local address.
+2. Sync fills gaps from the past 30 days on both devices for steps, distance, energy, heart rate, resting heart rate, oxygen, stress, sleep and workout summaries. The last day refreshes every 15 minutes during the session. The local value wins for the same metric and start time. Edits and deletions do not propagate. This version assumes one band.
+3. The QR panel manages the connection. On Linux, click the heart rate or stress tile in **Today** to measure. Click again to cancel. **Sync** updates all health categories. **Band** offers single-category sync, clock, weather, find and eight settings. Settings show the last choices saved on iPhone. All saved GPS routes are copied to Linux automatically. Routes match workouts by time. Both Linux databases are unencrypted on disk.
+4. Keep Open Band 10 in the foreground. One command runs at a time. Requests expire after 90 seconds. Cancellation cannot undo applied changes. Linux and iPhone save the pairing in their keyrings. Reopening the app on the same network starts a sync. iOS background refresh can exchange the last day of health data when scheduled. Timing varies. To revoke access, use **Forget iPhone** on Linux and **Forget PC** on iPhone. If the PC address changes, forget both entries and scan again.
+
+When the iPhone goes offline, Linux returns to direct Bluetooth automatically. Direct pairing and sync are available under **Band → Bluetooth**. Wi-Fi sessions preserve Linux pairing and keys.
+
+Update both apps and generate a new QR code. The app uses TCP port 53317. If present, the home IPA service relays encrypted frames to the local session. Keep the session code private. Local transfers use AES-256-GCM. HiChain keys, Apple Health imports and backup keys stay on their original device. Hardware validation is pending.
+
 ## Make the band your own
 
 Open **Band** to edit alarms, set a step goal or adjust health tracking. Expand a row to see its controls. While connected, scan, pairing and reset activation are disabled.

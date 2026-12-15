@@ -267,6 +267,12 @@ pub fn session_expired() -> bool {
     EXPIRED.load(Ordering::Relaxed)
 }
 static CONNECTED: AtomicBool = AtomicBool::new(false);
+static RELEASE_TO_PHONE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+pub fn release_to_phone() {
+    RELEASE_TO_PHONE.notify_one();
+}
+
 static SHUTDOWN: tokio::sync::Notify = tokio::sync::Notify::const_new();
 static STOPPED: AtomicBool = AtomicBool::new(false);
 pub fn connected() -> bool {
@@ -430,6 +436,14 @@ async fn serve(mut receiver: mpsc::UnboundedReceiver<Option<Request>>) {
             let check_at = active.check_at;
             let music_open = MUSIC_SCREEN_OPEN.load(Ordering::Relaxed);
             tokio::select! {
+                _ = RELEASE_TO_PHONE.notified() => {
+                    // Release only our own idle connection. Never unpair or drop a pending stop.
+                    if crate::companion::ACTIVE.load(Ordering::Acquire)
+                        && !pending.needs_stop(active.device.address()) {
+                        close(&mut link).await;
+                    }
+                    continue;
+                }
                 request = receiver.recv() => request,
                 frame = active.channel.stream.next() => {
                     if let Some(frame)=frame {

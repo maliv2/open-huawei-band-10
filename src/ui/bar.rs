@@ -6,6 +6,7 @@ use std::{io::Write, time::Instant};
 #[derive(Default)]
 pub(super) struct Bar {
     pub(super) enabled: Cell<bool>,
+    pub phone_connected: Cell<bool>,
     pub battery: Cell<Option<u8>>,
     // None until the selected band reports live measurement support.
     pub calibration: Cell<Option<bool>>,
@@ -103,6 +104,9 @@ impl Bar {
     pub fn reset_target(&self) {
         self.battery.take();
         self.calibration.take();
+        self.clear_requests();
+    }
+    pub fn clear_requests(&self) {
         self.pending.take();
         self.result.take();
     }
@@ -128,7 +132,7 @@ impl Bar {
             .filter(|(_, _, at)| at.elapsed() < Duration::from_secs(8));
         let data = json!({
             "battery": self.battery.get(), "turkish": crate::i18n::turkish(),
-            "values": *self.readings.borrow(), "connected": band::connected(),
+            "values": *self.readings.borrow(), "connected": self.phone_connected.get() || band::connected(),
             "waiting": self.pending.get().map(|p| p.0), "active": self.active.get(),
             "success": result.filter(|r| r.1).map(|r| r.0),
             "failed": result.filter(|r| !r.1).map(|r| r.0)
@@ -184,6 +188,13 @@ impl Bar {
             return;
         }
         self.pending.take();
+        if ui.phone.borrow().is_some() {
+            self.start(key);
+            if !iphone::send(ui, if key == "heart" { "pulse" } else { "stress" }) {
+                self.finish(false);
+            }
+            return;
+        }
         let band = ui
             .sync_target
             .borrow()
@@ -217,7 +228,9 @@ pub(super) fn request(ui: &Rc<Ui>, key: Option<&str>) {
     let keys = ["heart", "stress"];
     if let Some(metric) = keys.into_iter().find(|&k| Some(k) == key) {
         if bar.active.get() == Some(metric) {
-            if let Some(stop) = bar.stop.borrow().as_ref() {
+            if let Some(link) = ui.phone.borrow().as_ref() {
+                link.state.lock().unwrap().cancel();
+            } else if let Some(stop) = bar.stop.borrow().as_ref() {
                 stop.store(true, Ordering::Relaxed);
             }
         } else if bar.pending.get().is_some_and(|p| p.0 == metric) {

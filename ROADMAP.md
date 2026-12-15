@@ -1,17 +1,17 @@
 # Band 10 · v1.0.0 yol haritası
 
-**Son güncelleme** 15 Aralık 2026 · **Geliştirme dalı** `dev` · **Kararlı dal** `main`
+**Son güncelleme** 16 Aralık 2026 · **Geliştirme dalı** `dev` · **Kararlı dal** `main`
 
 **Hedef** — Linux, Windows, macOS, Android ve iOS üzerinde Huawei hesabı, Huawei Health veya zorunlu bir sunucu olmadan çalışan bir uygulama. Kullanıcı tek cihazla başlayabilmeli, sonradan başka cihazlar ekleyebilmeli ve her birinde kendi sağlık arşivini çevrimdışı inceleyebilmeli.
 
-**Şu anda** — Faz 1 açık. Band 10 ile iPhone bağlantısında mavi simge doğrulandı. Sıradaki iş, açık hava antrenmanında bilekliğin GPS aramasını, hazır titreşimini ve rota kaydını doğrulamak. [İlk test planına git](#gps-testi).
+**Şu anda** — Faz 1 açık. Mali, Beta 4’te bileklikte GPS bölümüne gelince iPhone’un kayda başladığını, duraklatınca veya bitirince kaydın durmadığını ve rotanın bilgisayarda görünmediğini bildirdi. Beta 8’de Mali kısmi eşitleme, eksik stres ve dinlenme nabzı, hatalı uyku evreleri ve yanıtsız canlı ölçüm bildirdi. Beta 9’da Mali canlı nabız ve stres ölçümünü, uykuyu, antrenman geçmişini ve müzik kontrolünü doğruladı. Duygu sorgusu hata verdi. Mali Beta 11’de otomatik bağlantı ve canlı ölçümleri doğruladı. Beta 13 videosunda otomatik stres hatası başka ekranlara taşınıyor, ayar anahtarları geri dönüyor ve kısayolların arasında oklar görünüyor. Mali Beta 14’te hava durumu ayrıntılarının ve bileklikten yenilemenin eksik olduğunu bildirdi. Beta 22 ile yerel ağ eşitlemesi ve iPhone üzerinden PC kontrolü cihaz doğrulamasına hazır. GPS simgesi, hazır titreşimi ve ileri protokol araştırması beklemede. Cihaz denemelerini Mali kendi zamanında başlatacak. Kabul gelmeden faz kapanmayacak.
 
 | Sıra | Teslim edilecek sonuç | Durum |
 | --- | --- | --- |
-| 1 | Band 10 ve iPhone ile günlük kullanım ve bileklikten GPS | Devam ediyor |
+| 1 | Linux işlevlerini ve arayüzünü iPhone’a uyarlama | Devam ediyor |
 | 2 | Beş platformda paylaşılabilecek Rust çekirdeği | Bekliyor |
-| 3 | Linux ve iPhone arasında çevrimdışı arşiv ve yerel eşitleme | Bekliyor |
-| 4 | Bağlı cihaz üzerinden diğer cihazlardan kontrol | Bekliyor |
+| 3 | Linux ve iPhone arasında çevrimdışı arşiv ve yerel eşitleme | İlk uygulama hazır |
+| 4 | Bağlı cihaz üzerinden diğer cihazlardan kontrol | İlk uygulama hazır |
 | 5 | Bağımsız Android uygulaması ve üç cihazlı eşitleme | Bekliyor |
 | 6 | Windows ve macOS uygulamaları ve beş platform testi | Bekliyor |
 | 7 | İsteğe bağlı, uçtan uca şifreli internet eşitlemesi | Bekliyor |
@@ -68,17 +68,35 @@ Her kurulum kendi arşivini tutar. Bilekliğe doğrudan bağlanan cihaz Bluetoot
 - [ ] Müzik, bildirim ve gelen aramada desteklenen işlemleri gerçek cihazda tek tek doğrula. İzin reddinde diğer özellikler çalışmalı.
 - [ ] Telefon bilekliğe bağlıyken kayıtlı GPS noktalarının Linux'a aktarımını doğrula.
 
+### iPhone özellik envanteri
+
+Beş platform için aynı bölüm adları ve sıra esas alınır. iPhone’da beş alt sekme var. Kadranlar, Bileklik altında yer alıyor. Durumlar yazılım kapsamını gösterir. Donanım doğrulaması ayrı tutulur.
+
+| Linux bölümü | iPhone uygulaması | Açık fark |
+| --- | --- | --- |
+| Bugün | Pil ve bağlantı, ölçüm kartları, adım hedefi, uyku evreleri, eşitleme, tema ve dil | Masaüstü paneli ve tepsi iOS’a taşınmadı. iOS askıya alırsa eşitleme gecikebilir. |
+| Sağlık | Tekil ve toplu okuma, 24 saat aktivite, 48 saat temel uyku, 7 gün TruSleep ve stres, çakışma çözümü, günlük ayrıntı, 7/30/90 gün eğilimleri | Veri çeşitleri ve canlı ölçüm için gerçek ürün yazılımı davranışı doğrulanmadı. Stres tahmini yereldir. |
+| Antrenmanlar | 30 gün özetleri, süre, mesafe, tempo, enerji, yük, toparlanma, nabız bölgeleri, nabız ve SpO₂, zaman aralığıyla eşleşen yerel rota | Wi-Fi ile rota aktarımı cihaz doğrulaması bekliyor. |
+| Bileklik | HiChain, hesapsız kurulum, saat, Apple Music, ANCS, manuel bildirim, bulma, alarmlar, ekran, dil ve birimler, takip ayarları, profil, hedef, nabız bölgeleri, şehir ve Open-Meteo tahmini | Masaüstü bildirim yakalama, MPRIS ve özel kabuk komutu yok. Canlı stres kalibrasyonu eksik. Hava ayrıntılarının bileklikte görünmesi donanım doğrulaması bekliyor. |
+| Kadranlar | Liste, etkinleştirme, etkin olmayan özel kadran silme, .hwt inceleme ve aktarım, kurulum sonrası liste doğrulaması | Cihazda denenmedi. Liste dosya adını gösteriyor. |
+| Arşiv | Korumalı yerel dosya, Huawei kaynaklı Apple Sağlık XML alt kümesi, CSV/JSON, elle ve otomatik şifreli yedek, birleştirme, ayrı bileklik ayarları yedeği | Linux SQLite yedeğiyle uyumluluk, eksiksiz profil geri yükleme ve çoklu cihaz eşitlemesi beklemede. |
+
+**Dağıtım** — Yerel geliştirme çıktısı aynı ev ağı profilinde sabit IPA yolundan sunulur. Son başarılı numaralı paket atomik olarak değişir. Dizin, günlükler, sağlık verileri ve anahtarlar paylaşılmaz. Kurulum için iOS imzası gerekir. Önceki IPA’lar saklanır. Git yayını yok.
+
+**iOS Beta 18–19** — Arka plan yenileme isteği, Bluetooth olaylarında süre kontrolü ve kilitliyken hava durumuna öncelik. iOS kesin 15 dakika garantisi vermez. Apple yer adı çözümleme, arka planda en fazla 12 saatlik izinli yaklaşık konum ve Linux’taki 0/2/5 saniye beklemeleriyle üç gönderim eklendi. Eski tahmin sınırı iki saat. Cihaz doğrulaması bekliyor.
+
+**iOS Beta 17** — Onaylı bağlantıda ve 15 dakikada bir tam eşitleme ve hava durumu yenileme. Varsayılan Konumum seçeneği tek seferlik yaklaşık koordinatları Open-Meteo’ya gönderir. Sabit şehir seçeneği önceki şehri hatırlar. Meşgulken veya askıdayken kaçan turlar birleştirilir. Gerçek cihaz doğrulaması bekliyor.
+
 <a id="gps-testi"></a>
-### İlk test planı — Bileklikten GPS
+### Bileklikten GPS · önceki araştırma, beklemede
+
+**Beta 16 GPS** — Şifreli GPS kapanışı mola ve bitişi ayırmıyor. Beş dakika içinde aynı rotayı sürdürme kaldırıldı. Her yeni kayıt ayrı başlar. Bağlantısı onaylanan bileklikten gelen şifreli konum isteği otomatik kayıt başlatır. Elle başlatma ve tek kullanımlık izin kaldırıldı. Bir dakikadan kısa kayıtlar saklanmaz. Eski kayıtlarda ilk ve son nokta arasındaki süre kullanılır.
 
 Band 10, [açık hava rotası için telefonun konumunu kullanır](https://consumer.huawei.com/lk/support/content/en-us00736738/). Beta 3'te mavi simge görülüyor. Antrenman ekranında GPS simgesi ve titreşim gözlenmedi. Ekrandaki “Yok” ifadesinin anlamı henüz doğrulanmadı.
 
-1. **Codex** — Sonraki betada yalnızca komut kimliği, yön, süre, şifreleme durumu ve sonuç kodu gösteren tanılama ekle. Telefon yetenekleri (`01/10`, alan `16`), ters yetenek bildirimi (`01/3F`) ve GPS parametreleri (`18/01`) için mevcut davranışı kaydet. Bilinmeyen bitleri tahminle değiştirme.
-2. **Mali** — PC'nin doğrudan bağlantısını duraklat. iPhone'da Tam Konum izniyle ve mavi simge görünürken açık alanda yürüyüşü seç. Başlatmadan önce ve başlattıktan sonra bileklik ekranını ve uygulamadaki durumu kontrol et. Koşu için tekrarla.
-3. **Codex** — GPS isteği (`18/02`) hiç gelmiyorsa yetenek bildirimlerini ve atlanan olayları incele. İstek geliyor ancak konum yoksa izinleri ve ilk konum süresini incele. Konum gönderiliyor ancak kabul edilmiyorsa `18/03` biçimini ve yanıt kodunu denetle. Ham konumu günlüğe yazma.
-4. **Mali** — Önce telefondan kayıt başlatılan denemeyi, sonra yalnızca bileklikten başlatılan denemeyi karşılaştır. Ekran kilitliyken kısa yürüyüş yap. Antrenman bitince konum kullanımının durduğunu ve rotanın doğru antrenmana bağlandığını kontrol et.
+**Beta 4 araştırması** — Huawei kılavuzu telefon konumunu açıklıyor. Gadgetbridge kaynakları (`DeviceConfig`, `GpsAndTime`, `HuaweiSupportProvider`) simge veya titreşimi açan ayrı bir komutu doğrulamıyor. `01/10` alan `16` istendiğinde yine sıfır dönüyor. Bit 182 varsa `01/3F` bildirimi aynı kaldı. Şifreli `18/02` isteği ve etkin kayıt birlikte varsa `18/01` sorgulanıyor. Geçerli parametre gelince `18/03` ile gönderim deneniyor. “Yok” için çıkarım yapılmadı.
 
-**Kabul** — Yürüyüş ve koşuda bilekliğin kendi GPS göstergesi, ilk geçerli konumdaki titreşim, kesintisiz rota ve doğru bitiş doğrulanır. Telefonun tek başına rota kaydetmesi yalnızca yedek akıştır. Donanım veya işletim sistemi sınırı çıkarsa kanıtı ve alternatif davranışı Mali ile değerlendir.
+Beta 4 tanılaması komut, yön, göreli süre, şifreleme ve sonuç bilgisini bellekte tutar. İlk 12 ve son 20 satır korunur. Telefonda 30 m veya daha iyi doğruluk ve en fazla 10 saniyelik ilk konum için dokunsal geri bildirim istenir. Bu, bileklik GPS onayı değildir. Aktivite özeti Beta 4’te geçiciydi. Yeni iPhone arşivi bağlantı kesildikten sonra da kullanılabilir.
 
 ## Faz 2 — Ortak Rust çekirdeği
 
@@ -100,6 +118,18 @@ Band 10, [açık hava rotası için telefonun konumunu kullanır](https://consum
 
 ## Faz 3 — Yerel arşiv ve cihazlar arası eşitleme
 
+**Beta 26** · iPhone uygulamasının görünen adı Open Band 10, uygulama klasörü ve çalıştırılabilir dosyası `OpenBand10.app/OpenBand10`. Paket kimliği ve LAN indirme adresi korunur.
+
+**Beta 25** · Mali, Apple Music parça ve oynatma denetimlerini doğruladı. Eksik ses açma/kısma, doğrudan seviye ve bilekliğe 0–15 ses geri bildirimi eklendi. iPhone medya çıkışı için gerçek cihaz doğrulaması bekleniyor.
+
+**Beta 24** · Open Huawei Band 10 (`com.mali.openhuaweiband10`). Linux ve iOS anahtarlıklarında kalıcı Wi-Fi eşleşmesi, açılışta ve ön plana dönüşte eşitleme, 15 dakikalık aktarım ve iOS arka plan fırsatında son günün sağlık kayıtları. Çevrimdışı iPhone doğrudan Bluetooth kullanımını engellemez. PC adresi değişirse yeni QR gerekir. Mali’nin gerçek cihaz doğrulaması bekleniyor.
+
+**Beta 23** · Mali, Beta 22 bağlantısını ve komutların çalıştığını doğruladı. Linux’ta QR alanı bağlantıya ayrıldı. Bugün kartları, tepsi, panel, eşitleme ve Bileklik ayarları açık oturumda iPhone üzerinden çalışır. Eski iPhone Bluetooth aktarım paneli kaldırıldı. Doğrudan Linux Bluetooth eşleşmesi korunur. Tek kategori ve son ayar seçimleri için Beta 23 gerekir. GTK üzerinde sentetik oturumla geçiş denendi. Gerçek cihaz doğrulaması bekleniyor.
+
+**Beta 22** · UFW, Beta 21’in rastgele portuna gelen bağlantıları engelledi. Linux ve iPhone artık TCP 53317 üzerinden bağlanıyor. Ev ağı IPA hizmeti şifreli çerçeveleri yalnızca ilgili yerel oturuma iletir. QR ile bağlantı kurulduğunda bileklik kontrolü, ayar değişiklikleri ve tüm kayıtlı rotaların paylaşımı açık. Son 30 günün eksik kayıtları iki yönde aktarılır. Swift ve Rust arasında ev ağı adresinde sentetik test geçti. Fiziksel telefon doğrulaması açık.
+
+**Beta 20–21** · 16 Aralık 2026. Linux ve Swift arasında oturumluk QR kodu, rastgele bağlantı sınaması ve AES-256-GCM ile çift yönlü eksik kayıt aktarımı eklendi. Sağlık ve antrenman özetleri yedi günlük parçalar halinde eşitlenir. GPS izni ayrı ve aktarım telefondan Linux’a tek yönlüdür. Aynı tür ve başlangıç zamanı tek bileklik varsayımıyla eşleştirilir. İki tarafta farklı mevcut değerler korunur. Silme, düzeltme yayılımı, kalıcı güven ve çoklu bileklik kapsamı açıktır.
+
 - [ ] iPhone'a sağlık ve antrenman özetlerini okuma, saklama ve çevrimdışı görüntüleme ekle. Bugünkü GPS aktarımı tek başına antrenman özeti oluşturmuyor.
 - [ ] Her kuruluma ayrı uygulama kimliği ve anahtar ver. Aynı ağda mDNS ile keşif, QR kod veya karşılıklı kod doğrulama ile güven oluştur. Yetkileri ayrı ayrı ver ve geri al.
 - [ ] Yerel ağda kimliği doğrulanmış şifreli aktarım kur. Bluetooth'u yakın cihazlarda küçük aktarımlar ve bağlantı kurulumu için kullan.
@@ -110,6 +140,8 @@ Band 10, [açık hava rotası için telefonun konumunu kullanır](https://consum
 **Kabul** — İnternet kapalıyken Linux ve iPhone eşitlenir. Aynı kayıt iki kez gönderildiğinde çoğalmaz. Kesilen aktarım devam eder. Düzeltme ve silmeler çevrimdışı cihaza ulaşır. Telefon kapalıyken PC arşivi açılır.
 
 ## Faz 4 — Birden fazla cihazdan canlı kontrol
+
+**Beta 21** · iPhone ön plandayken PC’den nabız, stres, saat, bulma, hava ve eşitleme istekleri ile sekiz ayar desteklenir. İstekler kimlikli, iptal edilebilir ve 90 saniye sürelidir. Kontrol, ayar değişikliği ve rota paylaşımı izinleri ayrıdır. Swift–Rust yerel soket testi sentetik enerji, antrenman ve nabız isteğiyle geçti. Gerçek cihaz doğrulaması ve tam komut kapsamı açık.
 
 - [ ] Cihazlar ekranında bağlantıyı yöneten cihazı, pil düzeyini, erişilebilirliği, son eşitlemeyi ve izinleri göster.
 - [ ] İlk uçtan uca işlem olarak Linux'tan nabız isteğini telefona ilet. Telefon ölçümü başlatsın, sonucu ilgili isteğe bağlasın ve bütün yetkili arşivlere aktarsın.
@@ -171,6 +203,14 @@ Band 10, [açık hava rotası için telefonun konumunu kullanır](https://consum
 
 | Tarih | Sürüm ve kapsam | Sonuç | Sıradaki adım |
 | --- | --- | --- | --- |
+| 15.12.2026 | Beta 15–16 · iOS | Şehir aramasında klavye kapatma, 0F/04 yenileme, UV, saatlik ayrıntılar, hava kalitesi, Güneş ve Ay alanları. Otomatik GPS ve rota geçmişi. Rahatsız etme ve Bileği çevir seçenekleri kaldırıldı. Otomatik arşivlemeden sonra 390e47d yedeğindeki 97 dosya doğrulandı. Sentetik testler, arm64 IPA derlemesi ve iki LAN adresinden paket karşılaştırması geçti. lld iOS uyarısı sürüyor. | Mali uygun olduğunda cihaz sonucunu değerlendirir. Faz 1 açık. |
+| 15.12.2026 | Beta 14 · iOS | Kısayollar bağımsız düğmelere ayrıldı. Kart görseli dosyadan yükleniyor. Ekranlara özel durumlar, otomatik alarm ve kadran okuma, ayar yanıtları ve alarmı yeniden okuyarak kontrol etme güncellendi. On anahtarın her iki yönü, ret, zaman aşımı ve ekranlar arası geçiş için sentetik testler geçti. İmzasız IPA iki LAN adresinden doğrulandı. lld uyarısı sürüyor. | Mali uygun olduğunda cihaz davranışını değerlendirir. Faz 1 açık. |
+| 15.12.2026 | Beta 12–13 · iOS | Bağlantıda eşitleme, çekerek yenileme, grafik odaklı geçmiş, cihaz kartı, hava durumu ve diğer kısayollar, ayar anahtarları, uygulama simgesi ve klavye kapatma. Durum kodu eksik dil yanıtı, bilek desteği, sinyal uyarısı ve GPS temizliği için sentetik kontroller geçti. Beta 13 arm64 IPA ve iki LAN adresinde paket eşitliği doğrulandı. lld iOS uyarısı sürüyor. | Mali uygun olduğunda gerçek cihaz sonucunu paylaşır. Faz 1 açık. |
+| 15.12.2026 | Beta 10–11 · iOS | Kayıtlı bilekliğe otomatik bağlantı, Bugün simgelerinden ölçüm, eşitleme düğmesi hizası, uyku zaman çizgisi, nabız grafikleri ve Linux ile aynı bölge adları. Duygu kartı, ayarı ve 34/01 sorgusu kaldırıldı. Beta 11 geri yüklenen eşikleri de bileklik bazında saklar. Sentetik testler ve IPA derlemesi geçti. İki yerel adresten paket doğrulandı. lld iOS uyarısı sürüyor. | Mali uygun olduğunda bağlantı ve görünümü değerlendirir. Faz 1 açık. |
+| 15.12.2026 | Beta 9 · iOS | Dinlenme nabzı alanı, gece sınırı, TruSleep, stres dosyası aktarımı, kategori hataları ve canlı ölçüm ilerlemesi güncellendi. Apple Music izne bağlı otomatik çalışır. Eski PC aktarımı ve GPS tanılama ekranları kaldırıldı. Sentetik testler, yanıtsız ölçümün tek tekrarı, ret halinde durdurma, arm64 IPA derlemesi ve iki ev ağı adresinden dosya karşılaştırması geçti. lld iOS uyarısı sürüyor. | Mali uygun olduğunda cihaz sonucunu paylaşır. Faz 1 açık. |
+| 15.12.2026 | Beta 5–8 · iOS | Kayıt sahipliği, çevrimdışı geçmiş, sağlık, antrenmanlar, cihaz işlemleri, kadranlar, yedekleme ve yerel IPA bağlantısı. Sentetik protokol ve arşiv testleri geçti. Beta 8 imzasız arm64 IPA derlendi. lld iOS uyarısı sürüyor. Bilgisayardan her iki LAN adresiyle dosya eşitliği, kısmi indirme ve diğer yolların reddi doğrulandı. Mali Beta 8’de bağlantıyı ve kısmi veri alımını doğruladı. | Codex kalan işlev farklarını takip eder. Mali’nin kabulü olmadan Faz 1 kapanmaz. |
+| 15.12.2026 | Beta 4 · Mali | Bileklik GPS ekranında iPhone kaydı başladı. Duraklatma ve bitişte durmadı. PC’de görünmedi. | Kayıt yaşam döngüsü öncelikli. GPS araştırması ve aktarım beklemede. |
+| 15.12.2026 | Band Route Beta 4 · Codex | `ios/tests/run.sh` ile GPS tanılama, şifreli aktivite, tekrar ve bozuk paket testleri geçti. `ios/build-linux.sh` imzasız IPA üretti. lld iOS desteği uyarısı sürüyor. | Cihaz sonucu üst satırda. Faz 1 açık. |
 | 15.12.2026 | Band Route Beta 3 · Mali | Mavi bağlantı simgesi göründü. Yürüyüş ve koşuda GPS simgesi ve hazır titreşimi görülmedi. | Faz 1 GPS tanılaması |
 | 15.12.2026 | Yerel dev başlangıcı · Codex | Linux biçim ve Clippy geçti. Her dilde 103 test geçti, 18 donanım testi çalıştırılmadı. Swift protokol testleri geçti. | Cihaz doğrulaması ayrı tutulacak |
 

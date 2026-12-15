@@ -1,0 +1,618 @@
+import Foundation
+
+#if canImport(FoundationXML)
+  import FoundationXML
+#endif
+
+#if canImport(CryptoKit)
+  import CryptoKit
+#else
+  import Crypto
+#endif
+
+func check(_ ok: Bool) { precondition(ok) }
+
+// Rust attaches an isolated loopback stream as stdin/stdout for this fixture.
+if CommandLine.arguments.contains("--pc-fixture") {
+  let input = FileHandle.standardInput
+  let peer = try PCInvite(ProcessInfo.processInfo.environment["BAND_ROUTE_FIXTURE"] ??
+    ("BR2:192.168.1.2:5555:" + String(repeating: "1a", count: 32)))
+  FileHandle.standardOutput.write(peer.hello)
+  let challenge = input.readData(ofLength: 16)
+  let sample = Sample(kind: .workout, start: 1700000001, end: 1700000601, value: 2,
+                      details: [6: 49,7: 900,101: 78,102: 122])
+  let request = PCRequest(client: "00000000-0000-0000-0000-000000000001",from: 1700000000,
+                           to: 1700001000,rows: [sample],battery: 98,connected: true,control: true,settings:true,options:["7/22":true],liveReading:false)
+  FileHandle.standardOutput.write(try PCWire.seal(request, key: peer.key, challenge: challenge))
+  let count = input.readData(ofLength: 4).reduce(0) { $0 * 256 + Int($1) }
+  let reply = try PCWire.open(input.readData(ofLength: count), key: peer.key, challenge: challenge)
+  check(reply.rows.first?.kind == .energy && reply.rows.first?.value == 2501)
+  check(reply.added == 1 && reply.action == "pulse" && reply.id == 1)
+  exit(0)
+}
+do {
+  let code = String(repeating:"a",count:64)
+  check((try? PCInvite("BR2:192.168.1.40:443:" + code)) != nil)
+  check((try? PCInvite("BR2:127.0.0.1:443:" + code)) == nil)
+  check((try? PCInvite("BR2:8.8.8.8:443:" + code)) == nil)
+  check((try? PCInvite("BR2:10.0.0.1:443:00")) == nil)
+}
+
+check(Wire.crc("123456789".utf8) == 0x31c3)
+for limit in [20, 182, 244] {
+  for size in [0, 1, 13, 127, 128, 2048, 4096] {
+    let payload = Bytes(repeating: 97, count: size)
+    let body: Bytes = [1, 0x28] + Wire.tlv(1, payload)
+    let frames = try Wire.frames(body, limit: limit)
+    var decoder = Wire.Decoder()
+    var received = [Bytes]()
+    for frame in frames {
+      check(frame.count <= limit)
+      for byte in frame { received += try decoder.receive(Data([byte])) }
+    }
+    check(received == [body])
+    check(try Wire.fields(Array(received[0].dropFirst(2)))[1] == payload)
+  }
+}
+var bad = try Wire.frames([1, 8, 1, 1, 72], limit: 20)[0]
+bad[8] ^= 1
+var decoder = Wire.Decoder()
+check((try? decoder.receive(bad)) == nil)
+check((try? Wire.fields([1, 128, 2, 0])) == nil)
+
+let fix = Wire.Fix(
+  time: 1_800_000_000, latitude: 41, longitude: -29, altitude: -3,
+  speed: 3.5, bearing: 64, accuracy: 9)
+let gps = Wire.gps(fix, since: fix.time - 1, distance: 5, total: 85, mask: 0x12)
+let group = try Wire.fields(gps)[0x81]!
+let sample = try Wire.fields(group)[0x82]!
+let tags = try Wire.fields(sample)
+check(Set(tags.keys) == [4, 7, 8, 9, 10])
+check(tags[4] == [0, 0, 0, 5])
+check(tags[9] == [0, 0, 0, 0, 0, 128, 68, 64])
+check(tags[10] == [0, 0, 0, 0, 0, 0, 61, 192])
+let record = Packets.sample(
+  time: Double(fix.time), latitude: fix.latitude, longitude: fix.longitude)
+check(Packets.decode(record, offset: 0)?.lon == -29)
+check(Packets.decode(record, offset: 1) == nil)
+check(Packets.packet(record, offset: 0, mtu: 20) == Data([1]) + record)
+
+func hex(_ b: Bytes) -> String { b.map { String(format: "%02X", $0) }.joined() }
+func unhex(_ s: String) -> Bytes {
+  stride(from: 0, to: s.count, by: 2).map { UInt8(s.dropFirst($0).prefix(2), radix: 16)! }
+}
+func values(_ request: Bytes) throws -> [String: String] {
+  let raw = try Wire.fields(request)[1]!
+  let object = try JSONSerialization.jsonObject(with: Data(raw)) as! [String: Any]
+  return (object["payload"] as! [String: Any]).compactMapValues { $0 as? String }
+}
+func reply(_ step: Int, _ payload: [String: String]) throws -> Fields {
+  [1: Array(try JSONSerialization.data(withJSONObject: ["message": step, "payload": payload]))]
+}
+
+for first in [true, false] {
+  let id = "0123456789abcdef"
+  let secret = Bytes(repeating: 42, count: first ? 6 : 32)
+  var auth = try HiChain(client: id, secret: secret, first: first)
+  let start = try values(auth.start())
+  let nonce = unhex(start["isoSalt"]!)
+  let seed = unhex(start["seed"]!)
+  let salt = Bytes(repeating: 1, count: 16)
+  let device = Bytes("synthetic band".utf8)
+  func mac(_ key: Bytes, _ data: Bytes) -> Bytes {
+    Array(HMAC<SHA256>.authenticationCode(for: data, using: SymmetricKey(data: key)))
+  }
+  let root = first ? Array(SHA256.hash(data: Data(hex(secret).utf8))) : secret
+  let psk = mac(root, seed)
+  let token = mac(psk, salt + nonce + id.utf8 + device)
+  let params = ["isoSalt": hex(salt), "peerAuthId": hex(device), "token": hex(token)]
+  var wrong = auth
+  check((try? wrong.advance(reply(1, params.merging(["token": "00"]) { _, b in b }))) == nil)
+  guard case .send(let proof) = try auth.advance(reply(1, params)) else { fatalError() }
+  check(try values(proof)["token"] == hex(mac(psk, nonce + salt + device + id.utf8)))
+  let sig = hex(mac(psk, [0, 0, 0, 0]))
+  guard case .send(let step3) = try auth.advance(reply(2, ["returnCodeMac": sig])) else {
+    fatalError()
+  }
+  let key = mac(mac(nonce + salt, psk), Bytes("hichain_iso_session_key".utf8) + [1])
+  if first {
+    let challenge = try values(step3)
+    let aad = try Cipher.open(
+      unhex(challenge["encData"]!), key: key, iv: unhex(challenge["nonce"]!),
+      aad: Bytes("hichain_iso_exchange".utf8))
+    let iv = Bytes(repeating: 9, count: 12)
+    let saved = Bytes(repeating: 37, count: 32)
+    let enc = try Cipher.seal(saved, key: key, iv: iv, aad: aad)
+    guard case .send = try auth.advance(reply(3, ["nonce": hex(iv), "encAuthToken": hex(enc)])),
+      case .paired(let identity) = try auth.advance(reply(4, [:]))
+    else { fatalError() }
+    check(identity.token == saved)
+  } else {
+    guard case .session(let session) = try auth.advance(reply(19, [:])) else { fatalError() }
+    check(session == mac(mac(nonce + salt, key), Bytes("hichain_return_key".utf8) + [1]))
+    let envelope = try Wire.fields(Cipher.wrap(gps, key: session))
+    check(try Cipher.open(envelope[126]!, key: session, iv: envelope[125]!) == gps)
+  }
+}
+print("Framing, GPS, pairing and reconnect checks passed")
+
+func setupSequence(_ mode: BandSetup.Mode, rejectOffline: Bool = false) throws -> [Int] {
+  var flow = BandSetup(mode)
+  var ids = [Int]()
+  let success = try Wire.fields(Wire.ok)
+  while let (service, command, payload) = flow.packet() {
+    let id = Int(service) * 256 + Int(command)
+    ids.append(id)
+    check(id != 0x1a06 && ids.count < 20)
+    var reply = success
+    switch id {
+    case 0x103:
+      let query = try Wire.fields(Wire.fields(payload)[0x81]!)
+      let candidates = query[3]!
+      reply[0x81] =
+        Wire.tlv(2, query[2]!) + Wire.tlv(4, Bytes(repeating: 1, count: candidates.count))
+    case 0x137:
+      var bits = Bytes(repeating: 0, count: 23)
+      bits[13] = 32
+      bits[22] = 64
+      reply[1] = bits
+    case 0x1a05:
+      check(payload == [1, 1, 0])
+      reply[2] = [rejectOffline ? 1 : 0]
+    case 0x130:
+      check(mode == .activate)
+      let items = try Wire.fields(payload)[0x81]!
+      for item in [
+        "software_update_service_statement", "device_information_management",
+        "user_license_agreement",
+      ] {
+        check(Data(items).range(of: Data(item.utf8)) != nil)
+      }
+    default: break
+    }
+    try flow.advance(reply)
+  }
+  check(flow.accepted == (mode == .activate))
+  return ids
+}
+check(
+  try setupSequence(.activate) == [
+    0x107, 0x105, 0x108, 0x102, 0x103, 0x137, 0x103, 0x1a05, 0x131, 0x103, 0x130, 0x13f, 0x13d,
+    0x135,
+  ])
+check(
+  try setupSequence(.offline) == [0x108, 0x103, 0x137, 0x103, 0x1a05, 0x131, 0x13f, 0x13d, 0x135])
+check(try setupSequence(.session) == [0x108, 0x103, 0x137, 0x131, 0x13f, 0x13d, 0x135])
+do {
+  _ = try setupSequence(.activate, rejectOffline: true)
+  fatalError()
+} catch BandError.authentication {}
+print("Account-free setup, refusal and session checks passed")
+var batch = GPSBatch(options: [3: [2], 4: [2]])
+check(try batch.add(gps) == nil)
+check(try batch.add(gps) == Wire.tlv(0x81, group + group))
+check(batch.count == 0)
+var single = GPSBatch()
+check(try single.add(gps) == gps)
+
+// Beta 2 discarded a plaintext 01/07 and treated every battery error as expired.
+var activation = BandSetup(.activate)
+let replyKey = Bytes(repeating: 42, count: 32)
+let expired = Wire.tlv(127, Wire.big(UInt32(100004)))
+let product: Bytes = [1, 7, 2, 1, 10]
+check(try BandReply.decode(product, key: replyKey, setup: activation) == .fields([2: [10]]))
+check(try BandReply.decode(product, key: replyKey, setup: nil) == .ignored)
+check(try BandReply.decode([1, 7] + expired, key: replyKey, setup: activation) == .expired)
+check(try BandReply.decode([1, 8] + expired, key: replyKey, setup: nil) == .expired)
+check(try BandReply.decode([1, 8, 127, 1, 9], key: replyKey, setup: nil) == .fields([127: [9]]))
+check(
+  try BandReply.decode(
+    [1, 7] + Cipher.wrap(expired, key: replyKey), key: replyKey, setup: activation)
+    == .fields(try Wire.fields(expired)))
+check(try BandReply.decode([0x18, 2, 1, 1, 1], key: replyKey, setup: activation) == .ignored)
+check(try BandReply.decode([0x25, 3, 1, 1, 1], key: replyKey, setup: activation) == .ignored)
+check(
+  try BandReply.decode(
+    [0x18, 2] + Cipher.wrap([1, 1, 1], key: replyKey), key: replyKey, setup: nil)
+    == .fields([1: [1]]))
+check((try? BandReply.decode([1, 7, 0x7d, 0], key: replyKey, setup: activation)) == nil)
+check(activation.skipOptionalRead())
+check(activation.steps.first == .clock)
+check(!activation.skipOptionalRead())
+print("Product response, timeout, session rejection and event filtering passed")
+
+var trace = GPSTrace()
+trace.record(7, 11, outgoing: false, encrypted: true)
+check(trace.lines.isEmpty)
+trace.record(1, 0x10, outgoing: true, encrypted: true)
+trace.record(0x18, 2, outgoing: false, encrypted: false, ignored: true)
+for _ in 0..<50 { trace.record(0x18, 3, outgoing: false, encrypted: true, code: 100000) }
+check(trace.lines.count == 32 && trace.lines.first!.hasSuffix("→ 01/10 ENC"))
+check(trace.lines[1].hasSuffix("← 18/02 CLR ×") && trace.lines.last!.hasSuffix("ENC 000186A0"))
+
+func sampleMinute(_ offset: UInt8, _ features: Bytes) -> Bytes {
+  Wire.tlv(0x84, [5, 1, offset] + Wire.tlv(6, features))
+}
+var day = BandDay(start: 1000, end: 1090)
+check(day.request?.2 == [129, 7, 2, 1, 7, 3, 2, 10, 11])
+check((try? day.accept([129: [2, 1, 7, 4, 2, 1, 0]])) == nil)
+try day.accept([129: [2, 1, 7, 4, 2, 1, 1]])
+check(day.request?.1 == 10 && day.request?.0 == 7)
+check((try? day.accept([2: [0, 145]])) == nil)
+try day.accept([129: [2, 2, 0, 1]])
+check(day.request?.2 == [129, 4, 2, 2, 0, 0])
+let header: Bytes = [2, 2, 0, 0, 3, 4, 0, 0, 3, 232]
+check((try? day.accept([129: [2, 2, 0, 1] + Array(header.dropFirst(4))])) == nil)
+check((try? day.accept([129: header + sampleMinute(0, [0x82, 1, 1])])) == nil)
+let minuteA = sampleMinute(0, [0x0e, 0, 100, 1, 88, 0, 61])
+let minuteB = sampleMinute(1, [0xc2, 3, 0, 42, 70, 98, 60])
+let outside = sampleMinute(2, [2, 0, 99])
+let activityBody = Wire.tlv(129, header + minuteA + minuteB + minuteA + outside)
+let encryptedDay = try Cipher.wrap(activityBody, key: replyKey)
+guard
+  case .fields(let dayFields) = try BandReply.decode(
+    [7, 11] + encryptedDay, key: replyKey, setup: nil)
+else { fatalError() }
+try day.accept(dayFields)
+check(day.request == nil && day.steps == 142 && day.calories == 344 && day.meters == 61)
+check(day.pulse == 70 && day.oxygen == 98)
+check(try BandReply.decode([7, 11] + activityBody, key: replyKey, setup: nil) == .ignored)
+print("GPS diagnostics and encrypted daily activity checks passed")
+
+var capture = BandCapture.idle
+check(!capture.update(enabled: true, confirmed: false))
+check(capture == .idle)
+check(capture.update(enabled: true, confirmed: true))
+check(!capture.update(enabled: true, confirmed: false))
+check(!capture.update(enabled: false, confirmed: false))
+check(!capture.update(enabled: false, confirmed: false))
+check(capture == .idle)
+check(!capture.update(enabled: true, confirmed: false))
+check(capture.update(enabled: true, confirmed: true))
+check(!capture.update(enabled: false, confirmed: false))
+check(!capture.update(enabled: true, confirmed: false))
+check(capture == .idle)
+
+do {
+  let a = Sample(kind: .sleep, start: 100, end: 500, value: 6)
+  let b = Sample(kind: .stages, start: 200, end: 300, value: 4)
+  let c = Sample(kind: .sleep, start: 100, end: 500, value: 7)
+  var utc = Calendar(identifier: .gregorian)
+  utc.timeZone = TimeZone(secondsFromGMT: 0)!
+  let clipped = Sample.daily([a, b], day: a.date, calendar: utc)
+  check(clipped.map(\.value) == [6, 4, 6] && Sample.asleep(clipped) == 300)
+  check(Sample.merged([a], [c]) == [c] && Sample.merged([a], [c], overwrite: false) == [a])
+  let secret = Data(repeating: 36, count: 32)
+  let encrypted = try Backup.seal(day.samples + [a, b], key: secret)
+  check(try Backup.open(encrypted, key: secret) == day.samples + [a, b])
+  check((try? Backup.open(encrypted, key: Data(repeating: 2, count: 32))) == nil)
+  var damaged = encrypted
+  damaged[12] ^= 1
+  check((try? Backup.open(damaged, key: secret)) == nil)
+  let xml = """
+    <HealthData>
+    <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Other" value="30" startDate="2024-05-02 12:00:00 +0000" endDate="2024-05-02 12:00:30 +0000"/>
+    <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Huawei" value="32" startDate="2024-05-02 12:00:00 +0000" endDate="2024-05-02 12:00:30 +0000"/>
+    </HealthData>
+    """
+  let imported = try HuaweiXML.read(XMLParser(data: Data(xml.utf8)))
+  check(imported.count == 1 && imported[0].imported && imported[0].value == 32)
+  let alarm = BandAlarm(id: 1, hour: 12, minute: 39, days: 31, name: "Test")
+  check(try BandAlarm.list(Wire.fields(BandAlarm.payload([alarm]))[129]!) == [alarm])
+  check((try? BandAlarm.list([130, 7, 3, 1, 1, 5, 2, 24, 12])) == nil)
+  let faces = try Face.list(Wire.tlv(130, Wire.tlv(3, Bytes("face_2".utf8)) + [5, 1, 3]))
+  check(faces.count == 1 && faces[0].current && faces[0].factory)
+  check(try Wire.fields(faces[0].activate)[2] == Bytes("2".utf8))
+  let notification = try Wire.fields(PhoneNotification.payload("a", "b", id: 1))
+  check(try Wire.entries(Wire.fields(notification[132]!)[140]!).count == 2)
+  var sequence = Bytes(repeating: 0, count: 72)
+  sequence[3 + 32] = 120
+  sequence[15 + 32] = 8
+  sequence[64] = 60
+  sequence[68] = 2
+  check(
+    try HealthDecoder.file(sequence, stress: false, window: 0..<200) == [
+      Sample(kind: .stages, start: 120, end: 180, value: 2)
+    ])
+  check(
+    (try? HealthDecoder.file(Array(sequence.dropLast()), stress: false, window: 0..<200)) == nil)
+  check((try? HealthDecoder.workoutIDs([2, 1, 1])) == nil)
+  var reading = LiveReading()
+  try reading.append([130: [131, 7, 4, 2, 3, 32, 5, 1, 0]])
+  check(reading.intervals.isEmpty)
+  reading.intervals = Array(repeating: 900, count: 40)
+  check(reading.result(stress: true) != nil)
+  let forecast = Forecast(
+    current: .init(time: 1, temperature_2m: -3, weather_code: 71),
+    hourly: .init(time: [2], temperature_2m: [0], weather_code: [0]),
+    daily: .init(time: [1], temperature_2m_min: [-5], temperature_2m_max: [0], weather_code: [1]))
+  let weather = try forecast.packets(city: "Example", basic: 32, extended: 0)
+  check(try Wire.fields(weather.0) == [9: [253]])
+  check((try? forecast.packets(city: "Example", basic: 0, extended: 0)) == nil)
+}
+try await simulatedSync()
+print(
+  "Capture, archive, sleep, workouts, live measurement, weather, settings and simulated sync checks passed"
+)
+
+do {
+  let package = try WatchPackage(Data(contentsOf: URL(fileURLWithPath: "valid.hwt")))
+  check(package.data == Bytes(0..<64) && package.title == "Test")
+  check((try? WatchPackage(Data(contentsOf: URL(fileURLWithPath: "other.hwt")))) == nil)
+  var transfer = FaceTransfer(name: [50, 51], data: package.data)
+  check((try? transfer.handle(7, [:])) == nil)
+  check(try transfer.handle(3, [1: [1]]).count == 1)
+  check((try? transfer.handle(4, [5: [0]])) == nil)
+  check(try transfer.handle(4, [5: [16], 9: [1]]).count == 1 && transfer.clear)
+  check((try? transfer.handle(5, [2: [1], 3: [16]])) == nil)
+  check((try? transfer.handle(5, [1: [2], 2: [0], 3: [16]])) == nil)
+  let packets = try transfer.handle(5, [1: [1], 2: [0], 3: [64]])
+  check(packets.count == 4 && packets.flatMap { $0.dropFirst(6) } == package.data)
+  check(try transfer.handle(7, [1: [1]]).count == 1)
+  check((try? transfer.handle(255, [1: [51], 2: transfer.version])) == nil)
+  check(try transfer.handle(255, [1: transfer.name, 2: transfer.version]).count == 1)
+  var zones = Zones()
+  check(try Wire.fields(Wire.fields(zones.payload(extended: true))[129]!)[10] == [0])
+  zones.limits[1] = 40
+  check((try? zones.payload(extended: false)) == nil)
+  check(Find.phone(11, [1: [1]]) == true && Find.phone(11, [1: [0]]) == false)
+  check(try Find.phone(55, Wire.fields(Find.payload(true))) == nil)
+  let dictionary =
+    Wire.tlv(9, Wire.big(UInt32(500_031_195))) + Wire.tlv(10, Wire.big(3.0.bitPattern))
+  let entry = Wire.tlv(5, Wire.big(UInt64(120000))) + Wire.tlv(135, Wire.tlv(136, dictionary))
+  let page = try Emotions.page(
+    [1, 1, 1, 1, 2, 3, 7, 161, 63] + Wire.tlv(131, Wire.tlv(132, entry)))
+  check(page.0.first?.value == 3 && page.1 == 120000)
+}
+print("Watch package, upload windows, zones, find commands and emotion checks passed")
+do {
+  let workout = Sample(kind: .workout, start: 75, end: 160, value: 2)
+  let readings = [
+    Sample(kind: .pulse, start: 80, end: 81, value: 100),
+    Sample(kind: .pulse, start: 90, end: 91, value: 110),
+    Sample(kind: .pulse, start: 145, end: 146, value: 158),
+  ]
+  let minute = Sample.minutes(readings, kind: .pulse)
+  check(minute.map(\.value) == [105, 158])
+  check(Sample.zoneTimes(minute, workout: workout, limits: Zones().limits) == [45, 0, 0, 40, 0])
+}
+do {
+  let existing = BandAlarm(id: 1, hour: 7, minute: 30, days: 31, name: "Existing")
+  let other = BandAlarm(id: 1, hour: 6, minute: 30, days: 31, name: "Other")
+  let snapshot = BandSnapshot(
+    alarms: [existing, other], face: nil, switches: [:], goal: nil, zones: nil)
+  let updated = try snapshot.addingMissing(to: [existing])
+  check(updated.count == 2 && updated[0] == existing && updated[1].id == 2)
+  check(try snapshot.addingMissing(to: updated) == updated)
+}
+print("Workout minute aggregation, zone durations and non-destructive alarm restore passed")
+
+do {
+  check(day.samples.first { $0.kind == .resting }?.value == 60)
+  check(try OperationReply.payload(7, 11, encryptedDay, key: replyKey) == activityBody)
+  let live = Wire.tlv(130, Wire.tlv(131, [4, 2, 3, 32, 5, 1, 1]))
+  check(try OperationReply.payload(25, 5, live, key: replyKey) == live)
+  check(try OperationReply.payload(25, 1, Wire.ok, key: replyKey) == Wire.ok)
+  check((try? OperationReply.payload(24, 2, [1, 1, 1], key: replyKey)) == nil)
+  check((try? OperationReply.payload(37, 3, [1, 1, 1], key: replyKey)) == nil)
+  check(try OperationReply.payload(7, 23, Wire.ok, key: replyKey).isEmpty)
+  check((try? OperationReply.payload(7, 23, [124, 1, 1] + Wire.ok, key: replyKey)) == nil)
+  check(
+    (try? OperationReply.payload(32, 9, Wire.tlv(127, Wire.big(UInt32(100005))), key: replyKey))
+      == nil)
+  check((try? OperationReply.payload(32, 9, [1, 2, 3], key: replyKey)) == nil)
+  check((try? OperationReply.payload(7, 99, Wire.ok, key: replyKey)) == nil)
+  check((try? OperationReply.payload(25, 5, [124, 1, 1] + live, key: replyKey)) == nil)
+  var corrupted = try Cipher.wrap(live, key: replyKey)
+  corrupted[corrupted.count - 1] ^= 1
+  check((try? OperationReply.payload(25, 5, corrupted, key: replyKey)) == nil)
+  var window = DownloadWindow(id: 8, start: 4, length: 4)
+  try window.add([8, 0, 0, 0, 6, 0, 3, 4])
+  try window.add([8, 0, 0, 0, 6, 0, 3, 4])
+  check(window.remaining == 2 && window.complete == nil)
+  check((try? window.add([8, 0, 0, 0, 6, 0, 2, 4])) == nil)
+  check((try? window.add([8, 0, 0, 0, 7, 0, 3, 4])) == nil)
+  try window.add([8, 0, 0, 0, 4, 0, 1, 2])
+  check(window.complete == [1, 2, 3, 4])
+  var cal = Calendar(identifier: .gregorian)
+  cal.timeZone = TimeZone(secondsFromGMT: 0)!
+  let time = Date(timeIntervalSince1970: 100000)
+  let unknown = Sample(kind: .sleep, start: 97000, end: 97060, value: 1)
+  let night = Sample(kind: .stages, start: 85800, end: 87000, value: 2)
+  let separate = Sample(kind: .sleep, start: 75000, end: 76000, value: 6)
+  check(Sample.daily([unknown], day: time, calendar: cal).isEmpty)
+  check(Sample.asleep(Sample.daily([night], day: time, calendar: cal)) == 600)
+  check(Sample.asleep(Sample.today([separate, night, unknown], day: time, calendar: cal)) == 1200)
+  let pulse = Sample(kind: .pulse, start: 90000, end: 90060, value: 74)
+  let resting = Sample(kind: .resting, start: 80000, end: 80060, value: 58)
+  check(Sample.latest(.resting, rows: [pulse], now: time) == nil)
+  check(Sample.latest(.resting, rows: [resting, pulse], now: time) == resting)
+  check(Sample.latest(.resting, rows: [resting], now: time.addingTimeInterval(7 * 86400)) == nil)
+  check(HealthDecoder.summaryNumber(Wire.big(UInt64(85800))) == 85800)
+  let fields =
+    Wire.tlv(3, Wire.big(UInt32(700_013_686))) + [4, 1, 4] + Wire.tlv(5, Wire.big(UInt64(85800)))
+  let summary = Wire.tlv(129, Wire.tlv(130, fields))
+  var file = Bytes(repeating: 0, count: 64)
+  file[40] = 1
+  file[41] = 2
+  file[43] = UInt8(summary.count)
+  file[47] = 8
+  file += summary + [176, 4, 0, 0, 2, 0, 0, 0]
+  check(try HealthDecoder.file(file, stress: false, window: 80000..<100000) == [night])
+}
+print(
+  "Resting pulse, matched replies, file windows, extended TruSleep and overnight display passed")
+
+do {
+  func position(_ t: Double) -> Data { Packets.sample(time: t, latitude: 1, longitude: 1) }
+  var buffer = RouteBuffer()
+  check(buffer.append(position(100), elapsed: 0).isEmpty)
+  check(buffer.append(position(100), elapsed: 0.95).isEmpty)
+  check(buffer.append(position(159), elapsed: 59).isEmpty)
+  check(buffer.drain(elapsed: 59.99).isEmpty)
+  check(buffer.drain(elapsed: 60) == position(100) + position(159))
+  check(buffer.drain(elapsed: 70).isEmpty)
+  let old = [100, 159, 200, 240, 260, 270, 300, 400].reduce(Data()) { $0 + position(Double($1)) }
+  let clean = RouteCleanup.compact(old, starts: [0, 2, 5, 6, 8], breaks: [1, 3, 7])
+  check(
+    clean?.data == position(200) + position(240) + position(260) + position(300) + position(400))
+  check(clean?.starts == [0, 3] && clean?.breaks == [1, 4])
+  check(RouteCleanup.compact(old, starts: [0, 8, 2], breaks: []) == nil)
+  check(RouteCleanup.compact(old.dropLast(), starts: [0, 2], breaks: []) == nil)
+  check(RouteCleanup.compact(old, starts: [], breaks: []) == nil)
+}
+print("GPS buffering, duplicate seconds, short routes and offset remapping passed")
+
+check(try OperationReply.payload(12, 1, Wire.ok, key: replyKey).isEmpty)
+check(
+  (try? OperationReply.payload(12, 1, Wire.tlv(127, Wire.big(UInt32(100005))), key: replyKey))
+    == nil)
+check(
+  try OperationReply.payload(1, 26, Cipher.wrap(Wire.ok, key: replyKey), key: replyKey) == Wire.ok)
+print("Display status, rejection, wrist selection and no-signal messages passed")
+
+do {
+  let request = Wire.tlv(127, Wire.big(UInt32(0x186aa)))
+  for payload in [request, try Cipher.wrap(request, key: replyKey)] {
+    guard
+      case .fields(let fields) = try BandReply.decode([15, 4] + payload, key: replyKey, setup: nil)
+    else { preconditionFailure() }
+    check(WeatherEvent.parse(fields) == .refresh)
+  }
+  check(WeatherEvent.parse([:]) == .acknowledge)
+  check(WeatherEvent.ack == [1, 4, 0, 1, 134, 160])
+  check(WeatherEvent.parse(try Wire.fields(WeatherEvent.ack)) == .ignore)
+  check(try BandReply.decode([24, 2, 1, 1, 1], key: replyKey, setup: nil) == .ignored)
+  check(!BandSetting.all.contains { $0.id == "1/12" || $0.id == "1/27" })
+  check(BandSetting.all.count == 8)
+  check(Lunar.phase(947_182_440) == 1 && Lunar.phase(947_182_440 + 1_275_720) == 5)
+  let city = City(
+    id: 1, name: "Example", country: nil, admin1: nil, latitude: 41.01, longitude: 28.97)
+  let day: UInt32 = 1_759_968_000
+  let f = Forecast(
+    air: .init(pm2_5: 8.3, european_aqi: 42), utc_offset_seconds: 0,
+    current: .init(
+      time: day + 1800, temperature_2m: 1, weather_code: 0, relative_humidity_2m: 75,
+      apparent_temperature: -3, wind_speed_10m: 19, wind_direction_10m: 90),
+    hourly: .init(
+      time: [day, day + 3600], temperature_2m: [1, 2], weather_code: [0, 1], uv_index: [4.8, nil],
+      precipitation_probability: [23, nil]),
+    daily: .init(
+      time: [day], sunrise: [day + 20000], sunset: [day + 63000], temperature_2m_min: [-3],
+      temperature_2m_max: [5], weather_code: [1]))
+  var bits = Bytes(repeating: 0, count: 25)
+  bits[5] = 128
+  bits[24] = 1
+  let full = try f.packets(
+    city: city.name, basic: 255, extended: 7, sky: 3, capabilities: bits, location: city)
+  let n = try Wire.fields(full.0)
+  check(n[15] == [5] && n[16] == [75] && n[3] == [2, 3])
+  check(n[4] == [0, 8] && n[11] == [0, 42] && n[18] == Wire.big(Int32(-3)))
+  let future = try Wire.fields(full.1)
+  let hours = try Wire.entries(future[129]!)
+  check(hours.count == 2)
+  let h = try Wire.fields(hours[0].1)
+  check(h[6] == [23] && h[7] == [5] && h[3] == Wire.big(day))
+  check(try Wire.fields(hours[1].1)[7] == nil)
+  let d = try Wire.fields(Wire.fields(future[144]!)[145]!)
+  check(
+    d[18] == Wire.big(day + 1800) && d[22] == Wire.big(day + 20000)
+      && d[23] == Wire.big(day + 63000))
+  check(d[30] == [Lunar.phase(Int(day) + 43200)] && d[26] != nil && d[27] != nil)
+  let reduced = try f.packets(city: city.name, basic: 32, extended: 0)
+  check(try Wire.fields(reduced.0) == [9: [1]])
+  let limited = try Wire.fields(Wire.fields(Wire.fields(reduced.1)[144]!)[145]!)
+  check(limited.count == 1)
+  let target = DirectBand()
+  target.respond = { service, cmd, data in
+    if service == 1 && cmd == 3 {
+      return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 1, 1, 1, 1, 1])))]
+    }
+    if service == 1 && cmd == 55 { return [(55, Wire.tlv(1, bits))] }
+    guard service == 15 else { throw BandError.packet }
+    switch cmd {
+    case 2: return [(2, [1, 1, 255])]
+    case 6: return [(6, [1, 1, 7])]
+    case 10: return [(10, [1, 1, 3])]
+    case 1: check(data == full.0)
+    case 8: check(data == full.1)
+    default: break
+    }
+    return [(cmd, Wire.ok)]
+  }
+  await target.weather(f, city: city)?.value
+  check(target.progress.contains("Forecast sent"))
+  check(target.sent.filter { $0.0 == 15 && ($0.1 == 1 || $0.1 == 8) }.map { $0.1 }
+        == [1, 8, 1, 8, 1, 8])
+}
+print("Weather refresh, capabilities, air quality, UV, solar and lunar fields passed")
+
+do {
+  let old = #"{"current":{"time":3600,"temperature_2m":3,"weather_code":1},"hourly":{"time":[3600],"temperature_2m":[4],"weather_code":[0]},"daily":{"time":[0],"temperature_2m_min":[2],"temperature_2m_max":[6],"weather_code":[1]}}"#
+  let f = try JSONDecoder().decode(Forecast.self,from:Data(old.utf8))
+  check(f.valid && f.uv == nil && f.air == nil && f.daily.sunrise == nil)
+  let now = try f.packets(city:"Test",basic:32,extended:1,updatedAt:3750).0
+  check(try Wire.fields(now)[12] == Wire.big(UInt32(3750)))
+  var gps = BandCapture.idle
+  for _ in 1...3 {
+    check(gps.update(enabled:true,confirmed:true))
+    check(!gps.update(enabled:true,confirmed:true) && gps == .active)
+    check(!gps.update(enabled:false,confirmed:true) && gps == .idle)
+  }
+}
+print("Legacy weather cache, refresh time and independent automatic GPS starts passed")
+
+do {
+  let start = Date(timeIntervalSince1970: 10000)
+  var schedule = ConnectionSchedule()
+  check(!schedule.takeDue(at: start, available: true))
+  schedule.connect(at: start)
+  check(schedule.takeDue(at: start, available: true))
+  check(!schedule.takeDue(at: start.addingTimeInterval(899), available: true))
+  check(schedule.takeDue(at: start.addingTimeInterval(900), available: true))
+  check(!schedule.takeDue(at: start.addingTimeInterval(1800), available: false))
+  check(schedule.takeDue(at: start.addingTimeInterval(5000), available: true))
+  check(!schedule.takeDue(at: start.addingTimeInterval(5001), available: true))
+  schedule.disconnect()
+  check(!schedule.takeDue(at: start.addingTimeInterval(6000), available: true))
+  check(City.canReuseLocation(start, now: start.addingTimeInterval(8 * 3600)))
+  check(!City.canReuseLocation(start, now: start.addingTimeInterval(12 * 3600)))
+  check(!City.canReuseLocation(start, now: start.addingTimeInterval(-1)))
+  let here = City.nearby(latitude: 1.23456, longitude: -2.34567)
+  check(here.named([nil, "  ", "Buca", "İzmir"]).name == "Buca")
+  check(here.named([String(repeating: "ü", count: 61), "İzmir"]).name == "İzmir")
+  check(here.latitude == 1.23 && here.longitude == -2.35)
+  check(!here.matches(City.nearby(latitude: 2, longitude: -2.35)))
+  print("Connection schedule and weather location tests passed")
+}
+
+do {
+  let pair = PCPair(code: "BR2:192.168.1.40:53317:" + String(repeating: "ab", count: 32), client: UUID())
+  let restored = try JSONDecoder().decode(PCPair.self, from: JSONEncoder().encode(pair))
+  check(restored.client == pair.client && restored.code == pair.code)
+  var clock = PCSchedule()
+  let now = Date()
+  check(clock.take(now, forced: false))
+  check(!clock.take(now.addingTimeInterval(899), forced: false))
+  check(clock.take(now.addingTimeInterval(900), forced: false))
+  check(clock.take(now.addingTimeInterval(901), forced: true))
+}
+
+do {
+  for level in UInt8(0)...15 {
+    check(BandVolume.level(Float(level) / 15) == level)
+    check(BandVolume.target([1: [5]], current: level) == min(15, level + 1))
+    check(BandVolume.target([1: [6]], current: level) == (level == 0 ? 0 : level - 1))
+    check(BandVolume.target([2: [level]], current: 7) == level)
+    check(BandVolume.target([1: [5], 2: [level]], current: 7) == level)
+    let tags = try Wire.fields(BandVolume.metadata(level))
+    check(tags[4] == [15] && tags[5] == [level])
+  }
+  for button: UInt8 in [1, 2, 3, 4, 100] {
+    check(BandVolume.target([1: [button]], current: 7) == nil)
+  }
+  check(BandVolume.target([1: [100], 2: [9]], current: 7) == nil)
+  check(BandVolume.target([2: [255]], current: 7) == nil)
+  check(BandVolume.target([1: [6], 2: [255]], current: 7) == 6)
+  print("Music volume buttons, absolute levels and feedback passed")
+}

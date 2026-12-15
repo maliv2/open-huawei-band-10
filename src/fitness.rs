@@ -704,7 +704,7 @@ pub fn workout_numbers(data: &[u8]) -> Result<Vec<u16>> {
 }
 
 // Keep the existing on-disk values stable across imports and language changes.
-fn workout_type_label(code: u8) -> &'static str {
+pub(crate) fn workout_type_label(code: u8) -> &'static str {
     match code {
         1 => "Açık alan koşusu",
         2 => "Yürüyüş",

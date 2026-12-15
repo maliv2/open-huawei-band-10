@@ -359,6 +359,7 @@ impl Session {
             )));
         }
         body.append(&summary);
+        append_route(&body, self.start, self.end);
         self.append_zones(&body);
         self.append_recovery(&body);
         let base = self.start.div_euclid(60) * 60;
@@ -380,6 +381,91 @@ impl Session {
         dialog.set_focus(Some(&scroll));
         dialog.present(Some(row));
     }
+}
+
+fn append_route(body: &gtk::Box, start: i64, end: i64) {
+    let slot = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    slot.set_visible(false);
+    body.append(&slot);
+    glib::spawn_future_local(async move {
+        let Ok(Ok(points)) = gio::spawn_blocking(move || crate::route::load(start, end)).await
+        else {
+            slot.append(&caption(tr!(
+                "Could not load GPS data.",
+                "GPS verileri yüklenemedi."
+            )));
+            slot.set_visible(true);
+            return;
+        };
+        if points.len() < 2 {
+            return;
+        }
+        let distance = points
+            .windows(2)
+            .filter_map(|w| w[1].step(w[0]))
+            .sum::<f64>();
+        if distance <= 0. {
+            return;
+        }
+        let section = card(&slot);
+        section.append(&text(&tr_format!(
+            "iPhone GPS · {:.2} km",
+            "iPhone GPS · {:.2} km",
+            distance / 1000.
+        )));
+        let area = gtk::DrawingArea::builder()
+            .content_height(185)
+            .hexpand(true)
+            .build();
+        let origin = points[0];
+        let coords = points.iter().map(|p| p.offset(origin)).collect::<Vec<_>>();
+        let (mut left, mut right, mut top, mut bottom) = (0f64, 0f64, 0f64, 0f64);
+        for &(x, y) in &coords {
+            left = left.min(x);
+            right = right.max(x);
+            top = top.min(y);
+            bottom = bottom.max(y);
+        }
+        area.set_draw_func(move |_, cr, w, h| {
+            let (w, h) = (f64::from(w), f64::from(h));
+            let scale =
+                ((w - 24.) / (right - left).max(1.)).min((h - 24.) / (bottom - top).max(1.));
+            cr.set_line_width(3.);
+            cr.set_line_join(gtk::cairo::LineJoin::Round);
+            cr.set_source_rgb(0.12, 0.62, 0.77);
+            for (i, &(x, y)) in coords.iter().enumerate() {
+                let x = w / 2. + (x - (left + right) / 2.) * scale;
+                let y = h / 2. + (y - (top + bottom) / 2.) * scale;
+                if i == 0 || points[i].step(points[i - 1]).is_none() {
+                    cr.move_to(x, y)
+                } else {
+                    cr.line_to(x, y)
+                }
+            }
+            let _ = cr.stroke();
+            for (i, color) in [
+                (0, (0.2, 0.73, 0.42)),
+                (coords.len() - 1, (0.93, 0.35, 0.21)),
+            ] {
+                let (x, y) = coords[i];
+                cr.set_source_rgb(color.0, color.1, color.2);
+                cr.arc(
+                    w / 2. + (x - (left + right) / 2.) * scale,
+                    h / 2. + (y - (top + bottom) / 2.) * scale,
+                    5.,
+                    0.,
+                    std::f64::consts::TAU,
+                );
+                let _ = cr.fill();
+            }
+        });
+        section.append(&area);
+        section.append(&caption(tr!(
+            "Green start · Red finish · Estimated distance from recorded points only",
+            "Yeşil başlangıç · Kırmızı bitiş · Mesafe kayıtlı noktalardan tahmin edilir"
+        )));
+        slot.set_visible(true);
+    });
 }
 
 #[cfg(test)]

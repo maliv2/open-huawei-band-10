@@ -1,6 +1,7 @@
 pub mod hwt;
 mod upload;
 pub use upload::upload_watchface;
+
 mod mpris;
 pub mod notifications;
 use crate::{archive::Record, fitness, hichain, secrets, weather};
@@ -894,7 +895,7 @@ pub async fn sync(band: Band, kind: SyncKind) -> Result<Vec<Record>> {
 }
 
 mod connection;
-pub use connection::{connected, session_expired, start_worker, stop_worker};
+pub use connection::{connected, release_to_phone, session_expired, start_worker, stop_worker};
 
 async fn status_with_task(band: Band, pair: bool, task: SessionTask) -> Result<Status> {
     if let Some(sender) = connection::WORKER.get() {
@@ -909,6 +910,14 @@ async fn run_request(
     task: SessionTask,
     link: &mut Option<connection::Link>,
 ) -> Result<Status> {
+    ensure!(
+        matches!(&task, SessionTask::StopAlert)
+            || !crate::companion::ACTIVE.load(std::sync::atomic::Ordering::Acquire),
+        tr!(
+            "End the iPhone session first.",
+            "Önce iPhone oturumunu sonlandırın."
+        )
+    );
     let duration = match task {
         SessionTask::MusicSession(..) => 86400,
         SessionTask::UploadWatchface(..) => 900,
@@ -3399,7 +3408,7 @@ fn notification_payload(id: u16, title: &str, body: &str) -> Vec<u8> {
     req
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Clone)]
 struct MusicInfo {
     player: Option<String>,
     artist: String,

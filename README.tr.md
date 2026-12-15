@@ -43,6 +43,21 @@ Bölge süreleri, dakikalık nabız ortalamaları ve bileklik için kaydedilen e
 
 **Grafikler görünmüyor mu?** Antrenman eşitlemesi yalnızca özeti getirir. Aynı kaynaktan ölçümleri de almak için antrenmandan sonraki 24 saat içinde **Aktivite** verilerini eşitle. **Sağlık** ve **Antrenmanlar** aynı tarih aralığını kullanır.
 
+### Open Band 10 · iPhone ve Linux
+
+[Open Band 10](ios/README.md) · Beta 26
+
+Bilekliği iPhone’a bağlı bırak. İki cihaz aynı yerel ağdayken Linux’ta **Bileklik → iPhone · Wi-Fi → Wi-Fi oturumu başlat** seçeneğini aç. Linux kendi boşta olan Bluetooth bağlantısını bırakır ve oturum boyunca doğrudan bağlantı denemelerini duraklatır. Yeniden eşleştirme gerekmez.
+
+1. iPhone’da **Bileklik → Linux PC** bölümüne gir. Kendi bilgisayarındaki yeni QR kodunu üç dakika içinde okut veya oturum kodunu gir. Bilgisayarda QR için `qrencode`, ağ adresi için `ip` kullanılır.
+2. Eşitleme son 30 günün eksik bileklik kayıtlarını iki yönde ekler. Adım, mesafe, enerji, nabız, dinlenme nabzı, SpO₂, stres, uyku ve antrenman özetleri aktarılır. Açık oturumda son gün 15 dakikada bir eşitlenir. Aynı tür ve başlangıç zamanında yerel değer korunur. Silmeler ve düzeltmeler karşı cihaza yayılmaz. Tek bileklik kullanımı hedeflenir.
+3. QR bölümü yalnızca bağlantıyı yönetir. Linux’ta **Bugün** sekmesindeki nabız veya stres kartına tıkla. Aynı karta tekrar tıklayarak iptal edebilirsin. **Eşitle** tüm sağlık verilerini günceller. **Bileklik** sekmesinde tek kategori eşitleme, saat, hava durumu, bulma ve sekiz ayar bulunur. Ayarlar iPhone’daki son seçimleri gösterir. Tüm kayıtlı GPS rotaları PC’ye otomatik aktarılır. Rotalar PC’de antrenmanlarla zamanlarına göre eşleşir. İki Linux veritabanı da diskte şifresizdir.
+4. Open Band 10 ön planda kalsın. Tek seferde bir istek işlenir. 90 saniyeyi aşan istekler düşer. İptal, önceden uygulanmış değişiklikleri geri almaz. Eşleşme iki cihazın anahtarlığında saklanır. Aynı ağda uygulamayı tekrar açınca eşitleme başlar. iOS izin verdiğinde arka planda son günün sağlık kayıtları da eşitlenir. Zamanlama değişebilir. Erişimi kaldırmak için Linux’ta **iPhone’u unut**, iPhone’da **PC’yi unut** seçeneğini kullan. PC adresi değişirse eşleşmeyi iki tarafta da silip yeni kodu okut.
+
+iPhone çevrimdışı olduğunda Linux otomatik olarak doğrudan Bluetooth kullanımına döner. **Bileklik → Bluetooth** üzerinden doğrudan eşleştirme ve eşitleme kullanılabilir. Wi-Fi oturumu Linux eşleşmesini veya anahtarlarını silmez.
+
+Her iki uygulamayı da güncelle. Eski QR kodları geçersizdir. TCP 53317 kullanılır. Ev ağındaki IPA hizmeti varsa şifreli verileri yerel oturuma iletir. Oturum kodunu gizli tut. Yerel aktarım AES-256-GCM kullanır. HiChain anahtarları, Apple Sağlık içe aktarımları ve yedek anahtarları aktarılmaz. Fiziksel cihaz doğrulaması bekleniyor.
+
 ## Bilekliğini kişiselleştir
 
 Alarm kurmak, adım hedefini değiştirmek veya sağlık takibini ayarlamak için **Bileklik** sekmesinde ilgili satırı genişlet. Bağlantı açıkken arama, eşleştirme ve sıfırlama sonrası etkinleştirme düğmeleri devre dışıdır.

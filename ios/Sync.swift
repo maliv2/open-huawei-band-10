@@ -1,0 +1,741 @@
+import Foundation
+
+enum OperationContext: Equatable {
+  case device, sync, measurement, alarms, faces, weather, display, notification, profile, zones,
+    backup, clock, find
+  case setting(String, Bool)
+  func requestedValue(for id: String) -> Bool? {
+    if case .setting(let active, let value) = self, active == id { return value }
+    return nil
+  }
+}
+enum SyncFailure: Error, Equatable {
+  case timeout
+  case declined(Int)
+  case noSignal
+}
+enum Category: String, CaseIterable {
+  case activity, sleep, trueSleep, stress, workouts
+  var title: String {
+    switch self {
+    case .activity: return label("Activity · 24 hours", "Aktivite · 24 saat")
+    case .sleep: return label("Basic sleep · 48 hours", "Temel uyku · 48 saat")
+    case .trueSleep: return label("TruSleep · 7 days", "TruSleep · 7 gün")
+    case .stress: return label("Stress · 7 days", "Stres · 7 gün")
+    case .workouts: return label("Workouts · 30 days", "Antrenmanlar · 30 gün")
+    }
+  }
+}
+
+struct BandSetting: Identifiable {
+  let title: String
+  let service: UInt8
+  let command: UInt8
+  var id: String { "\(service)/\(command)" }
+  init(_ title: String, _ service: UInt8, _ command: UInt8) {
+    self.title = title
+    self.service = service
+    self.command = command
+  }
+  static var all: [BandSetting] {
+    [
+      BandSetting("TruSleep", 7, 22),
+      BandSetting(label("Automatic heart rate", "Otomatik nabız"), 7, 23),
+      BandSetting(label("Mute when not worn", "Takılı değilken sessize al"), 2, 8),
+      BandSetting(label("Automatic stress", "Otomatik stres"), 32, 9),
+      BandSetting(label("Automatic SpO₂", "Otomatik SpO₂"), 7, 36),
+      BandSetting(label("Raise to wake", "Kaldırınca uyandır"), 1, 9),
+      BandSetting(label("Disconnect alert", "Bağlantı kesilme uyarısı"), 11, 3),
+      BandSetting(label("Activity reminder · 08–22", "Hareket hatırlatıcısı · 08–22"), 7, 7),
+    ]
+  }
+  func data(_ on: Bool) -> Bytes {
+    let value: UInt8 = on ? 1 : 0
+    if service == 2 && command == 8 { return [1, 1, on ? 0 : 1] }
+    if service == 32 {
+      guard on else { return [1, 1, 2] }
+      let baseline: [Float] = [800, 45, 40, 30, 20, 50, 0.5, 0.5, 1, 50, 0, 0]
+      let bytes = baseline.flatMap { Wire.big($0.bitPattern) }
+      return [1, 1, 1, 2, 1, 45] + Wire.tlv(3, bytes)
+        + Wire.tlv(4, Wire.big(UInt32(Date().timeIntervalSince1970)))
+    }
+    return command == 7
+      ? Wire.tlv(129, [2, 1, value, 3, 1, 60, 4, 2, 8, 0, 5, 2, 22, 0, 6, 1, 127]) : [1, 1, value]
+  }
+}
+
+// One encrypted exchange at a time. File transfers may deliver multiple
+// notifications in one CoreBluetooth callback, before the awaiting task resumes.
+@MainActor final class BandSync {
+  var liveReadingSaved = false
+  unowned let band: DirectBand
+  init(_ band: DirectBand) { self.band = band }
+  private var expected: (UInt8, UInt8)?
+  private var buffered = [(UInt8, Bytes)]()
+  private var waiting: CheckedContinuation<Bytes, Error>?
+  private var timer: Timer?
+  private var cancelled = false
+  private var streamError: Error?
+  private var blockTimeout: Double = 12
+  private(set) var partial = [Sample]()
+  func describe(_ error: Error) -> String {
+    let stage = expected.map { String(format: " · %02X/%02X", $0.0, $0.1) } ?? ""
+    let reason: String
+    switch error {
+    case SyncFailure.timeout: reason = label("Timed out", "Zaman aşımı")
+    case SyncFailure.noSignal:
+      reason = label(
+        "No usable signal. Keep your wrist still.", "Geçerli sinyal yok. Bileğini sabit tut.")
+    case SyncFailure.declined(let code):
+      reason =
+        (code == 125002 ? label("No signal", "Sinyal yok") : label("Declined", "Reddedildi"))
+        + String(format: " · %08X", code)
+    case BandError.unsupported: reason = label("Not supported", "Desteklenmiyor")
+    case BandError.packet: reason = label("Unexpected reply", "Beklenmeyen yanıt")
+    case is CancellationError: reason = label("Interrupted", "Kesildi")
+    default: return label("Could not complete operation", "İşlem tamamlanamadı")
+    }
+    return reason + stage
+  }
+  private var measuring = false
+  private var uploading = false
+  private(set) var clearBlocks = false
+
+  func expects(_ service: UInt8, _ command: UInt8) -> Bool {
+    if uploading {
+      return service == 40 && (2...8).contains(command) || service == 39 && command == 5
+    }
+    guard let expected, expected.0 == service else { return false }
+    return (measuring && service == 25 && command == 1) || expected.1 == command
+      || (service == 44 && expected.1 == 1 && command == 7)
+  }
+  func receive(_ cmd: UInt8, _ data: Bytes) {
+    if uploading {
+      let packet = [cmd] + data
+      if let waiting {
+        timer?.invalidate()
+        self.waiting = nil
+        waiting.resume(returning: packet)
+      } else if buffered.count < 32 {
+        buffered.append((0, packet))
+      } else {
+        cancel()
+      }
+      return
+    }
+    if measuring && cmd == 1 {
+      if let f = try? Wire.fields(data), let code = Wire.integer(f[127]), code != 100000 {
+        reject(SyncFailure.declined(code))
+      }
+      return
+    }
+    if let waiting, expected?.1 == cmd {
+      timer?.invalidate()
+      self.waiting = nil
+      waiting.resume(returning: data)
+    } else if buffered.count < 512 {
+      buffered.append((cmd, data))
+    } else {
+      cancel()
+    }
+  }
+  func reject(_ error: Error = BandError.packet) {
+    timer?.invalidate()
+    if measuring { streamError = error }
+    waiting?.resume(throwing: error)
+    waiting = nil
+  }
+  func cancel() {
+    stopMeasurement()
+    cancelled = true
+    reject()
+  }
+  func ensureActive() throws {
+    guard !cancelled && band.operation === self && band.ready else { throw CancellationError() }
+  }
+  private func read(_ service: UInt8, _ cmd: UInt8, timeout: Double? = nil) async throws -> Bytes {
+    try ensureActive()
+    if measuring, let streamError { throw streamError }
+    expected = (service, cmd)
+    if uploading && !buffered.isEmpty { return buffered.removeFirst().1 }
+    if let index = buffered.firstIndex(where: { $0.0 == cmd }) {
+      return buffered.remove(at: index).1
+    }
+    return try await withCheckedThrowingContinuation { continuation in
+      waiting = continuation
+      timer = mainTimer(
+        withTimeInterval: timeout ?? (uploading ? (cmd == 255 ? 6 : 30) : cmd == 7 ? 30 : 12),
+        repeats: false
+      ) { [weak self] _ in self?.reject(SyncFailure.timeout) }
+    }
+  }
+  func ask(_ service: UInt8, _ cmd: UInt8, _ bytes: Bytes) async throws -> Fields {
+    try ensureActive()
+    buffered.removeAll()
+    expected = (service, cmd)
+    try band.send(service, cmd, bytes)
+    let fields = try Wire.fields(
+      await read(service, cmd, timeout: service == 32 && cmd == 9 ? 3 : nil))
+    try ensureActive()
+    if fields[127] != nil && Wire.integer(fields[127]) != 100000 {
+      if service == 39 && cmd == 3 && Wire.integer(fields[127]) == 0 { return fields }
+      if service == 15 && cmd == 9 && Wire.integer(fields[127]) == 0x186a3 { return fields }
+      if service == 44 && cmd == 1 && Wire.integer(fields[127]) == 0x23281 { return fields }
+      throw SyncFailure.declined(Wire.integer(fields[127]) ?? 0)
+    }
+    return fields
+  }
+  func require(_ service: UInt8, _ ids: Bytes) async throws {
+    let candidates: Bytes
+    switch service {
+    case 1: candidates = [4, 5, 9, 10, 11, 12, 26, 27, 55]
+    case 7: candidates = [1, 2, 7, 19, 22, 23, 33, 36]
+    case 2: candidates = [1, 8]
+    default: candidates = ids
+    }
+    let supported = try await commands(
+      service, ids.allSatisfy(candidates.contains) ? candidates : ids)
+    guard ids.allSatisfy(supported.contains) else { throw BandError.unsupported }
+  }
+  func deviceCommands() async throws -> Set<UInt8> {
+    try await commands(1, [4, 9, 10, 11, 12, 26, 27, 55])
+  }
+  func commands(_ service: UInt8, _ ids: Bytes) async throws -> Set<UInt8> {
+    let f = try await ask(1, 3, Wire.tlv(129, [2, 1, service] + Wire.tlv(3, ids)))
+    var matched = false
+    for (tag, value) in try Wire.entries(f[129] ?? []) {
+      if tag == 2 { matched = value.first == service }
+      if tag == 4 && matched {
+        return Set(zip(ids, value).compactMap { $1 == 0 ? nil : $0 })
+      }
+    }
+    throw BandError.unsupported
+  }
+
+  func download(_ category: Category) async throws -> [Sample] {
+    partial.removeAll()
+    let end = Int(Date().timeIntervalSince1970)
+    let days = category == .workouts ? 30 : category == .sleep ? 2 : category == .activity ? 1 : 7
+    let start = end - days * 86400
+    let a = Wire.big(UInt32(start))
+    let b = Wire.big(UInt32(end))
+    let interval = Wire.tlv(3, a) + Wire.tlv(4, b)
+    switch category {
+    case .activity:
+      var day = BandDay(start: UInt32(start), end: UInt32(end))
+      do {
+        while let (s, c, p) = day.request {
+          let response = try await ask(s, c, p)
+          try day.accept(response)
+        }
+      } catch {
+        partial = day.samples
+        throw error
+      }
+      return day.samples
+    case .sleep:
+      try await require(7, [12, 13])
+      let reply = try await ask(7, 12, [129, 0] + interval)
+      let info = try reply[129].map(Wire.fields) ?? reply
+      guard let count = Wire.integer(info[2]), count <= 144 else { throw BandError.packet }
+      for i in 0..<count {
+        let f = try await ask(7, 13, Wire.tlv(129, Wire.tlv(2, Wire.big(UInt16(i)))))
+        partial += try HealthDecoder.sleep(f[129] ?? [], index: i, window: start..<end)
+      }
+    case .workouts:
+      try await require(23, [7, 8])
+      let response = try await ask(23, 7, Wire.tlv(129, interval))
+      if response[129] == nil && response[127] != nil { return [] }
+      let ids = try HealthDecoder.workoutIDs(response[129] ?? [])
+      for id in ids {
+        let f = try await ask(23, 8, Wire.tlv(129, Wire.tlv(2, Wire.big(UInt16(id)))))
+        if let data = f[129] { partial.append(try HealthDecoder.workout(data)) }
+      }
+    case .stress, .trueSleep:
+      let stress = category == .stress
+      if !stress {
+        let flags = try await ask(1, 49, [1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0])
+        guard (flags[2]?.first ?? 0) & 2 != 0 else { throw BandError.unsupported }
+      }
+      _ = try await ask(1, 53, [1, 1, 1])
+      let raw = try await file(stress, a, b)
+      return try HealthDecoder.file(raw, stress: stress, window: start..<end)
+    }
+    return partial
+  }
+
+  private func file(_ stress: Bool, _ a: Bytes, _ b: Bytes) async throws -> Bytes {
+    let name = Bytes((stress ? "rrisqi_data.bin" : "sequence_data").utf8)
+    let type: UInt8 = stress ? 16 : 22
+    let dictionary = Wire.big(UInt32(700013))
+    var initData = Wire.tlv(1, name) + [2, 1, type] + Wire.tlv(5, a) + Wire.tlv(6, b)
+    if !stress { initData += Wire.tlv(12, dictionary) }
+    var meta = try await ask(44, 1, initData)
+    if Wire.integer(meta[127]) == 0x23281 { return [] }
+    let incoming = meta[3] == nil && meta[127] != nil
+    if incoming { meta = try Wire.fields(await read(44, 7)) }
+    try ensureActive()
+    guard let id = meta[3]?.first, let size = Wire.integer(meta[4]), size <= 8_388_608,
+      meta[2]?.first ?? type == type, (meta[1]?.count ?? 0) <= 128
+    else { throw BandError.packet }
+    if incoming {
+      var ack =
+        Wire.tlv(1, meta[1] ?? name) + [2, 1, type, 3, 1, id] + Wire.tlv(4, Wire.big(UInt32(size)))
+      for tag: UInt8 in [8, 9, 10, 11] { if let bytes = meta[tag] { ack += Wire.tlv(tag, bytes) } }
+      try band.send(44, 7, ack + [13, 1, 0])
+    }
+    var data = Bytes()
+    defer { clearBlocks = false }
+    if size > 0 {
+      let info = try await ask(44, 3, [1, 1, id, 2, 0, 3, 0, 4, 0, 5, 0])
+      let limit = min(4096, max(1, Wire.integer(info[4]) ?? 4096))
+      blockTimeout = max(8, Double(info[2]?.first ?? 12))
+      clearBlocks = (info[5]?.first ?? 0) != 0
+      while data.count < size {
+        let length = min(size - data.count, limit)
+        var window = DownloadWindow(id: id, start: data.count, length: length)
+        var request =
+          [1, 1, id] + Wire.tlv(2, Wire.big(UInt32(data.count)))
+          + Wire.tlv(3, Wire.big(UInt32(length)))
+        if !stress { request += Wire.tlv(4, dictionary) }
+        expected = (44, 5)
+        try band.send(44, 4, request, clear: clearBlocks)
+        let deadline = ProcessInfo.processInfo.systemUptime + blockTimeout
+        while window.remaining > 0 {
+          let left = deadline - ProcessInfo.processInfo.systemUptime
+          guard left > 0 else { throw SyncFailure.timeout }
+          let block = try await read(44, 5, timeout: left)
+          try ensureActive()
+          if block.first != id { continue }
+          try window.add(block)
+        }
+        guard let bytes = window.complete else { throw BandError.packet }
+        data += bytes
+      }
+    }
+    try band.send(44, 6, [1, 1, id, 2, 1, 1])
+    return data
+  }
+}
+
+@MainActor extension DirectBand {
+  @discardableResult func run(
+    context scope: OperationContext = .device,
+    _ action: @escaping @MainActor (BandSync) async throws -> String
+  ) -> Task<Void, Never>? {
+    guard canSync else { return nil }
+    let job = BandSync(self)
+    operation = job
+    context = scope
+    working = true
+    progress = label("Working…", "İşlem sürüyor…")
+    return Task { @MainActor in
+      let message: String
+      do { message = try await action(job) } catch {
+        message = job.describe(error)
+      }
+      guard operation === job else { return }
+      progress = message
+      if scope == .sync { syncStatus = message }
+      operation = nil
+      working = false
+    }
+  }
+
+  @discardableResult func sync(_ categories: [Category] = Category.allCases) -> Task<Void, Never>? {
+    run(context: .sync) { job in
+      var failed = [String]()
+      var total = 0
+      for category in categories {
+        try job.ensureActive()
+        self.progress = category.title
+        do {
+          let rows = try await job.download(category)
+          try job.ensureActive()
+          try await self.archive.merge(rows)
+          total += rows.count
+          if category == .workouts {
+            self.workoutStatus = category.title + " · " + String(rows.count)
+          }
+        } catch {
+          try job.ensureActive()
+          var issue = category.title + " · " + job.describe(error)
+          if !job.partial.isEmpty {
+            try await self.archive.merge(job.partial)
+            total += job.partial.count
+            issue += label(" (partial)", " (kısmi)")
+          }
+          if category == .workouts { self.workoutStatus = issue }
+          failed.append(issue)
+        }
+      }
+      if categories == Category.allCases && total > 0 {
+        try job.ensureActive()
+        do { try await AutomaticBackup.write(self.archive.rows) } catch {
+          failed.append(label("Automatic backup", "Otomatik yedek"))
+        }
+      }
+      if self.wristSupported == nil && categories == Category.allCases {
+        try job.ensureActive()
+        self.progress = label("Checking band features", "Bileklik özellikleri denetleniyor")
+        let flags = try? await job.deviceCommands()
+        try job.ensureActive()
+        self.wristSupported = flags?.contains(26)
+      }
+      let result = label("Read", "Okunan") + " · \(total)"
+      return failed.isEmpty
+        ? result
+        : result + "\n" + label("Unavailable", "Okunamadı") + " · " + failed.joined(separator: ", ")
+    }
+  }
+
+  func apply(_ setting: BandSetting, on: Bool) {
+    run(context: .setting(setting.id, on)) { job in
+      let cmd = setting.command
+      try await job.require(setting.service, [cmd])
+      let f: Fields
+      do { f = try await job.ask(setting.service, cmd, setting.data(on)) } catch SyncFailure.timeout
+        where setting.service == 32 && cmd == 9
+      {
+        try job.ensureActive()
+        return label(
+          "No confirmation. Check automatic stress on the band.",
+          "Onay gelmedi. Otomatik stresi bileklikten kontrol edin.")
+      }
+      let explicit = f[127] != nil
+      if let id = self.preferenceID {
+        UserDefaults.standard.set(on, forKey: "setting." + id + "." + setting.id)
+      }
+      if !explicit { return setting.title + " · " + label("Sent to band", "Bilekliğe gönderildi") }
+      return setting.title + " · " + (on ? label("On", "Açık") : label("Off", "Kapalı"))
+    }
+  }
+
+  func syncClock() {
+    run(context: .clock) { job in
+      try await job.require(1, [5])
+      var setup = BandSetup(.activate)
+      try setup.advance([:])
+      guard let (_, cmd, data) = setup.packet(), cmd == 5 else { throw BandError.packet }
+      let f = try await job.ask(1, 5, data)
+      if f[127] == nil { return label("Clock sent", "Saat gönderildi") }
+      return label("Clock synced", "Saat eşitlendi")
+    }
+  }
+
+  func readFaces(activate face: Face? = nil, delete: Bool = false) {
+    run(context: .faces) { job in
+      let fresh = try await job.inventory()
+      self.faces = fresh
+      if let face {
+        guard fresh.contains(face), !face.current, !delete || !face.factory else {
+          throw BandError.packet
+        }
+        var payload = face.activate
+        if delete { payload[payload.count - 1] = 2 }
+        _ = try await job.ask(39, 3, payload)
+        self.faces = try await job.inventory()
+        let match = self.faces.first { $0.id == face.id }
+        guard delete ? match == nil : match?.current == true else { throw BandError.packet }
+      }
+      return label("Watch faces", "Kadranlar") + " · \(self.faces.count)"
+    }
+  }
+
+}
+
+extension DirectBand {
+  func writeSetting(_ service: UInt8, _ command: UInt8, _ payload: Bytes) {
+    run(context: service == 2 ? .notification : service == 7 ? .profile : .display) { job in
+      if service == 1 && command == 26 {
+        guard try await job.deviceCommands().contains(26) else { throw BandError.unsupported }
+      } else {
+        try await job.require(service, [command])
+      }
+      let reply = try await job.ask(service, command, payload)
+      // Locale and display writes can reply without a status TLV. ask rejects explicit errors.
+      if (service == 12 && command == 1) || (service == 1 && [4, 26].contains(command)) {
+        if command == 26, reply[127] != nil, let id = self.preferenceID {
+          UserDefaults.standard.set(payload.last == 1, forKey: "leftWrist." + id)
+        }
+        if reply[127] == nil { return label("Sent to band", "Bilekliğe gönderildi") }
+      }
+      if service == 7 && command == 1, let id = self.preferenceID {
+        let block = try Wire.fields(payload)
+        let item = try Wire.fields(block[129] ?? [])
+        let goal = try Wire.fields(item[130] ?? [])
+        if let n = Wire.integer(goal[5]) { UserDefaults.standard.set(n, forKey: "goal." + id) }
+      }
+      if reply[127] == nil { return label("Sent to band", "Bilekliğe gönderildi") }
+      return label("Confirmed by band", "Bileklik onayladı")
+    }
+  }
+  func changeAlarm(_ change: BandAlarm? = nil, delete: Bool = false) {
+    let previous = alarms
+    run(context: .alarms) { job in
+      // The list command is itself the availability check, as on desktop.
+      if change != nil { try await job.require(8, [1]) }
+      var rows = try await job.readAlarms()
+      self.alarms = rows
+      if var change {
+        guard previous == rows else {
+          return label("Alarms changed. Check again.", "Alarmlar değişti. Tekrar kontrol et.")
+        }
+        if change.id == 0 {
+          guard !delete,
+            let id = (UInt8(1)...5).first(where: { n in !rows.contains { $0.id == n } })
+          else { throw BandError.packet }
+          change.id = id
+          rows.append(change)
+        } else if let i = rows.firstIndex(where: { $0.id == change.id }) {
+          if delete {
+            rows.remove(at: i)
+            for j in rows.indices { rows[j].id = UInt8(j + 1) }
+          } else {
+            rows[i] = change
+          }
+        } else {
+          throw BandError.packet
+        }
+        rows.sort { $0.id < $1.id }
+        _ = try await job.ask(8, 1, BandAlarm.payload(rows))
+        try await job.verifyAlarms(rows)
+      }
+      return label("Alarms", "Alarmlar") + " · \(rows.count)"
+    }
+  }
+}
+extension BandSync {
+  func verifyAlarms(_ rows: [BandAlarm]) async throws {
+    for delay: UInt64 in [0, 300, 600, 1200] {
+      if delay > 0 { try await Task.sleep(nanoseconds: delay * 1_000_000) }
+      try ensureActive()
+      let actual = try await readAlarms()
+      band.alarms = actual
+      if actual.count == rows.count
+        && zip(actual, rows).allSatisfy({ a, b in
+          a.id == b.id && a.enabled == b.enabled && a.hour == b.hour && a.minute == b.minute
+            && (a.days & 127) == (b.days & 127)
+            && a.name.trimmingCharacters(in: .whitespacesAndNewlines)
+              == b.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        })
+      {
+        return
+      }
+    }
+    throw BandError.packet
+  }
+  func readAlarms() async throws -> [BandAlarm] {
+    let f = try await ask(8, 3, [1, 0])
+    guard f[129] != nil || f[127] != nil else { throw BandError.packet }
+    return try BandAlarm.list(f[129] ?? [])
+  }
+}
+
+extension DirectBand {
+  @discardableResult func weather(_ forecast: Forecast, city: City, updatedAt: UInt32? = nil)
+    -> Task<Void, Never>?
+  {
+    run(context: .weather) { job in
+      let ids = try await job.commands(15, [1, 2, 5, 6, 8, 9, 10])
+      guard ids.contains(1), ids.contains(2) else { throw BandError.unsupported }
+      if ids.contains(9) { _ = try await job.ask(15, 9, [1, 1, 3]) }
+      if ids.contains(5) { _ = try await job.ask(15, 5, [1, 1, 0]) }
+      let fields = try await job.ask(15, 2, [1, 0])
+      guard let basic = Wire.integer(fields[1]) else { throw BandError.packet }
+      var ext = 0
+      if ids.contains(6) { ext = try await Wire.integer(job.ask(15, 6, [1, 0])[1]) ?? 0 }
+      var sky = 0
+      if ids.contains(10), let flags = try? await job.ask(15, 10, [1, 0]) {
+        sky = Wire.integer(flags[1]) ?? 0
+      }
+      try job.ensureActive()
+      let expanded = try? await job.ask(1, 55, [1, 0])
+      try job.ensureActive()
+      // Same spacing as Linux CITY_SEND_DELAYS. Reuse the downloaded observation.
+      var accepted = 0
+      for (index, delay) in [0, 2, 5].enumerated() {
+        if delay > 0 { try await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000) }
+        try job.ensureActive()
+        self.progress = city.name + " · " + label("Sending", "Gönderiliyor") + " \(index + 1)/3"
+        let stamp = updatedAt.map { _ in UInt32(Date().timeIntervalSince1970) }
+        let (current, future) = try forecast.packets(
+          city: city.name, basic: basic, extended: ext, sky: sky,
+          capabilities: expanded?[1] ?? self.weatherCapabilities, location: city, updatedAt: stamp
+        )
+        do {
+          _ = try await job.ask(15, 1, current)
+          if ids.contains(8) { _ = try await job.ask(15, 8, future) }
+          accepted += 1
+        } catch {
+          try job.ensureActive()
+          if index == 2 && accepted == 0 { throw error }
+        }
+      }
+      return city.name + " · "
+        + (ids.contains(8)
+          ? label("Forecast sent", "Tahmin gönderildi")
+          : label("Current weather sent", "Güncel hava gönderildi"))
+    }
+  }
+}
+
+extension BandSync {
+  private func stopMeasurement() {
+    guard measuring else { return }
+    measuring = false
+    if band.operation === self && band.ready { try? band.send(25, 1, [1, 1, 4]) }
+  }
+  func measure(stress: Bool) async throws -> Int {
+    try await require(25, [1])
+    let clock = ProcessInfo.processInfo
+    let end = clock.systemUptime + (stress ? 65 : 60)
+    defer { stopMeasurement() }
+    for attempt in 0...1 {
+      try ensureActive()
+      buffered.removeAll()
+      streamError = nil
+      measuring = true
+      expected = (25, 5)
+      band.progress =
+        attempt == 0
+        ? label("Measuring · keep still", "Ölçülüyor · sabit dur")
+        : label("No packets · retrying once", "Paket gelmedi · tekrar deneniyor")
+      try band.send(25, 1, [1, 1, 3])
+      var reading = LiveReading()
+      var received = false
+      let first = clock.systemUptime + 15
+      while clock.systemUptime < end {
+        let left = (received ? end : min(end, first)) - clock.systemUptime
+        guard left > 0 else { break }
+        let data: Bytes
+        do { data = try await read(25, 5, timeout: left) } catch SyncFailure.timeout
+          where !received && attempt == 0
+        { break } catch SyncFailure.timeout { throw SyncFailure.noSignal }
+        try ensureActive()
+        if let streamError { throw streamError }
+        received = true
+        let fields = try Wire.fields(data)
+        if let code = Wire.integer(fields[127]), code != 100000 { throw SyncFailure.declined(code) }
+        try reading.append(fields)
+        band.progress =
+          label("Valid beats", "Geçerli atım") + " · \(reading.intervals.count)"
+          + (stress ? " / 40+" : " / 20+")
+        if let result = reading.result(stress: stress) { return result }
+      }
+      guard !received && attempt == 0 else { throw SyncFailure.noSignal }
+      stopMeasurement()
+      expected = nil
+      try await Task.sleep(nanoseconds: 1_000_000_000)
+    }
+    throw SyncFailure.noSignal
+  }
+}
+
+extension DirectBand {
+  func measure(stress: Bool) {
+    run(context: .measurement) { job in
+      let kind: Metric = stress ? .stress : .pulse
+      let value: Int
+      do { value = try await job.measure(stress: stress) } catch {
+        try job.ensureActive()
+        if let failure = error as? SyncFailure, failure == .noSignal || failure == .declined(125002)
+        {
+          return label("Please put on your band.", "Lütfen bilekliği takın.")
+        }
+        let reason = job.describe(error)
+        self.progress =
+          reason + " · " + label("Looking for saved readings", "Kayıtlı ölçümler aranıyor")
+        if let rows = try? await job.download(stress ? .stress : .activity) {
+          try job.ensureActive()
+          try await self.archive.merge(rows)
+        }
+        let now = Int(Date().timeIntervalSince1970)
+        let minimum = now - (stress ? 7 * 86400 : 1800)
+        if let last = self.archive.rows.last(where: {
+          !$0.imported && $0.kind == kind && $0.start >= minimum && $0.start <= now
+        }) {
+          return reason + "\n" + label("Last saved", "Son kayıt") + " · " + kind.display(last.value)
+            + " · " + last.date.formatted()
+        }
+        return reason
+      }
+      let time = Int(Date().timeIntervalSince1970)
+      try await self.archive.merge([
+        Sample(kind: kind, start: time, end: time, value: value, details: [200: 1])
+      ])
+      job.liveReadingSaved = true
+      return (stress ? label("Estimated stress", "Tahmini stres") : label("Heart rate", "Nabız"))
+        + " · " + kind.display(value)
+    }
+  }
+}
+
+extension BandSync {
+  func inventory() async throws -> [Face] {
+    let response = try await ask(39, 2, [1, 0, 6, 1, 3])
+    guard let list = response[129] else { throw BandError.packet }
+    return try Face.list(list)
+  }
+  func install(_ package: WatchPackage) async throws {
+    let params = try await ask(39, 1, [1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 14, 0, 15, 0])
+    guard Wire.integer(params[2]) == 194, Wire.integer(params[3]) == 368,
+      (Wire.integer(params[4]) ?? 0) > 0
+    else { throw BandError.unsupported }
+    band.faces = try await inventory()
+    guard !band.faces.isEmpty else { throw BandError.packet }
+    var id: String
+    repeat {
+      id = String(format: "2%08d", Int.random(in: 0..<100_000_000))
+    } while band.faces.contains(where: { $0.id.split(separator: "_").first == Substring(id) })
+    var state = FaceTransfer(name: Bytes(id.utf8), data: package.data)
+    uploading = true
+    defer { uploading = false }
+    buffered.removeAll()
+    try band.send(40, 2, state.info)
+    let deadline = ProcessInfo.processInfo.systemUptime + 600
+    while true {
+      let packet: Bytes
+      do { packet = try await read(40, state.completed ? 255 : 0) } catch {
+        try ensureActive()
+        if state.completed { break }
+        throw error
+      }
+      try ensureActive()
+      guard let cmd = packet.first, ProcessInfo.processInfo.systemUptime < deadline else {
+        throw BandError.packet
+      }
+      let packets = try state.handle(cmd, Wire.fields(Array(packet.dropFirst())))
+      for payload in packets {
+        while band.congested {
+          try await Task.sleep(nanoseconds: 20_000_000)
+          try ensureActive()
+          guard ProcessInfo.processInfo.systemUptime < deadline else { throw BandError.packet }
+        }
+        if cmd == 255 {
+          try band.send(39, 5, payload)
+        } else {
+          try band.send(40, cmd == 5 ? 6 : cmd, payload, clear: cmd == 5 && state.clear)
+        }
+      }
+      band.progress = label("Uploading", "Yükleniyor") + " · \(state.sent*98/state.data.count)%"
+      if cmd == 255 { break }
+    }
+    uploading = false
+    var activated = false
+    for ms in [300, 800, 1500, 2000] {
+      try await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
+      band.faces = try await inventory()
+      if let face = band.faces.first(where: {
+        !$0.factory && $0.id.split(separator: "_").first == Substring(id)
+      }) {
+        if face.current { return }
+        if !activated {
+          _ = try await ask(39, 3, face.activate)
+          activated = true
+        }
+      }
+    }
+    throw BandError.packet
+  }
+}

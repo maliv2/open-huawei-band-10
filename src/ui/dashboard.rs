@@ -382,3 +382,105 @@ fn duration_distinguishes_missing_from_short_sleep() {
     assert_eq!(duration(30), "0:00");
     assert_eq!(duration(3660), "1:01");
 }
+
+#[test]
+#[ignore = "requires a GTK display, synthetic phone only"]
+fn native_phone_controls_without_bluetooth_target() {
+    adw::init().unwrap();
+    let app = adw::Application::builder()
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .application_id("dev.huawei_band_linux.Test")
+        .build();
+    app.register(gio::Cancellable::NONE).unwrap();
+    let ui = build(&app);
+    assert!(ui.setup_available());
+    iphone::begin(&ui, crate::companion::Session::fixture());
+    assert!(!ui.devices.get_visible() && !ui.watchfaces.is_sensitive());
+    assert!(!ui.setup_available());
+    let tick = || {
+        let context = glib::MainContext::default();
+        let start = std::time::Instant::now();
+        while start.elapsed() < Duration::from_millis(470) {
+            context.iteration(false);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    tick();
+    assert!(ui.phone_features.first_child().is_some());
+    let queued = || ui.phone.borrow().as_ref().unwrap().action();
+    for (metric, action) in [(Metric::Pulse, "pulse"), (Metric::Stress, "stress")] {
+        let card = tile(&ui, metric, "test", None, "");
+        card.emit_clicked();
+        assert_eq!(queued().as_deref(), Some(action));
+        card.emit_clicked();
+        assert!(queued().is_none());
+        tick();
+    }
+    fn first_switch(root: &gtk::Widget) -> Option<gtk::Switch> {
+        if let Some(toggle) = root.downcast_ref::<gtk::Switch>()
+            && toggle.tooltip_text().as_deref()
+                == Some(tr!("TruSleep sleep tracking", "TruSleep gelişmiş uyku"))
+        {
+            return Some(toggle.clone());
+        }
+        let mut child = root.first_child();
+        while let Some(widget) = child {
+            if let Some(found) = first_switch(&widget) {
+                return Some(found);
+            }
+            child = widget.next_sibling();
+        }
+        None
+    }
+    let toggle = first_switch(ui.phone_features.upcast_ref()).unwrap();
+    assert!(toggle.is_active());
+    toggle.set_active(false);
+    assert_eq!(queued().as_deref(), Some("set:7/22:0"));
+    {
+        let session = ui.phone.borrow();
+        let mut state = session.as_ref().unwrap().state.lock().unwrap();
+        state.cancel();
+        state.options.insert("7/22".into(), false);
+    }
+    tick();
+    assert!(
+        !first_switch(ui.phone_features.upcast_ref())
+            .unwrap()
+            .is_active()
+    );
+    ui.today_sync_button.emit_clicked();
+    assert_eq!(queued().as_deref(), Some("sync"));
+    {
+        let slot = ui.phone.borrow();
+        let mut state = slot.as_ref().unwrap().state.lock().unwrap();
+        state.cancel();
+        state.remembered = true;
+        state.seen = None;
+    }
+    tick();
+    assert!(ui.setup_available() && ui.devices.get_visible());
+    ui.waiting_phone
+        .borrow()
+        .as_ref()
+        .unwrap()
+        .state
+        .lock()
+        .unwrap()
+        .seen = Some(std::time::Instant::now());
+    tick();
+    assert!(!ui.setup_available() && !ui.devices.get_visible());
+    assert!(ui.phone_features.first_child().is_some());
+    ui.phone
+        .borrow()
+        .as_ref()
+        .unwrap()
+        .state
+        .lock()
+        .unwrap()
+        .stopped = true;
+    tick();
+    assert!(ui.phone.borrow().is_none());
+    assert!(ui.setup_available());
+    assert!(ui.devices.get_visible() && ui.watchfaces.is_sensitive());
+    assert!(!ui.device_busy.get());
+}

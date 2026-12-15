@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Open Band 10</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleName</key>
+	<string>Open Band 10</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect directly to your Linux PC to sync band records and receive approved controls.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan the private session code shown on your Linux PC.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Connect to your Band 10 to sync health data, control music and share workout locations.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Control Apple Music playback from your Band 10 and show the current track.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Use approximate coordinates for Apple place names and Open-Meteo weather unless a fixed city is selected. Record and share workout routes with your connected band when it requests GPS, including while locked.</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.mali.openhuaweiband10.refresh</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>bluetooth-central</string>
+		<string>fetch</string>
+	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UILaunchScreen</key>
+	<dict/>
+</dict>
+</plist>
