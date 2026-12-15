@@ -16,6 +16,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   @Published var busy = false
   @Published var status = ""
   @Published var confirmPair = false
+  @Published var offerRePair = false
   @Published var ready = false
   @Published var notificationsAllowed = false
   @Published var battery: UInt8?
@@ -95,12 +96,14 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   }
   private var manuallyStopped = false
   private var automaticTarget: UUID?
+  private var rePairTarget: UUID?
+  private var forcePair = false
   func disconnect() {
     manuallyStopped = true
     stop()
   }
   func resumeSavedBand() {
-    guard reconnect, !manuallyStopped, !busy, manager == nil,
+    guard reconnect, !manuallyStopped, !offerRePair, !busy, manager == nil,
       let id = UUID(uuidString: UserDefaults.standard.string(forKey: "band") ?? ""),
       (try? BandIdentity.read(id)) != nil
     else { return }
@@ -169,6 +172,10 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
 
   func scan(target: UUID? = nil) {
     guard !busy else { return }
+    if !forcePair {
+      offerRePair = false
+      rePairTarget = nil
+    }
     manuallyStopped = false
     automaticTarget = target
     diagnostic = ""
@@ -176,6 +183,13 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     status = label("Searching for Band 10…", "Band 10 aranıyor…")
     manager = CBCentralManager(delegate: self, queue: .main)
     deadline(45)
+  }
+
+  func pairResetBand() {
+    guard let target = rePairTarget, !busy else { return }
+    offerRePair = false
+    forcePair = true
+    scan(target: target)
   }
 
   private func deadline(_ seconds: Double) {
@@ -259,6 +273,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     identity = nil
     client = ""
     confirmPair = false
+    forcePair = false
     busy = false
     status = message
     reconnects = 0
@@ -321,6 +336,11 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     devices = []
     band = device
     do {
+      if forcePair {
+        identity = nil
+        connect()
+        return
+      }
       identity = try BandIdentity.read(device.identifier)
       if identity == nil {
         if automaticTarget != nil {
@@ -559,8 +579,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       slice = max(
         20, min(244, Wire.integer(f[2]) ?? 20, p.maximumWriteValueLength(for: .withoutResponse)))
       gcm = f[12] == [1]
-      client = try identity?.client ?? HiChain.newClient()
-      var params: Bytes = [1, 1, 4, 2, 1, identity == nil ? 1 : 2]
+      client = try (forcePair ? nil : identity)?.client ?? HiChain.newClient()
+      var params: Bytes = [1, 1, 4, 2, 1, (forcePair || identity == nil) ? 1 : 2]
       params += Wire.tlv(5, Bytes(client.utf8))
       params += [3, 1, 1, 4, 1, 0, 6, 0]
       params += Wire.tlv(7, Bytes("iPhone".utf8))
@@ -570,8 +590,17 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       let method =
         Wire.integer(f[127]) ?? Wire.integer(f[2]).map { f[1] == [4] ? $0 ^ 4 : $0 }
         ?? (f[1] == [1] ? 100000 : -1)
-      if let identity {
-        guard method == 6 || method == 100000 else { throw BandError.authentication }
+      if let identity, !forcePair {
+        guard method == 6 || method == 100000 else {
+          rePairTarget = p.identifier
+          offerRePair = true
+          stop(
+            label(
+              "Band rejected the saved key. If the band was reset, pair it again.",
+              "Bileklik kayıtlı anahtarı reddetti. Bileklik sıfırlandıysa yeniden eşleştir."
+            ))
+          return
+        }
         try begin(identity.token, first: false)
       } else {
         guard method == 5 || method == 100000 else { throw BandError.authentication }
@@ -586,6 +615,12 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       case .send(let message): try request(0x28, message)
       case .paired(let saved):
         try saved.save(p.identifier)
+        if forcePair {
+          UserDefaults.standard.removeObject(forKey: offlineKey)
+          forcePair = false
+        }
+        rePairTarget = nil
+        offerRePair = false
         identity = saved
         try begin(saved.token, first: false)
       case .session(let session):

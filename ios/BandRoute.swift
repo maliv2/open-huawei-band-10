@@ -372,6 +372,7 @@ struct DirectSection: View {
   @ObservedObject var band: DirectBand
   let recording: Bool
   @State private var showActivation = false
+  @State private var showRePair = false
 
   var body: some View {
     Section {
@@ -438,6 +439,26 @@ struct DirectSection: View {
       if band.busy {
         Button(label("Disconnect", "Bağlantıyı kes"), role: .destructive) { band.disconnect() }
       } else {
+        if band.offerRePair {
+          Button {
+            showRePair = true
+          } label: {
+            Label(
+              label("Pair reset band", "Sıfırlanmış bilekliği eşleştir"),
+              systemImage: "arrow.triangle.2.circlepath")
+          }.alert(
+            label("Pair again?", "Yeniden eşleştirilsin mi?"), isPresented: $showRePair
+          ) {
+            Button(label("Cancel", "Vazgeç"), role: .cancel) {}
+            Button(label("Pair", "Eşleştir")) { band.pairResetBand() }
+          } message: {
+            Text(
+              label(
+                "Start a new HiChain pairing with this Band 10. Health history is kept; the saved key is replaced only after confirmation on your wrist.",
+                "Bu Band 10 ile yeni HiChain eşleştirmesi başlatılır. Sağlık geçmişin korunur; kayıtlı anahtar yalnızca bileklikte onaylandıktan sonra güncellenir."
+              ))
+          }
+        }
         Button {
           band.scan()
         } label: {
