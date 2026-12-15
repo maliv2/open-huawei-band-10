@@ -45,7 +45,7 @@ Zone times estimate how long you spent in each heart rate zone using minute aver
 
 ### Open Band 10 · iPhone and Linux
 
-[Open Band 10](ios/README.md) · Beta 31
+[Open Band 10](ios/README.md) · Beta 32
 
 Keep the band connected to the iPhone. On the same local network, open **Band → iPhone · Wi-Fi → Start Wi-Fi session** on Linux. Linux releases its own idle Bluetooth connection and pauses direct connection attempts during the session. No new pairing is necessary.
 

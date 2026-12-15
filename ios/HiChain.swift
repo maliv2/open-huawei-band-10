@@ -54,10 +54,19 @@ struct BandIdentity: Codable {
         }
 
         func save(_ id: UUID) throws {
-            var q = Self.query(id)
-            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            q[kSecValueData as String] = try JSONEncoder().encode(self)
-            guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else { throw BandError.keychain }
+            let data = try JSONEncoder().encode(self)
+            let q = Self.query(id)
+            let fields: [String: Any] = [
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+                kSecValueData as String: data,
+            ]
+            let status = SecItemUpdate(q as CFDictionary, fields as CFDictionary)
+            if status == errSecSuccess { return }
+            guard status == errSecItemNotFound else { throw BandError.keychain }
+            var add = q
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            add[kSecValueData as String] = data
+            guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { throw BandError.keychain }
         }
     #endif
 }

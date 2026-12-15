@@ -118,6 +118,8 @@ Beta 4 tanılaması komut, yön, göreli süre, şifreleme ve sonuç bilgisini b
 
 ## Faz 3 — Yerel arşiv ve cihazlar arası eşitleme
 
+**Beta 32** · `BandIdentity.save` yalnızca `SecItemAdd` çağırdığı için yeniden eşleştirme sırasında `errSecDuplicateItem` (`Keychain unavailable`) hatası veriyordu. `SecItemUpdate` + bulunmazsa `SecItemAdd` akışı eklendi. Gerçek cihaz doğrulaması bekleniyor.
+
 **Beta 31** · Bileklik sıfırlandıktan sonra iPhone Anahtarlığı'ndaki eski anahtar `01/33` aşamasında reddedildiğinde (`Band session failed · 33`) artık kullanıcı onaylı **Sıfırlanmış bilekliği eşleştir** akışı sunuluyor. Eski anahtar kendiliğinden silinmez, yalnızca bileklikte yeni eşleştirme onaylanınca güncellenir ve hesapsız kurulum adımı yeniden açılır.
 
 **Beta 30** · iOS sistem BLE eşleştirmesini (bond) ve `(i)` bilgi düğmesi / ANCS+AMS paylaşımını tetiklemek için bağlantıda tüm GATT servisleri keşfedilip `FE86` dışındaki okunabilir karakteristikler okunuyor. Apple Music aktif değilken bilekliğe zorla `"Apple Music"` gönderilmesi veya YouTube/Spotify çalarken Apple Music'in uyandırılması kaldırıldı. Gerçek cihaz doğrulaması bekleniyor.
