@@ -690,10 +690,15 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         stopAlert()
       }
       reconnects = 0
-      endSetup(label("Band confirmed connection status", "Bileklik bağlantı durumunu onayladı"))
-      if gpsRequested && !recording { followBand(true) }
-      schedule.connect(at: Date())
-      checkSchedule()
+      endSetup(
+        needsSetup
+          ? label("Complete account-free setup to finish pairing", "Eşleştirmeyi bitirmek için hesapsız kurulumu tamamla")
+          : label("Band confirmed connection status", "Bileklik bağlantı durumunu onayladı"))
+      if !needsSetup {
+        if gpsRequested && !recording { followBand(true) }
+        schedule.connect(at: Date())
+        checkSchedule()
+      }
       return
     }
     let stage = String(format: "%02X/%02X", service, cmd)
@@ -728,8 +733,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     checkSchedule()
     ticks += 1
     do {
-      if !configuring && ticks % 5 == 0 { try send(1, 8, [1, 0]) }
-      if confirmed && !working { try? track(force: false) }
+      if !configuring && !needsSetup && ticks % 5 == 0 { try send(1, 8, [1, 0]) }
+      if confirmed && !needsSetup && !working { try? track(force: false) }
     } catch { fail(error) }
   }
 

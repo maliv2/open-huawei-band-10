@@ -118,6 +118,8 @@ Beta 4 tanılaması komut, yön, göreli süre, şifreleme ve sonuç bilgisini b
 
 ## Faz 3 — Yerel arşiv ve cihazlar arası eşitleme
 
+**Beta 33** · Sıfırlanmış bileklikte `needsSetup == true` iken otomatik sağlık/hava eşitlemesi başlayıp `Complete account-free setup` düğmesini pasif (gri) bırakıyordu ve `01/08 · 0x000186A4` hatasına yol açıyordu. Kurulum tamamlanmadan otomatik eşitleme ve periyodik pil/müzik sorguları bekletiliyor. Gerçek cihaz doğrulaması bekleniyor.
+
 **Beta 32** · `BandIdentity.save` yalnızca `SecItemAdd` çağırdığı için yeniden eşleştirme sırasında `errSecDuplicateItem` (`Keychain unavailable`) hatası veriyordu. `SecItemUpdate` + bulunmazsa `SecItemAdd` akışı eklendi. Gerçek cihaz doğrulaması bekleniyor.
 
 **Beta 31** · Bileklik sıfırlandıktan sonra iPhone Anahtarlığı'ndaki eski anahtar `01/33` aşamasında reddedildiğinde (`Band session failed · 33`) artık kullanıcı onaylı **Sıfırlanmış bilekliği eşleştir** akışı sunuluyor. Eski anahtar kendiliğinden silinmez, yalnızca bileklikte yeni eşleştirme onaylanınca güncellenir ve hesapsız kurulum adımı yeniden açılır.

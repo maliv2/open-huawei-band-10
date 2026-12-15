@@ -45,7 +45,7 @@ Bölge süreleri, dakikalık nabız ortalamaları ve bileklik için kaydedilen e
 
 ### Open Band 10 · iPhone ve Linux
 
-[Open Band 10](ios/README.md) · Beta 32
+[Open Band 10](ios/README.md) · Beta 33
 
 Bilekliği iPhone’a bağlı bırak. İki cihaz aynı yerel ağdayken Linux’ta **Bileklik → iPhone · Wi-Fi → Wi-Fi oturumu başlat** seçeneğini aç. Linux kendi boşta olan Bluetooth bağlantısını bırakır ve oturum boyunca doğrudan bağlantı denemelerini duraklatır. Yeniden eşleştirme gerekmez.
 
