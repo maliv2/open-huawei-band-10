@@ -24,7 +24,7 @@ app = Path(sys.argv[1])
 info = plistlib.loads(Path("ios/Info.plist").read_bytes())
 info.update(CFBundleIdentifier="com.mali.openhuaweiband10",
             CFBundleExecutable=app.stem,
-            CFBundleVersion="26", CFBundleShortVersionString="1.0",
+            CFBundleVersion="28", CFBundleShortVersionString="1.0",
             MinimumOSVersion="16.0", UIDeviceFamily=[1],
             CFBundleSupportedPlatforms=["iPhoneOS"], LSRequiresIPhoneOS=True)
 info["CFBundleIcons"] = {"CFBundlePrimaryIcon":{"CFBundleIconFiles":["AppIcon60x60"]}}

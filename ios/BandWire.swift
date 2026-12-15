@@ -16,6 +16,16 @@ enum BandVolume {
     UInt8((min(1, max(0, output)) * Float(maximum)).rounded())
   }
 
+  static func resolve(session: Float, sessionActive: Bool, slider: Float?) -> UInt8 {
+    if sessionActive { return level(session) }
+    if let slider { return level(slider) }
+    return session > 0 ? level(session) : maximum / 2
+  }
+
+  static func confirmed(actual: UInt8, target: UInt8) -> Bool {
+    abs(Int(actual) - Int(target)) <= 1
+  }
+
   static func target(_ fields: Fields, current: UInt8) -> UInt8? {
     let button = fields[1]?.last
     guard button != 100 else { return nil }

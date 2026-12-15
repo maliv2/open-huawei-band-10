@@ -62,8 +62,9 @@ final class RefreshDelegate: NSObject, UIApplicationDelegate {
 private struct BandVolumeControl: UIViewRepresentable {
   let band: DirectBand
   func makeUIView(context: Context) -> MPVolumeView {
-    let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 240, height: 40))
+    let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
     view.showsVolumeSlider = true
+    view.alpha = 0.01
     band.volumeView = view
     return view
   }
@@ -122,7 +123,7 @@ struct BandRoute: App {
         .background {
           if band.confirmed {
             BandVolumeControl(band: band)
-              .frame(width: 240, height: 40).offset(x: -2000)
+              .frame(width: 1, height: 1).opacity(0.01)
               .allowsHitTesting(false).accessibilityHidden(true)
           }
         }
@@ -417,19 +418,17 @@ struct DirectSection: View {
                 ))
             }
         }
-        if band.calls {
-          Text(
-            band.notificationsAllowed
-              ? label(
-                "System notification sharing allowed",
-                "Sistem bildirimlerini paylaşma izni verildi"
-              )
-              : label(
-                "Allow notification sharing in Bluetooth settings",
-                "Bluetooth ayarlarından bildirim paylaşımına izin ver")
-          )
-          .font(.footnote)
-        }
+        Text(
+          band.notificationsAllowed
+            ? label(
+              "System notification sharing allowed",
+              "Sistem bildirimlerini paylaşma izni verildi"
+            )
+            : label(
+              "Allow notification sharing in Bluetooth settings",
+              "Bluetooth ayarlarından bildirim paylaşımına izin ver")
+        )
+        .font(.footnote)
         if !band.musicStatus.isEmpty { Label(band.musicStatus, systemImage: "music.note") }
         if band.volumeWarning {
           Text(label("Volume change not confirmed. Check the audio output on your iPhone.",
@@ -438,7 +437,6 @@ struct DirectSection: View {
         }
       } else if !band.busy {
         Toggle(label("Reconnect automatically", "Otomatik yeniden bağlan"), isOn: $band.reconnect)
-        Toggle(label("Call alerts via iOS", "iOS arama bildirimleri"), isOn: $band.calls)
       }
       if !band.status.isEmpty {
         Label(band.status, systemImage: band.confirmed ? "checkmark.circle.fill" : "info.circle")
@@ -470,8 +468,8 @@ struct DirectSection: View {
       if !band.busy {
         Text(
           label(
-            "Music is detected automatically with media access. Call alerts may share other iOS notifications.",
-            "Medya erişimiyle müzik otomatik algılanır. Arama uyarıları diğer iOS bildirimlerini de paylaşabilir."
+            "Calls, system notifications and music control are enabled automatically with iOS Bluetooth and media permissions.",
+            "Aramalar, sistem bildirimleri ve müzik kontrolü iOS Bluetooth ve medya izinleriyle otomatik olarak etkinleştirilir."
           ))
       }
     }

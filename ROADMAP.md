@@ -118,6 +118,10 @@ Beta 4 tanılaması komut, yön, göreli süre, şifreleme ve sonuç bilgisini b
 
 ## Faz 3 — Yerel arşiv ve cihazlar arası eşitleme
 
+**Beta 28** · Mali Beta 27'de ses kısmanın çalıştığını ancak 2 sn sonra sesin ilk seviyeye döndüğünü bildirdi. `MPVolumeView` görünür pencere içinde (`alpha = 0.01`) tutuldu, `MPVolumeSlider` üzerinde `touchUpInside` kaldırılıp ertelenmiş `setValue` + `valueChanged` ve `outputVolume` KVO onayı eklendi. Arama ve müzik eşleştirme anahtarları kaldırılarak `CBConnectPeripheralOptionRequiresANCS: true` her zaman etkinleştirildi (iOS Bluetooth bildirim paylaşımı açıkken native ANCS/AMS desteği için). Gerçek cihaz doğrulaması bekleniyor.
+
+**Beta 27** · Mali Beta 26'da iPhone uygulamasını genel olarak doğruladı ancak bileklikte ses kısma düğmesinin yalnızca ses açmaya basıldıktan sonra komut gönderdiğini bildirdi. `AVAudioSession` `.ambient` + `.mixWithOthers` oturumu ve `outputVolume` KVO gözlemcisi (ayrıca `MPVolumeView` kaydırıcı yedeği) eklenerek bilekliğe `0` yerine gerçek ses seviyesi bildirilmesi sağlandı. Gerçek cihaz doğrulaması bekleniyor.
+
 **Beta 26** · iPhone uygulamasının görünen adı Open Band 10, uygulama klasörü ve çalıştırılabilir dosyası `OpenBand10.app/OpenBand10`. Paket kimliği ve LAN indirme adresi korunur.
 
 **Beta 25** · Mali, Apple Music parça ve oynatma denetimlerini doğruladı. Eksik ses açma/kısma, doğrudan seviye ve bilekliğe 0–15 ses geri bildirimi eklendi. iPhone medya çıkışı için gerçek cihaz doğrulaması bekleniyor.

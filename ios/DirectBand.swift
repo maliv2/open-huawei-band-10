@@ -17,9 +17,6 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   @Published var status = ""
   @Published var confirmPair = false
   @Published var ready = false
-  @Published var calls = UserDefaults.standard.bool(forKey: "bandCallAlerts") {
-    didSet { UserDefaults.standard.set(calls, forKey: "bandCallAlerts") }
-  }
   @Published var notificationsAllowed = false
   @Published var battery: UInt8?
   @Published var gps = ""
@@ -161,6 +158,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private var reconnects = 0
   private var acknowledged = 0
   weak var volumeView: MPVolumeView?
+  private var volumeObserver: NSKeyValueObservation?
+  private var audioSessionReady = false
   private var requestedVolume: UInt8?
   private var volumeCheck: Timer?
   @Published private(set) var volumeWarning = false
@@ -232,6 +231,9 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     gps = ""
     lastFix = nil
     clearVolumeRequest()
+    volumeObserver?.invalidate()
+    volumeObserver = nil
+    audioSessionReady = false
     musicOpen = false
     lastTrack = []
     musicStatus = ""
@@ -335,7 +337,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     band.delegate = self
     status = label("Connecting…", "Bağlanıyor…")
     deadline(35)
-    manager?.connect(band, options: [CBConnectPeripheralOptionRequiresANCS: calls])
+    manager?.connect(band, options: [CBConnectPeripheralOptionRequiresANCS: true])
   }
 
   func centralManager(
@@ -984,8 +986,58 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     }
   }
 
+  // Use ambient+mixWithOthers so Apple Music keeps playing while iOS reports
+  // the real outputVolume instead of 0.0 (which would disable Volume Down on the band).
+  private func ensureVolumeSession() {
+    let session = AVAudioSession.sharedInstance()
+    if !audioSessionReady {
+      do {
+        try session.setCategory(.ambient, options: [.mixWithOthers])
+        try session.setActive(true)
+        audioSessionReady = true
+      } catch {
+        audioSessionReady = false
+      }
+    }
+    if volumeObserver == nil {
+      volumeObserver = session.observe(\.outputVolume, options: [.new]) { [weak self] _, _ in
+        Task { @MainActor [weak self] in
+          guard let self, self.confirmed, self.musicOpen else { return }
+          if let target = self.requestedVolume {
+            let actual = BandVolume.level(AVAudioSession.sharedInstance().outputVolume)
+            if BandVolume.confirmed(actual: actual, target: target) {
+              self.clearVolumeRequest()
+              try? self.track(force: false)
+            }
+            return
+          }
+          try? self.track(force: false)
+        }
+      }
+    }
+  }
+
+  private var volumeSlider: UISlider? {
+    guard let view = volumeView, view.window != nil else { return nil }
+    view.layoutIfNeeded()
+    func findSlider(_ root: UIView) -> UISlider? {
+      if let slider = root as? UISlider { return slider }
+      for child in root.subviews {
+        if let slider = findSlider(child) { return slider }
+      }
+      return nil
+    }
+    return findSlider(view)
+  }
+
   private var outputLevel: UInt8 {
-    BandVolume.level(AVAudioSession.sharedInstance().outputVolume)
+    ensureVolumeSession()
+    let sliderValue = volumeSlider.flatMap { $0.isEnabled ? $0.value : nil }
+    return BandVolume.resolve(
+      session: AVAudioSession.sharedInstance().outputVolume,
+      sessionActive: audioSessionReady,
+      slider: sliderValue
+    )
   }
 
   private func clearVolumeRequest() {
@@ -995,35 +1047,28 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     volumeWarning = false
   }
 
-  // MPVolumeView must be attached to the current window. Do not activate an
-  // audio session here: Apple Music owns playback, including external routes.
+  // MPVolumeView must be attached to the current window to adjust system volume.
   private func changeVolume(_ target: UInt8) {
     clearVolumeRequest()
-    guard let view = volumeView, view.window != nil else {
-      volumeWarning = true
-      return
-    }
-    view.layoutIfNeeded()
-    func findSlider(_ root: UIView) -> UISlider? {
-      if let slider = root as? UISlider { return slider }
-      for child in root.subviews {
-        if let slider = findSlider(child) { return slider }
-      }
-      return nil
-    }
-    guard let slider = findSlider(view), slider.isEnabled else {
+    ensureVolumeSession()
+    guard let slider = volumeSlider, slider.isEnabled else {
       volumeWarning = true
       return
     }
     requestedVolume = target
-    slider.setValue(Float(target) / Float(BandVolume.maximum), animated: false)
-    slider.sendActions(for: .valueChanged)
-    slider.sendActions(for: .touchUpInside)
+    let level = Float(target) / Float(BandVolume.maximum)
+    // Defer by a tick and avoid touchUpInside so MPVolumeSlider commits the new
+    // level to mediaserverd instead of reverting back to its cached value.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak slider] in
+      guard let slider, slider.isEnabled else { return }
+      slider.setValue(level, animated: false)
+      slider.sendActions(for: .valueChanged)
+    }
     // Accumulate quick taps until the output route reports its real level.
-    volumeCheck = mainTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
+    volumeCheck = mainTimer(withTimeInterval: 1.0, repeats: false) { [weak self] _ in
       guard let self else { return }
       self.requestedVolume = nil
-      self.volumeWarning = self.outputLevel != target
+      self.volumeWarning = !BandVolume.confirmed(actual: self.outputLevel, target: target)
       if self.confirmed && self.musicOpen { try? self.track(force: false) }
     }
   }

@@ -3,8 +3,8 @@ import CoreBluetooth
 import Foundation
 
 final class PhoneLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
-    @Published var music = false
-    @Published var calls = false
+    @Published var music = true
+    @Published var calls = true
     @Published var busy = false
     @Published var sending = false
     @Published var code: UInt32?

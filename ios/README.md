@@ -2,7 +2,7 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
 
-## Beta 26
+## Beta 28
 
 **Geçiş** · Yeni kimlik `com.mali.openhuaweiband10`. iOS ayrı bir uygulama kurabilir. Eski uygulamayı silme. Önce şifreli sağlık yedeği al. GPS kayıtları ve eşleşme anahtarları bu yedeğe dahil değildir. **Bugün** bölümündeki dişli uygulama dilini, temayı ve adım hedefini değiştirir. **Sağlık** bölümünde tarih, ölçüm ve kaynak seçilir. **Antrenmanlar** bölümünde bileklik geçmişi ile iPhone rotaları bulunur. **Bileklik** bağlantıyı, ayarları, alarmları, kadranları ve hava durumunu yönetir. **Arşiv** içe aktarma ve yedekleme içindir.
 
@@ -49,7 +49,7 @@ Her iki uygulamayı da güncelle. Eski QR kodları geçersizdir. TCP 53317 kulla
 
 ## Kurulum
 
-iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta26-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
+iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta28-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
 
 ## Dışarıda kullanım
 
@@ -62,7 +62,7 @@ iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile
 
 ## Direct iPhone setup
 
-This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta26-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
+This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta28-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
 
 1. Sync previous data and disconnect the previous host. A new pairing may replace the Linux pairing. No Linux secret is transferred. Do not factory reset the band.
 2. In **Direct connection**, choose notification permissions, tap **Find Band 10**, select your device and confirm on the band. If the band reports pairing failure or a grey icon, choose **Complete account-free setup** and proceed only if you accept the listed Huawei statements. This synchronizes time and declares offline use without switching accounts. Verify the phone icon on the band separately from the connection status reply.
@@ -82,7 +82,7 @@ When the iPhone goes offline, Linux returns to direct Bluetooth automatically. D
 
 Update both apps and generate a new QR code. The app uses TCP port 53317. If present, the home IPA service relays encrypted frames to the local session. Keep the session code private. Local transfers use AES-256-GCM. HiChain keys, Apple Health imports and backup keys stay on their original device. Hardware validation is pending.
 
-## Beta 26 on iPhone
+## Beta 28 on iPhone
 
 The new bundle ID is `com.mali.openhuaweiband10`. Keep the old app and export an encrypted health backup before switching. Pairing secrets and GPS history are outside this backup.
 

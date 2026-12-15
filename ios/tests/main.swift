@@ -614,5 +614,12 @@ do {
   check(BandVolume.target([1: [100], 2: [9]], current: 7) == nil)
   check(BandVolume.target([2: [255]], current: 7) == nil)
   check(BandVolume.target([1: [6], 2: [255]], current: 7) == 6)
+  check(BandVolume.resolve(session: 0.0, sessionActive: true, slider: 0.6) == 0)
+  check(BandVolume.resolve(session: 0.5, sessionActive: true, slider: 0.0) == 8)
+  check(BandVolume.resolve(session: 0.0, sessionActive: false, slider: 0.6) == 9)
+  check(BandVolume.resolve(session: 0.0, sessionActive: false, slider: nil) == 7)
+  check(BandVolume.confirmed(actual: 8, target: 8))
+  check(BandVolume.confirmed(actual: 7, target: 8))
+  check(!BandVolume.confirmed(actual: 6, target: 8))
   print("Music volume buttons, absolute levels and feedback passed")
 }
