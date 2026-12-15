@@ -58,19 +58,6 @@ final class RefreshDelegate: NSObject, UIApplicationDelegate {
   }
 }
 
-// Keep the system control mounted across tabs while the band is connected.
-private struct BandVolumeControl: UIViewRepresentable {
-  let band: DirectBand
-  func makeUIView(context: Context) -> MPVolumeView {
-    let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
-    view.showsVolumeSlider = true
-    view.alpha = 0.01
-    band.volumeView = view
-    return view
-  }
-  func updateUIView(_ view: MPVolumeView, context: Context) {}
-}
-
 @main
 @MainActor
 struct BandRoute: App {
@@ -120,13 +107,6 @@ struct BandRoute: App {
         NavigationStack { ArchiveView(archive: band.archive) }
           .tabItem { Label(label("Archive", "Arşiv"), systemImage: "archivebox.fill") }.tag(4)
       }.id(language)
-        .background {
-          if band.confirmed {
-            BandVolumeControl(band: band)
-              .frame(width: 1, height: 1).opacity(0.01)
-              .allowsHitTesting(false).accessibilityHidden(true)
-          }
-        }
         .environment(\.locale, language == "system" ? .current : Locale(identifier: language))
         .preferredColorScheme(theme == "dark" ? .dark : theme == "light" ? .light : nil)
         .task { try? await band.archive.merge([]) }
@@ -431,9 +411,13 @@ struct DirectSection: View {
         .font(.footnote)
         if !band.musicStatus.isEmpty { Label(band.musicStatus, systemImage: "music.note") }
         if band.volumeWarning {
-          Text(label("Volume change not confirmed. Check the audio output on your iPhone.",
-                     "Ses değişikliği doğrulanamadı. iPhone’daki ses çıkışını kontrol et."))
-            .font(.footnote).foregroundStyle(.secondary)
+          Text(
+            label(
+              "Volume change not confirmed. Check the audio output on your iPhone.",
+              "Ses değişikliği doğrulanamadı. iPhone’daki ses çıkışını kontrol et."
+            ) + (band.volumeDiagnostic.isEmpty ? "" : " (\(band.volumeDiagnostic))")
+          )
+          .font(.footnote).foregroundStyle(.secondary)
         }
       } else if !band.busy {
         Toggle(label("Reconnect automatically", "Otomatik yeniden bağlan"), isOn: $band.reconnect)

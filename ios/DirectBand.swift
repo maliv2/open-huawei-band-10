@@ -157,12 +157,13 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private var total = 0.0
   private var reconnects = 0
   private var acknowledged = 0
-  weak var volumeView: MPVolumeView?
+  private var hostedVolumeView: MPVolumeView?
   private var volumeObserver: NSKeyValueObservation?
   private var audioSessionReady = false
   private var requestedVolume: UInt8?
   private var volumeCheck: Timer?
   @Published private(set) var volumeWarning = false
+  @Published private(set) var volumeDiagnostic = ""
   private var musicOpen = false
   private var lastTrack = Bytes()
 
@@ -231,6 +232,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     gps = ""
     lastFix = nil
     clearVolumeRequest()
+    hostedVolumeView?.removeFromSuperview()
+    hostedVolumeView = nil
     volumeObserver?.invalidate()
     volumeObserver = nil
     audioSessionReady = false
@@ -1017,8 +1020,37 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     }
   }
 
+  private func ensureVolumeView() -> MPVolumeView? {
+    if let existing = hostedVolumeView, existing.window != nil {
+      return existing
+    }
+    let window = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }
+      ?? UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .flatMap { $0.windows }
+        .first
+    guard let window else { return hostedVolumeView }
+    let view = hostedVolumeView ?? MPVolumeView(frame: CGRect(x: -1000, y: -1000, width: 240, height: 40))
+    view.frame = CGRect(x: -1000, y: -1000, width: 240, height: 40)
+    view.showsVolumeSlider = true
+    view.alpha = 0.01
+    view.isUserInteractionEnabled = false
+    view.accessibilityElementsHidden = true
+    if view.superview !== window {
+      view.removeFromSuperview()
+      window.addSubview(view)
+    }
+    view.setNeedsLayout()
+    view.layoutIfNeeded()
+    hostedVolumeView = view
+    return view
+  }
+
   private var volumeSlider: UISlider? {
-    guard let view = volumeView, view.window != nil else { return nil }
+    guard let view = ensureVolumeView(), view.window != nil else { return nil }
     view.layoutIfNeeded()
     func findSlider(_ root: UIView) -> UISlider? {
       if let slider = root as? UISlider { return slider }
@@ -1045,30 +1077,37 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     volumeCheck = nil
     requestedVolume = nil
     volumeWarning = false
+    volumeDiagnostic = ""
   }
 
-  // MPVolumeView must be attached to the current window to adjust system volume.
+  // Host MPVolumeView directly on the key UIWindow and drive the full control
+  // sequence (touchDown -> setValue -> valueChanged -> touchUpInside) so
+  // MPVolumeSlider commits the new volume to mediaserverd.
   private func changeVolume(_ target: UInt8) {
     clearVolumeRequest()
     ensureVolumeSession()
     guard let slider = volumeSlider, slider.isEnabled else {
       volumeWarning = true
+      volumeDiagnostic = label("No active volume slider", "Etkin ses kaydırıcısı bulunamadı")
       return
     }
     requestedVolume = target
     let level = Float(target) / Float(BandVolume.maximum)
-    // Defer by a tick and avoid touchUpInside so MPVolumeSlider commits the new
-    // level to mediaserverd instead of reverting back to its cached value.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak slider] in
+    DispatchQueue.main.async { [weak slider] in
       guard let slider, slider.isEnabled else { return }
+      slider.sendActions(for: .touchDown)
       slider.setValue(level, animated: false)
       slider.sendActions(for: .valueChanged)
+      slider.sendActions(for: .touchUpInside)
     }
     // Accumulate quick taps until the output route reports its real level.
     volumeCheck = mainTimer(withTimeInterval: 1.0, repeats: false) { [weak self] _ in
       guard let self else { return }
+      let actual = self.outputLevel
       self.requestedVolume = nil
-      self.volumeWarning = !BandVolume.confirmed(actual: self.outputLevel, target: target)
+      let ok = BandVolume.confirmed(actual: actual, target: target)
+      self.volumeWarning = !ok
+      self.volumeDiagnostic = ok ? "" : "\(target) → iOS \(actual)"
       if self.confirmed && self.musicOpen { try? self.track(force: false) }
     }
   }
