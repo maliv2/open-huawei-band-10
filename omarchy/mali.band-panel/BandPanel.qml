@@ -88,26 +88,39 @@ Column {
         mipmap: true
       }
       Row {
+        id: battery
         anchors.horizontalCenter: parent.horizontalCenter
-        spacing: root.dp(6)
+        spacing: root.dp(8)
         readonly property var level: root.snapshot.battery
         readonly property bool available: Model.valid(level, 100)
-        Rectangle {
+        Item {
           anchors.verticalCenter: parent.verticalCenter
-          width: root.dp(21); height: root.dp(10); radius: root.dp(3)
-          color: "transparent"
-          border.width: 1; border.color: root.subtle
-          Rectangle {
-            anchors.left: parent.right; anchors.verticalCenter: parent.verticalCenter
-            width: root.dp(2); height: root.dp(4); radius: 1; color: root.subtle
-          }
-          Rectangle {
-            x: 2; y: 2; height: parent.height - 4; radius: 1
-            width: parent.parent.available ? (parent.width - 4) * parent.parent.level / 100 : 0
-            color: parent.parent.level <= 15 ? root.colors[0] : root.colors[4]
+          width: root.dp(30)
+          height: root.dp(16)
+          // Match dashboard.rs in its original 30 × 16 coordinate system.
+          Item {
+            scale: parent.width / 30
+            transformOrigin: Item.TopLeft
+            Rectangle {
+              x: 0.375; y: 0.875; width: 26.25; height: 14.25; radius: 4.125
+              color: "transparent"
+              border.pixelAligned: false
+              border.width: 1.25
+              border.color: root.subtle
+            }
+            Rectangle {
+              x: 27.5; y: 5.5; width: 2.5; height: 5; radius: 1
+              color: root.subtle
+            }
+            Rectangle {
+              x: 3; y: 3.5; height: 9; radius: 1.5
+              width: battery.available ? 21 * battery.level / 100 : 0
+              color: battery.level <= 15 ? "#ff7587" : "#61debf"
+            }
           }
         }
         Label {
+          anchors.verticalCenter: parent.verticalCenter
           text: parent.available ? root.format(parent.level) + "%" : "–"
           font.weight: Font.DemiBold
         }
