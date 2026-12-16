@@ -116,11 +116,14 @@ enum Wire {
       return Data(bytes + big(crc(bytes)))
     }
     if body.count + 6 <= limit { return [frame([0] + body)] }
+    // The iOS sender marks fragmented HiChain requests with bit 2.
+    // Replies still use the ordinary 1/2/3 fragment types.
+    let flag: UInt8 = body.starts(with: [1, 0x28]) ? 4 : 0
     let size = limit - 7
     return stride(from: 0, to: body.count, by: size).map { offset in
       let kind: UInt8 = offset == 0 ? 1 : (offset + size >= body.count ? 3 : 2)
       return frame(
-        [kind, UInt8(truncatingIfNeeded: offset / size)] + body.dropFirst(offset).prefix(size))
+        [kind | flag, UInt8(truncatingIfNeeded: offset / size)] + body.dropFirst(offset).prefix(size))
     }
   }
 
@@ -144,16 +147,17 @@ enum Wire {
         case 0:
           partial = []
           bodies.append(Array(content.dropFirst(4)))
-        case 1 where frame[4] == 0 && size >= 9:
+        case 1, 5:
+          guard frame[4] == 0, size >= 9 else { throw BandError.packet }
           partial = Array(content.dropFirst(5))
           index = 1
-        case 2, 3:
+        case 2, 3, 6, 7:
           guard !partial.isEmpty, frame[4] == index, partial.count + size - 7 <= 16378 else {
             throw BandError.packet
           }
           partial += content.dropFirst(5)
           index &+= 1
-          if frame[3] == 3 {
+          if frame[3] == 3 || frame[3] == 7 {
             bodies.append(partial)
             partial = []
           }
@@ -212,7 +216,7 @@ struct BandSetup {
     self.mode = mode
     steps =
       mode == .activate
-      ? [.product, .clock, .battery, .services, .commands] : [.battery, .commands]
+      ? [.product, .clock, .services, .commands] : [.battery, .commands]
   }
 
   func supports(_ bit: Int) -> Bool {
@@ -293,14 +297,19 @@ struct BandSetup {
     case .commands:
       commands = try flags(1, 3)
       guard commands[1] != 0, commands[2] != 0 else { throw BandError.unsupported }
+      if mode == .activate && commands[0] != 0 { steps.append(.settings) }
       steps.append(.extended)
     case .extended:
       guard let bits = f[1], !bits.isEmpty else { throw BandError.packet }
       capabilities = bits
-      if mode != .session { steps += [.accountSupport, .offline] }
-      if commands[0] != 0 { steps.append(.settings) }
-      if mode == .activate { steps += [.agreementSupport, .agreement] }
-      if supports(182) { steps.append(.reverse) }
+      if mode == .activate {
+        if supports(182) { steps.append(.reverse) }
+        steps += [.accountSupport, .offline, .agreementSupport, .agreement, .battery]
+      } else {
+        if mode == .offline { steps += [.accountSupport, .offline] }
+        if commands[0] != 0 { steps.append(.settings) }
+        if supports(182) { steps.append(.reverse) }
+      }
       if supports(109) { steps.append(.wear) }
       steps.append(.connected)
     case .accountSupport:

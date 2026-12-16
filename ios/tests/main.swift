@@ -109,55 +109,77 @@ func unhex(_ s: String) -> Bytes {
 }
 func values(_ request: Bytes) throws -> [String: String] {
   let raw = try Wire.fields(request)[1]!
-  let object = try JSONSerialization.jsonObject(with: Data(raw)) as! [String: Any]
+  let object = try JSONSerialization.jsonObject(with: Data(raw.prefix { $0 != 0 })) as! [String: Any]
   return (object["payload"] as! [String: Any]).compactMapValues { $0 as? String }
 }
 func reply(_ step: Int, _ payload: [String: String]) throws -> Fields {
   [1: Array(try JSONSerialization.data(withJSONObject: ["message": step, "payload": payload]))]
 }
 
-for first in [true, false] {
-  let id = "0123456789abcdef"
-  let secret = Bytes(repeating: 42, count: first ? 6 : 32)
-  var auth = try HiChain(client: id, secret: secret, first: first)
-  let start = try values(auth.start())
-  let nonce = unhex(start["isoSalt"]!)
-  let seed = unhex(start["seed"]!)
-  let salt = Bytes(repeating: 1, count: 16)
-  let device = Bytes("synthetic band".utf8)
-  func mac(_ key: Bytes, _ data: Bytes) -> Bytes {
-    Array(HMAC<SHA256>.authenticationCode(for: data, using: SymmetricKey(data: key)))
-  }
-  let root = first ? Array(SHA256.hash(data: Data(hex(secret).utf8))) : secret
-  let psk = mac(root, seed)
-  let token = mac(psk, salt + nonce + id.utf8 + device)
-  let params = ["isoSalt": hex(salt), "peerAuthId": hex(device), "token": hex(token)]
-  var wrong = auth
-  check((try? wrong.advance(reply(1, params.merging(["token": "00"]) { _, b in b }))) == nil)
-  guard case .send(let proof) = try auth.advance(reply(1, params)) else { fatalError() }
-  check(try values(proof)["token"] == hex(mac(psk, nonce + salt + device + id.utf8)))
-  let sig = hex(mac(psk, [0, 0, 0, 0]))
-  guard case .send(let step3) = try auth.advance(reply(2, ["returnCodeMac": sig])) else {
-    fatalError()
-  }
-  let key = mac(mac(nonce + salt, psk), Bytes("hichain_iso_session_key".utf8) + [1])
-  if first {
-    let challenge = try values(step3)
-    let aad = try Cipher.open(
-      unhex(challenge["encData"]!), key: key, iv: unhex(challenge["nonce"]!),
-      aad: Bytes("hichain_iso_exchange".utf8))
-    let iv = Bytes(repeating: 9, count: 12)
-    let saved = Bytes(repeating: 37, count: 32)
-    let enc = try Cipher.seal(saved, key: key, iv: iv, aad: aad)
-    guard case .send = try auth.advance(reply(3, ["nonce": hex(iv), "encAuthToken": hex(enc)])),
-      case .paired(let identity) = try auth.advance(reply(4, [:]))
-    else { fatalError() }
-    check(identity.token == saved)
-  } else {
-    guard case .session(let session) = try auth.advance(reply(19, [:])) else { fatalError() }
-    check(session == mac(mac(nonce + salt, key), Bytes("hichain_return_key".utf8) + [1]))
-    let envelope = try Wire.fields(Cipher.wrap(gps, key: session))
-    check(try Cipher.open(envelope[126]!, key: session, iv: envelope[125]!) == gps)
+let iosClient = try HiChain.newClient()
+check(iosClient.count == 64 && iosClient == iosClient.uppercased())
+// Synthetic replay of the two iOS sessions. No captured identifiers or keys.
+let pairingLink = Wire.linkParams(client: iosClient, pair: true)
+check(try Wire.fields(pairingLink)[2] == [1])
+check(try Wire.fields(pairingLink)[5] == Bytes(iosClient.utf8))
+check(!BandIdentity(client: String(repeating: "0", count: 63), token: Bytes(repeating: 0, count: 32)).valid)
+let bond: Fields = [1: Bytes("com.huawei.health".utf8), 2: [1], 4: [3], 5: [1]]
+check(HiChain.bondComplete(bond))
+check(!HiChain.bondComplete(bond.merging([5: [0]]) { _, new in new }))
+check(!HiChain.bondComplete(bond.merging([2: [2]]) { _, new in new }))
+for id in ["0123456789abcdef", iosClient] {
+  for first in [true, false] {
+    let secret = Bytes(repeating: 42, count: first ? 6 : 32)
+    var auth = try HiChain(client: id, secret: secret, first: first)
+    let request = try auth.start()
+    let fields = try Wire.fields(request)
+    check((fields[1]?.last == 0) == (id == iosClient))
+    let frames = try Wire.frames([1, 0x28] + request, limit: 244)
+    check(frames.first?[3] == 5 && frames.last?[3] == 7)
+    check(frames.dropFirst().dropLast().allSatisfy { $0[3] == 6 })
+    let start = try values(request)
+    check(start["peerAuthId"] == hex(Bytes(id.utf8)))
+    let nonce = unhex(start["isoSalt"]!)
+    let seed = unhex(start["seed"]!)
+    let salt = Bytes(repeating: 1, count: 16)
+    let device = Bytes("synthetic band".utf8)
+    func mac(_ key: Bytes, _ data: Bytes) -> Bytes {
+      Array(HMAC<SHA256>.authenticationCode(for: data, using: SymmetricKey(data: key)))
+    }
+    let root = first ? Array(SHA256.hash(data: Data(hex(secret).utf8))) : secret
+    let psk = mac(root, seed)
+    let token = mac(psk, salt + nonce + id.utf8 + device)
+    let params = ["isoSalt": hex(salt), "peerAuthId": hex(device), "token": hex(token)]
+    var wrong = auth
+    check((try? wrong.advance(reply(1, params.merging(["token": "00"]) { _, b in b }))) == nil)
+    guard case .ignore = try auth.advance(bond) else { fatalError() }
+    guard case .send(let proof) = try auth.advance(reply(1, params)) else { fatalError() }
+    check(try values(proof)["token"] == hex(mac(psk, nonce + salt + device + id.utf8)))
+    let sig = hex(mac(psk, [0, 0, 0, 0]))
+    guard case .send(let step3) = try auth.advance(reply(2, ["returnCodeMac": sig])) else {
+      fatalError()
+    }
+    let key = mac(mac(nonce + salt, psk), Bytes("hichain_iso_session_key".utf8) + [1])
+    if first {
+      let challenge = try values(step3)
+      let aad = try Cipher.open(
+        unhex(challenge["encData"]!), key: key, iv: unhex(challenge["nonce"]!),
+        aad: Bytes("hichain_iso_exchange".utf8))
+      let iv = Bytes(repeating: 9, count: 12)
+      let saved = Bytes(repeating: 37, count: 32)
+      let enc = try Cipher.seal(saved, key: key, iv: iv, aad: aad)
+      guard case .send = try auth.advance(reply(3, ["nonce": hex(iv), "encAuthToken": hex(enc)])),
+        case .paired(let identity) = try auth.advance([1: bond[1]!, 2: [1], 4: [1], 5: [0]])
+      else { fatalError() }
+      check(identity.valid && identity.client == id && identity.token == saved)
+    } else {
+      guard case .ignore = try auth.advance(bond),
+        case .session(let session) = try auth.advance([1: bond[1]!, 2: [2], 4: [2], 5: [0]])
+      else { fatalError() }
+      check(session == mac(mac(nonce + salt, key), Bytes("hichain_return_key".utf8) + [1]))
+      let envelope = try Wire.fields(Cipher.wrap(gps, key: session))
+      check(try Cipher.open(envelope[126]!, key: session, iv: envelope[125]!) == gps)
+    }
   }
 }
 print("Framing, GPS, pairing and reconnect checks passed")
@@ -203,7 +225,7 @@ func setupSequence(_ mode: BandSetup.Mode, rejectOffline: Bool = false) throws -
 }
 check(
   try setupSequence(.activate) == [
-    0x107, 0x105, 0x108, 0x102, 0x103, 0x137, 0x103, 0x1a05, 0x131, 0x103, 0x130, 0x13f, 0x13d,
+    0x107, 0x105, 0x102, 0x103, 0x131, 0x137, 0x13f, 0x103, 0x1a05, 0x103, 0x130, 0x108, 0x13d,
     0x135,
   ])
 check(

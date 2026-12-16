@@ -187,6 +187,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       offerRePair = false
       rePairTarget = nil
     }
+    pairingStages = []
     manuallyStopped = false
     automaticTarget = target
     diagnostic = ""
@@ -404,6 +405,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     _ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?
   ) {
     guard central === manager, peripheral === band else { return }
+    notePairing(awaitingBond ? "SMP ↓" : "↓")
     clearSession()
     if pendingMode != nil && identity != nil {
       connect()
@@ -477,7 +479,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
 
   private func pump() {
     guard let p = band, let tx = writer, !waiting else { return }
-    let ack = tx.properties.contains(.write)
+    let ack = !tx.properties.contains(.writeWithoutResponse) && tx.properties.contains(.write)
     while !queue.isEmpty {
       if !ack && !p.canSendWriteWithoutResponse { return }
       waiting = ack
@@ -513,6 +515,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   }
 
   private func request(_ command: UInt8, _ data: Bytes, timeout: Double = 15) throws {
+    if command != 0x28 { notePairing(String(format: "01/%02X", command)) }
     phase = command
     deadline(timeout)
     try send(1, command, data)
@@ -579,7 +582,15 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     } catch { fail(error) }
   }
 
+  // Only stage names and command numbers, never packet contents or identifiers.
+  private func notePairing(_ stage: String) {
+    guard pairingProfile != nil else { return }
+    pairingStages = Array((pairingStages + [stage]).suffix(24))
+  }
+  @Published private(set) var pairingStages = [String]()
+
   private func begin(_ secret: Bytes, first: Bool) throws {
+    notePairing(first ? "01/28 P" : "01/28 S")
     let auth = try HiChain(client: client, secret: secret, first: first)
     exchange = auth
     if first { status = label("Confirm on the band", "Bileklikte eşleştirmeyi onayla") }
@@ -595,7 +606,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       gcm = f[12] == [1]
       client = try (forcePair ? nil : identity)?.client ?? HiChain.newClient()
       let params = Wire.linkParams(
-        client: client, pair: forcePair || identity == nil, model: UIDevice.current.model, gcm: gcm)
+        client: client, pair: forcePair || identity == nil || pendingMode == .activate,
+        model: UIDevice.current.model, gcm: gcm)
       try request(0x33, params)
     case 0x33:
       let method =
@@ -620,14 +632,18 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     case 0x2c: try begin(Cipher.pin(f, gcm: gcm), first: true)
     case 0x28:
       if awaitingBond {
-        if f[1] == Bytes("com.huawei.health".utf8), f[4] == [3] {
+        if HiChain.bondComplete(f) {
           awaitingBond = false
+          notePairing("SMP ✓")
+          // Let duplicate SMP notifications drain before renewing HiChain.
           bondTimer?.invalidate()
-          bondTimer = nil
-          restart(.activate)
+          bondTimer = mainTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+            self?.restart(.activate)
+          }
         }
         return
       }
+      if bondTimer != nil { return }
       guard var auth = exchange else { throw BandError.authentication }
       let next = try auth.advance(f)
       exchange = auth
@@ -647,10 +663,12 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         awaitingBond = true
         watchdog?.invalidate()
         status = label("Confirm Bluetooth pairing on iPhone", "iPhone’da Bluetooth eşleştirmesini onayla")
-        let wait: Double = p.ancsAuthorized ? 2 : 15
+        notePairing("HiChain ✓")
+        // ANCS permission does not indicate completion of the Bluetooth bond.
         bondTimer?.invalidate()
-        bondTimer = mainTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+        bondTimer = mainTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
           guard let self, self.awaitingBond else { return }
+          self.notePairing("SMP ?")
           self.awaitingBond = false
           self.bondTimer = nil
           self.restart(.activate)
@@ -712,6 +730,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private func sendNext() throws {
     guard let setup else { return }
     guard let (service, cmd, payload) = setup.packet() else {
+      notePairing("✓")
       confirmed = true
       detectMusic()
       deviceCapabilities = setup.capabilities
@@ -734,6 +753,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       return
     }
     let stage = String(format: "%02X/%02X", service, cmd)
+    notePairing(stage)
     status = label("HiChain connected · Setup", "HiChain bağlı · Kurulum") + " " + stage
     if setup.steps.first == .wear {
       // 01/3E has no response. Give the firmware time before querying wear status.

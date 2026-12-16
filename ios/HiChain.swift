@@ -32,6 +32,9 @@ struct BandIdentity: Codable {
     let client: String
     let token: Bytes
 
+    // Beta 39 and earlier stored 16-character client IDs. Keep their keys usable.
+    var valid: Bool { [16, 64].contains(client.utf8.count) && token.count == 32 }
+
     #if canImport(Security)
         private static func query(_ id: UUID) -> [String: Any] {
             [
@@ -48,7 +51,7 @@ struct BandIdentity: Codable {
             if result == errSecItemNotFound { return nil }
             guard result == errSecSuccess, let data = item as? Data,
                 let identity = try? JSONDecoder().decode(Self.self, from: data),
-                identity.client.utf8.count == 16, identity.token.count == 32
+                identity.valid
             else { throw BandError.keychain }
             return identity
         }
@@ -141,7 +144,7 @@ struct HiChain {
     private var token = Bytes()
     private var step: UInt8 = 1
 
-    static func newClient() throws -> String { try Cipher.random(8).hex.lowercased() }
+    static func newClient() throws -> String { try Cipher.random(32).hex }
 
     init(client: String, secret: Bytes, first: Bool) throws {
         guard (1...32).contains(secret.count) else { throw BandError.authentication }
@@ -173,7 +176,7 @@ struct HiChain {
             root["isDeviceLevel"] = false
         }
         let json = try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
-        return Wire.tlv(1, Array(json)) + [2, 1, operation] + Wire.tlv(3, Wire.big(request))
+        return Wire.tlv(1, Array(json) + (client.utf8.count == 64 ? [0] : [])) + [2, 1, operation] + Wire.tlv(3, Wire.big(request))
     }
 
     func start() throws -> Bytes {
@@ -203,12 +206,19 @@ struct HiChain {
         case ignore
     }
 
+    static func bondComplete(_ fields: Fields) -> Bool {
+        fields[1] == Bytes("com.huawei.health".utf8) && fields[2] == [1]
+            && fields[4] == [3] && fields[5] == [1]
+    }
+
     mutating func advance(_ fields: Fields) throws -> Result {
         guard let raw = fields[1] else { throw BandError.authentication }
         let final = step == (first ? 4 : 3)
         var payload = [String: Any]()
         if raw == Bytes("com.huawei.health".utf8) {
-            guard final else { return .ignore }
+            // A second bond event can arrive during the next session exchange.
+            guard final, !Self.bondComplete(fields) else { return .ignore }
+            if let op = fields[2], op != [operation] { return .ignore }
             guard fields[4]?.count == 1, fields[4] != [0], fields[5] == [0] else { throw BandError.authentication }
         } else {
             let data = Data(raw.prefix { $0 != 0 })

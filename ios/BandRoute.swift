@@ -375,6 +375,7 @@ private struct PairingProfile: View {
   @State private var gender: UInt8 = 0
   let cancel: () -> Void
   let submit: (BandProfile) -> Void
+  let reset: Bool
   var body: some View {
     NavigationStack {
       Form {
@@ -391,6 +392,11 @@ private struct PairingProfile: View {
           Text(label("Enter 100–230 cm, 30–200 kg and age 5–120. Pairing completes account-free setup right away (clock sync and acceptance of Huawei’s user license, device information management and software update service statements) and sends your profile for calorie estimates.",
                      "Boy 100–230 cm, kilo 30–200 kg, yaş 5–120. Eşleştirme aynı oturumda hesapsız kurulumu tamamlar (saat eşitleme ile Huawei kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti beyanlarının kabulü) ve kalori hesabı için profilini gönderir."))
         }
+        Text(reset
+          ? label("Pair again only after a band reset. Health history is kept and the saved key changes after wrist confirmation.",
+                  "Yalnızca bilekliği sıfırladıysan yeniden eşleştir. Sağlık geçmişin korunur ve kayıtlı anahtar bileğinde onayladıktan sonra değişir.")
+          : label("A new pairing may replace your existing Linux or phone pairing. Confirm on your wrist only if you want to switch.",
+                  "Yeni eşleşme mevcut Linux veya telefon eşleşmesinin yerini alabilir. Yalnızca geçiş yapmak istiyorsan bileğinden onayla."))
         let profile = BandProfile.pairing(height: height, weight: weight, birth: birth, gender: gender)
         Button(label("Pair and set up", "Eşleştir ve kur")) {
           if let profile { submit(profile) }
@@ -405,9 +411,7 @@ struct DirectSection: View {
   @ObservedObject var band: DirectBand
   let recording: Bool
   @State private var showActivation = false
-  @State private var showRePair = false
   @State private var profileOpen = false
-  @State private var resetPair = false
 
   var body: some View {
     Section {
@@ -464,6 +468,10 @@ struct DirectSection: View {
           .foregroundStyle(band.confirmed ? Color.green : Color.secondary)
           .font(.subheadline)
       }
+      if !band.pairingStages.isEmpty && !band.confirmed {
+        Text(band.pairingStages.joined(separator: " · "))
+          .font(.footnote.monospaced()).textSelection(.enabled)
+      }
       if !band.diagnostic.isEmpty {
         Text(band.diagnostic).font(.footnote.monospaced()).textSelection(.enabled)
       }
@@ -477,22 +485,11 @@ struct DirectSection: View {
       } else {
         if band.offerRePair {
           Button {
-            showRePair = true
+            profileOpen = true
           } label: {
             Label(
               label("Pair reset band", "Sıfırlanmış bilekliği eşleştir"),
               systemImage: "arrow.triangle.2.circlepath")
-          }.alert(
-            label("Pair again?", "Yeniden eşleştirilsin mi?"), isPresented: $showRePair
-          ) {
-            Button(label("Cancel", "Vazgeç"), role: .cancel) {}
-            Button(label("Pair", "Eşleştir")) { resetPair = true; profileOpen = true }
-          } message: {
-            Text(
-              label(
-                "Start a new HiChain pairing with this Band 10. Health history is kept; the saved key is replaced only after confirmation on your wrist.",
-                "Bu Band 10 ile yeni HiChain eşleştirmesi başlatılır. Sağlık geçmişin korunur; kayıtlı anahtar yalnızca bileklikte onaylandıktan sonra güncellenir."
-              ))
           }
         }
         Button {
@@ -515,26 +512,16 @@ struct DirectSection: View {
       }
     }
     .sheet(isPresented: $profileOpen) {
-      PairingProfile {
+      PairingProfile(cancel: { profileOpen = false }, submit: { profile in
         profileOpen = false
-        if !resetPair { band.disconnect() }
-      } submit: { profile in
-        profileOpen = false
-        band.pair(with: profile, reset: resetPair)
-      }
+        band.pair(with: profile, reset: true)
+      }, reset: true)
     }
-    .alert(
-      label("Pair with this iPhone?", "Bu iPhone ile eşleştirilsin mi?"),
-      isPresented: $band.confirmPair
-    ) {
-      Button(label("Cancel", "Vazgeç"), role: .cancel) { band.disconnect() }
-      Button(label("Pair", "Eşleştir")) { resetPair = false; profileOpen = true }
-    } message: {
-      Text(
-        label(
-          "A new HiChain pairing may replace the existing Linux or phone pairing. Confirm on your wrist only if you want to switch.",
-          "Yeni HiChain eşleşmesi mevcut Linux veya telefon eşleşmesinin yerini alabilir. Geçiş yapmak istiyorsan bileğinden onayla."
-        ))
+    .sheet(isPresented: $band.confirmPair) {
+      PairingProfile(cancel: { band.disconnect() }, submit: { profile in
+        band.confirmPair = false
+        band.pair(with: profile, reset: false)
+      }, reset: false)
     }
   }
 }
