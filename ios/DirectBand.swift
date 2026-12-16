@@ -428,27 +428,12 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       return
     }
     p.discoverCharacteristics([writeID, notifyID], for: svc)
-    if !p.ancsAuthorized {
-      for other in services where other.uuid != service {
-        p.discoverCharacteristics(nil, for: other)
-      }
-    }
   }
 
   func peripheral(
     _ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?
   ) {
-    guard p === band else { return }
-    if service.uuid != self.service {
-      // Touching a protected characteristic outside FE86 prompts iOS BLE bonding
-      // so the device appears with the (i) info button for ANCS/AMS sharing.
-      if !p.ancsAuthorized {
-        for ch in service.characteristics ?? [] where ch.properties.contains(.read) {
-          p.readValue(for: ch)
-        }
-      }
-      return
-    }
+    guard p === band, service.uuid == self.service else { return }
     guard let tx = service.characteristics?.first(where: { $0.uuid == writeID }),
       tx.properties.contains(.write) || tx.properties.contains(.writeWithoutResponse),
       let rx = service.characteristics?.first(where: { $0.uuid == notifyID })
@@ -469,7 +454,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       fail(error ?? BandError.unsupported)
       return
     }
-    do { try request(1, [1, 0, 2, 0, 3, 0, 4, 0]) } catch { fail(error) }
+    do { try request(1, [1, 0, 2, 0, 3, 0, 4, 0, 0x0d, 0]) } catch { fail(error) }
   }
 
   private func fail(_ error: Error) {
@@ -602,11 +587,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         20, min(244, Wire.integer(f[2]) ?? 20, p.maximumWriteValueLength(for: .withoutResponse)))
       gcm = f[12] == [1]
       client = try (forcePair ? nil : identity)?.client ?? HiChain.newClient()
-      var params: Bytes = [1, 1, 4, 2, 1, (forcePair || identity == nil) ? 1 : 2]
-      params += Wire.tlv(5, Bytes(client.utf8))
-      params += [3, 1, 1, 4, 1, 0, 6, 0]
-      params += Wire.tlv(7, Bytes("iPhone".utf8))
-      if gcm { params += [13, 1, 1] }
+      let params = Wire.linkParams(
+        client: client, pair: forcePair || identity == nil, model: UIDevice.current.model, gcm: gcm)
       try request(0x33, params)
     case 0x33:
       let method =

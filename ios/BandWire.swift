@@ -58,6 +58,23 @@ enum Wire {
     return result + [UInt8(value.count & 127)] + value
   }
 
+  // Matches iOS link-parameter handshake (0x01/0x33) with phoneType=2 (iOS)
+  // so Band 10 initiates BLE SMP bonding, LE HID, ANCS and AMS natively.
+  static func linkParams(client: String, pair: Bool, model: String = "iPhone", gcm: Bool = false) -> Bytes {
+    var params: Bytes = [
+      1, 1, 4,
+      2, 1, pair ? 1 : 2,
+      3, 1, 2,
+      4, 1, 0x12,
+    ]
+    params += tlv(5, Bytes(client.utf8))
+    params += tlv(6, Bytes("FF:FF:FF:FF:FF:CC".utf8))
+    params += tlv(7, Bytes((model.isEmpty ? "iPhone" : model).utf8))
+    params += [0x0c, 1, 1]
+    if gcm { params += [13, 1, 1] }
+    return params
+  }
+
   static func fields(_ bytes: Bytes) throws -> Fields {
     return Dictionary(try entries(bytes), uniquingKeysWith: { _, last in last })
   }
