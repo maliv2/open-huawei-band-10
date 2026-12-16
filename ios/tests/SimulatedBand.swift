@@ -220,8 +220,15 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   }
   check(BandSetting.notifications.data(true) == [129, 6, 2, 1, 1, 3, 1, 1])
   check(BandSetting.notifications.data(false) == [129, 6, 2, 1, 0, 3, 1, 0])
+  check(MonitorAlert.highPulse.selectionText(nil) == "100 bpm (default)")
+  check(MonitorAlert.lowPulse.selectionText(nil) == "50 bpm (default)")
+  check(MonitorAlert.lowOxygen.selectionText(nil) == "90% (default)")
   for alert in MonitorAlert.allCases {
+    check(alert.choices.contains(alert.defaultValue))
+    check(alert.selectionText(999) == alert.selectionText(nil))
+    check(alert.selectionText(0) == "Off")
     for value in alert.choices {
+      check(alert.selectionText(value) == alert.display(value))
       band.sent = []
       await band.setMonitorAlert(alert, value: value)?.value
       check(band.sent.count == 2 && band.sent[1].0 == 7 && band.sent[1].1 == alert.rawValue)

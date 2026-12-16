@@ -725,7 +725,7 @@ private struct MonitorAlertsSection: View {
             HStack {
               Text(alert.title).foregroundStyle(.primary)
               Spacer()
-              Text(selected.map { alert.display($0) } ?? "—")
+              Text(alert.selectionText(selected)).multilineTextAlignment(.trailing)
               Image(systemName: "chevron.up.chevron.down").font(.caption)
             }
           }.disabled(!band.canSync)
@@ -734,8 +734,12 @@ private struct MonitorAlertsSection: View {
           }
         }
         Text(label(
-          "Enable the corresponding automatic measurement above. Choosing a threshold sends it to the band. A dash means no selection on this phone.",
-          "Önce ilgili otomatik ölçümü yukarıdan aç. Seçtiğin eşik bilekliğe gönderilir. Çizgi bu telefonda seçim yapılmadığını gösterir."
+          "Defaults are shown for adults and haven’t been sent to the band. Enable automatic measurement above, then select a value to send it. This phone shows your last selection and can’t read back the band’s settings.",
+          "Yetişkinler için gösterilen varsayılanlar bilekliğe gönderilmedi. Önce yukarıdan otomatik ölçümü aç, sonra göndermek istediğin değeri seç. Bu telefon son seçimini gösterir, bileklikteki ayarları okuyamaz."
+        )).font(.footnote).foregroundStyle(.secondary)
+        Text(label(
+          "These alerts are not medical advice. The highest SpO₂ alert setting is 90%. Readings of 90–92% may go unflagged. If you feel unwell, don’t wait for an alert to seek help.",
+          "Bu uyarılar tıbbi tavsiye değildir. En yüksek SpO₂ eşiği %90 olduğu için %90–92 aralığında uyarı gelmeyebilir. Kendini kötü hissediyorsan yardım almak için uyarı bekleme."
         )).font(.footnote).foregroundStyle(.secondary)
       }
     }

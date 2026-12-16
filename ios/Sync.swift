@@ -52,6 +52,21 @@ enum MonitorAlert: UInt8, CaseIterable {
     }
   }
 
+  // Adult reference values constrained to the supported menu options.
+  // These are display defaults only. Only an explicit selection writes to the band.
+  var defaultValue: Int {
+    switch self {
+    case .highPulse: return 100
+    case .lowPulse: return 50
+    case .lowOxygen: return 90
+    }
+  }
+
+  func selectionText(_ saved: Int?) -> String {
+    if let saved, choices.contains(saved) { return display(saved) }
+    return display(defaultValue) + label(" (default)", " (varsayılan)")
+  }
+
   func display(_ value: Int) -> String {
     if value == 0 { return label("Off", "Kapalı") }
     return String(value) + (self == .lowOxygen ? "%" : label(" bpm", " atım/dk"))
