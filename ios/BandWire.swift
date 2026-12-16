@@ -361,7 +361,7 @@ enum BandReply: Equatable {
   case ignored, expired
   case fields(Fields)
 
-  static func decode(_ body: Bytes, key: Bytes, setup: BandSetup?) throws -> BandReply {
+  static func decode(_ body: Bytes, key: Bytes, setup: BandSetup?, awaitingGPS: Bool = false) throws -> BandReply {
     guard body.count >= 2 else { throw BandError.packet }
     let service = body[0]
     let cmd = body[1]
@@ -372,6 +372,9 @@ enum BandReply: Equatable {
     guard fields[0x7e] == nil, fields[0x7d] == nil, fields[0x7c] != [1] else {
       throw BandError.packet
     }
+    // Band 10 acknowledges encrypted GPS uploads with a clear success status.
+    // Never let a plaintext event start or stop location capture.
+    if awaitingGPS && body == [0x18, 3] + Wire.ok { return .fields(fields) }
     let expected = setup?.packet()
     let matches = expected?.0 == service && expected?.1 == cmd
     let battery = service == 1 && cmd == 8
@@ -389,15 +392,16 @@ struct GPSTrace {
   private(set) var lines = [String]()
   mutating func record(
     _ service: UInt8, _ cmd: UInt8, outgoing: Bool, encrypted: Bool,
-    code: Int? = nil, ignored: Bool = false
+    code: Int? = nil, ignored: Bool = false, firstFrameBytes: Int? = nil
   ) {
     guard service == 0x18 || (service == 1 && [0x10, 0x3f].contains(cmd)) else { return }
     let seconds = ProcessInfo.processInfo.systemUptime - origin
     let result = code.map { String(format: " %08X", UInt32($0)) } ?? ""
+    let size = firstFrameBytes.map { " \($0) B" } ?? ""
     let id = String(format: "%02X/%02X", service, cmd)
     let line =
       String(format: "+%.1fs ", seconds) + (outgoing ? "→ " : "← ") + id
-      + (encrypted ? " ENC" : " CLR") + result + (ignored ? " ×" : "")
+      + (encrypted ? " ENC" : " CLR") + result + size + (ignored ? " ×" : "")
     if lines.count == 32 {
       // Preserve setup and the initial GPS exchange during long recordings.
       lines.remove(at: 12)

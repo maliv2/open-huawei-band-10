@@ -2,6 +2,12 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
 
+## Beta 43
+
+Uygulama artık gönderdiği GPS paketine yanıt beklerken bileklikten gelen şifresiz `18/03` başarı yanıtını sayar. GPS bağlantı ayrıntılarında gönderilen ilk çerçevenin boyu da görünür. Paket onayı, bileklikte GPS simgesinin görüneceğini garanti etmez.
+
+While waiting for a GPS upload reply, the app now counts the band's unencrypted `18/03` success response. GPS connection details include the first frame size of each upload. Acknowledgment alone does not confirm that the watch displays a GPS icon.
+
 ## Beta 42
 
 Antrenmanlar → GPS → GPS bağlantı ayrıntıları bölümünde son oturumdaki komutları ve durum kodlarını inceleyebilirsin. Koordinatlar bu listeye girmez. Açık hava yürüyüşü hazırlık ekranında bileklikten gelen onayları ayrıca kontrol et.
@@ -89,7 +95,7 @@ Her iki uygulamayı da güncelle. Eski QR kodları geçersizdir. TCP 53317 kulla
 
 ## Kurulum
 
-iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta42-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
+iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta43-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
 
 ## Dışarıda kullanım
 
@@ -102,7 +108,7 @@ iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile
 
 ## Direct iPhone setup
 
-This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta42-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
+This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta43-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
 
 1. Sync previous data and disconnect the previous host. A new pairing may replace the Linux pairing. No Linux secret is transferred. Do not factory reset the band.
 2. In **Direct connection**, choose notification permissions, tap **Find Band 10**, select your device and confirm on the band. If the band reports pairing failure or a grey icon, choose **Complete account-free setup** and proceed only if you accept the listed Huawei statements. This synchronizes time and declares offline use without switching accounts. Verify the phone icon on the band separately from the connection status reply.

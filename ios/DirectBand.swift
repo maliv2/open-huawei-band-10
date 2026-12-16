@@ -170,6 +170,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private var lastFix: CLLocation?
   private var total = 0.0
   private var reconnects = 0
+  private var pendingGPS = 0
   private var acknowledged = 0
   private var hostedVolumeView: MPVolumeView?
   private var volumeObserver: NSKeyValueObservation?
@@ -268,6 +269,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     gpsDeadline?.invalidate()
     gpsRequested = false
     mask = nil
+    pendingGPS = 0
     gps = ""
     lastFix = nil
     clearVolumeRequest()
@@ -505,11 +507,13 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   func send(_ service: UInt8, _ command: UInt8, _ data: Bytes, clear: Bool = false) throws {
     guard queue.count < 256 else { throw BandError.packet }
     let payload = key.isEmpty || clear ? data : try Cipher.wrap(data, key: key)
-    queue += try Wire.frames([service, command] + payload, limit: slice)
+    let frames = try Wire.frames([service, command] + payload, limit: slice)
+    queue += frames
     if service == 0x18 || (service == 1 && [0x10, 0x3f].contains(command)) {
       trace.record(
         service, command, outgoing: true, encrypted: !key.isEmpty,
-        code: data == Wire.ok ? 100000 : nil)
+        code: data == Wire.ok ? 100000 : nil,
+        firstFrameBytes: service == 0x18 && command == 3 ? frames.first?.count : nil)
     }
     pump()
   }
@@ -547,7 +551,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         }
         if ready && ![1, 11, 15, 55, 0x18, 0x1a, 0x25].contains(service) { continue }
         if ready {
-          let reply = try BandReply.decode(body, key: key, setup: setup)
+          let reply = try BandReply.decode(
+            body, key: key, setup: setup, awaitingGPS: pendingGPS > 0)
           if service == 0x18 || (service == 1 && [0x10, 0x3f].contains(cmd)) {
             let outer = try Wire.fields(Array(body.dropFirst(2)))
             var result = Wire.integer(outer[127])
@@ -884,12 +889,14 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       gps = label(
         "Band requested GPS · Waiting for a fix", "Bileklik GPS istedi · Konum bekleniyor")
       if let recentFix { location(recentFix) }
-    case (0x18, 3) where mask != nil:
+    case (0x18, 3) where mask != nil && pendingGPS > 0:
+      pendingGPS -= 1
       if Wire.integer(f[127]) == 100000 {
         acknowledged += 1
-        gps = label("GPS accepted", "GPS onaylandı") + " · \(acknowledged)"
+        gps = label("GPS packet acknowledged", "GPS paketi onaylandı") + " · \(acknowledged)"
       } else {
         mask = nil
+        pendingGPS = 0
         gps = label("Band declined GPS", "Bileklik GPS verisini reddetti")
       }
     case (0x25, 1...3): try media(cmd, f)
@@ -910,6 +917,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private func resetGPS() {
     gpsDeadline?.invalidate()
     mask = nil
+    pendingGPS = 0
     batch = GPSBatch()
     total = 0
     acknowledged = 0
@@ -1076,6 +1084,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         return
       }
       try send(0x18, 3, packet)
+      pendingGPS += 1
       if acknowledged == 0 {
         gps = label("GPS sent · awaiting reply", "GPS gönderildi · yanıt bekleniyor")
       }

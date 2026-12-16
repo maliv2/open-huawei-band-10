@@ -269,11 +269,20 @@ check(activation.steps.first == .clock)
 check(!activation.skipOptionalRead())
 print("Product response, timeout, session rejection and event filtering passed")
 
+let gpsAck = [0x18, 3] + Wire.ok
+check(try BandReply.decode(gpsAck, key: replyKey, setup: nil) == .ignored)
+check(try BandReply.decode(gpsAck, key: replyKey, setup: nil, awaitingGPS: true)
+  == .fields([127: Wire.big(UInt32(100000))]))
+for body in [[0x18, 2] + Wire.ok, [0x18, 2, 1, 1, 1], gpsAck + [1, 1, 1], [0x18, 3] + expired] {
+  check(try BandReply.decode(body, key: replyKey, setup: nil, awaitingGPS: true) == .ignored)
+}
 var trace = GPSTrace()
 trace.record(7, 11, outgoing: false, encrypted: true)
 check(trace.lines.isEmpty)
 trace.record(1, 0x10, outgoing: true, encrypted: true)
 trace.record(0x18, 2, outgoing: false, encrypted: false, ignored: true)
+trace.record(0x18, 3, outgoing: true, encrypted: true, firstFrameBytes: 123)
+check(trace.lines.last!.hasSuffix("→ 18/03 ENC 123 B"))
 for _ in 0..<50 { trace.record(0x18, 3, outgoing: false, encrypted: true, code: 100000) }
 check(trace.lines.count == 32 && trace.lines.first!.hasSuffix("→ 01/10 ENC"))
 check(trace.lines[1].hasSuffix("← 18/02 CLR ×") && trace.lines.last!.hasSuffix("ENC 000186A0"))
