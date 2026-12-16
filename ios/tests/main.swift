@@ -89,6 +89,23 @@ check((try? Wire.fields([1, 128, 2, 0])) == nil)
 let fix = Wire.Fix(
   time: 1_800_000_000, latitude: 41, longitude: -29, altitude: -3,
   speed: 3.5, bearing: 64, accuracy: 9)
+// Compare complete first frames, including encryption and BLE framing.
+do {
+  let unavailable = Wire.Fix(
+    time: fix.time, latitude: fix.latitude, longitude: fix.longitude, altitude: fix.altitude,
+    speed: -1, bearing: -1, accuracy: fix.accuracy)
+  for (point, expectedSize) in [(fix, 123), (unavailable, 109)] {
+    let packet = Wire.gps(point, since: fix.time - 1, distance: 0, total: 0, mask: 0xdf)
+    let inner = try Wire.fields(packet)[0x81]!
+    let fields = try Wire.fields(Wire.fields(inner)[0x82]!)
+    check((fields[3] != nil) == (point.speed >= 0))
+    check((fields[13] != nil) == (point.bearing >= 0))
+    check(fields[9] != nil && fields[10] != nil && fields[14] != nil)
+    let wrapped = try Cipher.wrap(packet, key: Bytes(repeating: 1, count: 16))
+    let frames = try Wire.frames([0x18, 3] + wrapped, limit: 244)
+    check(frames.count == 1 && frames[0].count == expectedSize)
+  }
+}
 let gps = Wire.gps(fix, since: fix.time - 1, distance: 5, total: 85, mask: 0x12)
 let group = try Wire.fields(gps)[0x81]!
 let sample = try Wire.fields(group)[0x82]!
