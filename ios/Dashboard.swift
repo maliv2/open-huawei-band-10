@@ -717,15 +717,24 @@ private struct MonitorAlertsSection: View {
           let selected = band.preferenceID.flatMap {
             UserDefaults.standard.object(forKey: "alert.\($0).\(alert.rawValue)") as? Int
           }
+          let current = selected.flatMap { alert.choices.contains($0) ? $0 : nil } ?? alert.defaultValue
           Menu {
             ForEach(alert.choices, id: \.self) { value in
-              Button(alert.display(value)) { band.setMonitorAlert(alert, value: value) }
+              Button {
+                band.setMonitorAlert(alert, value: value)
+              } label: {
+                if value == current {
+                  Label(alert.display(value), systemImage: "checkmark")
+                } else {
+                  Text(alert.display(value))
+                }
+              }
             }
           } label: {
             HStack {
               Text(alert.title).foregroundStyle(.primary)
               Spacer()
-              Text(selected.map { alert.display($0) } ?? "—")
+              Text(alert.selectionText(selected)).multilineTextAlignment(.trailing)
               Image(systemName: "chevron.up.chevron.down").font(.caption)
             }
           }.disabled(!band.canSync)
@@ -734,8 +743,8 @@ private struct MonitorAlertsSection: View {
           }
         }
         Text(label(
-          "Enable the corresponding automatic measurement above. Choosing a threshold sends it to the band. A dash means no selection on this phone.",
-          "Önce ilgili otomatik ölçümü yukarıdan aç. Seçtiğin eşik bilekliğe gönderilir. Çizgi bu telefonda seçim yapılmadığını gösterir."
+          "Defaults are shown for adults and haven’t been sent to the band. Enable automatic measurement above, then select a value to send it. This phone shows your last selection and can’t read back the band’s settings.",
+          "Yetişkinler için gösterilen varsayılanlar bilekliğe gönderilmedi. Önce yukarıdan otomatik ölçümü aç, sonra göndermek istediğin değeri seç. Bu telefon son seçimini gösterir, bileklikteki ayarları okuyamaz."
         )).font(.footnote).foregroundStyle(.secondary)
       }
     }

@@ -47,9 +47,24 @@ enum MonitorAlert: UInt8, CaseIterable {
   var choices: [Int] {
     switch self {
     case .highPulse: return [0, 100, 110, 120, 130, 140, 150]
-    case .lowPulse: return [0, 40, 45, 50]
-    case .lowOxygen: return [0, 75, 80, 85, 90]
+    case .lowPulse: return [0, 40, 45, 50, 60]
+    case .lowOxygen: return [0, 75, 80, 85, 90, 92]
     }
+  }
+
+  // Band firmware support for 60 bpm and 92% needs hardware verification.
+  // These are display defaults only. Only an explicit selection writes to the band.
+  var defaultValue: Int {
+    switch self {
+    case .highPulse: return 100
+    case .lowPulse: return 60
+    case .lowOxygen: return 92
+    }
+  }
+
+  func selectionText(_ saved: Int?) -> String {
+    if let saved, choices.contains(saved) { return display(saved) }
+    return display(defaultValue) + label(" (default)", " (varsayılan)")
   }
 
   func display(_ value: Int) -> String {
@@ -433,7 +448,9 @@ struct BandSetting: Identifiable {
     run(context: .setting("alert.\(alert.rawValue)", value != 0)) { job in
       let data = try alert.payload(value)
       try await job.require(7, [alert.rawValue])
-      _ = try await job.ask(7, alert.rawValue, data)
+      let reply = try await job.ask(7, alert.rawValue, data)
+      // OperationReply normalizes accepted clear write replies to empty fields.
+      guard reply.isEmpty || Wire.integer(reply[127]) == 100000 else { throw BandError.packet }
       try job.ensureActive()
       if let id = self.preferenceID {
         UserDefaults.standard.set(value, forKey: "alert.\(id).\(alert.rawValue)")
