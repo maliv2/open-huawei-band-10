@@ -24,6 +24,8 @@
 	<string>Connect to your Band 10 to sync health data, control music and share workout locations.</string>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Control Apple Music playback from your Band 10 and show the current track.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Allow your paired band to start GPS while your iPhone is locked or another app is open. Open Band 10 records your route and sends positions to your band until it stops requesting GPS or disconnects.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Use approximate coordinates for Apple place names and Open-Meteo weather unless a fixed city is selected. Record and share workout routes with your connected band when it requests GPS, including while locked.</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>

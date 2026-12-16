@@ -115,6 +115,7 @@ struct BandRoute: App {
         }
         .onChange(of: phase) {
           if $0 == .active {
+            recorder.refreshAccess()
             pc.resume(band: band, recorder: recorder)
             band.resumeSavedBand()
             band.detectMusic()
@@ -126,6 +127,9 @@ struct BandRoute: App {
           band.resumeSavedBand()
           band.captureChanged = { [weak recorder = recorder] state in
             recorder?.follow(state)
+          }
+          recorder.onLocationEvent = { [weak band = band] event in
+            band?.trace.location(event, background: UIApplication.shared.applicationState == .background)
           }
           recorder.onFix = { [weak band = band] p in band?.location(p) }
           recorder.onRecording = { [weak band = band] active in band?.setRecording(active) }
@@ -140,12 +144,34 @@ struct GPSSection: View {
   @State private var deleting = false
   var body: some View {
     Section("GPS") {
+      LabeledContent(label("Location access", "Konum izni"), value: recorder.access.title)
+      if recorder.access != .always {
+        Text(label(
+          "Choose Always and Precise Location to let the band start GPS while locked or in another app. Route recording stops when the band ends GPS or disconnects.",
+          "Ekran kilitliyken veya başka bir uygulamadayken bileklikten GPS başlatmak için Her Zaman ve Tam Konum’u seç. Bileklik GPS’i sonlandırdığında veya bağlantı kesildiğinde rota kaydı durur."
+        )).font(.footnote).foregroundStyle(.secondary)
+        switch recorder.access.action(upgradeRequested: recorder.upgradeRequested) {
+        case .requestWhenInUse:
+          Button(label("Allow location while using the app", "Kullanırken konuma izin ver")) {
+            recorder.requestAccess()
+          }
+        case .requestAlways:
+          Button(label("Request Always access", "Her Zaman izni iste")) {
+            recorder.requestAccess()
+          }
+        case .settings:
+          Button(label("Open iOS Settings", "iOS Ayarlarını aç")) {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+          }
+        case .none: EmptyView()
+        }
+      }
       if band.confirmed || !band.trace.lines.isEmpty {
         if !band.gps.isEmpty { Text(band.gps).font(.subheadline) }
         DisclosureGroup(label("GPS connection details", "GPS bağlantı ayrıntıları")) {
           Text(label(
-            "Open Outdoor walk on the band. Check any prompts on your wrist. The list shows commands only, without coordinates.",
-            "Bileklikte Açık hava yürüyüşü ekranını açıp varsa onay isteklerini kontrol et. Listede yalnızca komutlar var, koordinatlar yok."
+            "BG means background, FG means foreground. FIRST UPDATE marks the first location callback and FIRST FIX the first usable position. Coordinates are omitted.",
+            "BG arka planı, FG ön planı gösterir. FIRST UPDATE ilk konum bildirimini, FIRST FIX ilk kullanılabilir konumu işaretler. Koordinatlar gösterilmez."
           )).font(.footnote)
           if !band.trace.lines.isEmpty {
             Text(band.trace.lines.joined(separator: "\n"))
@@ -184,7 +210,50 @@ struct GPSSection: View {
   }
 }
 
-final class Recorder: NSObject, ObservableObject, CLLocationManagerDelegate {
+private extension WorkoutLocationAccess {
+  var title: String {
+    switch self {
+    case .unknown: return label("Not requested", "İstenmedi")
+    case .blocked: return label("Unavailable", "İzin yok")
+    case .approximate: return label("Precise Location off", "Tam Konum kapalı")
+    case .whenInUse: return label("While Using the App", "Kullanırken")
+    case .always: return label("Always · Precise", "Her Zaman · Tam")
+    }
+  }
+}
+
+@MainActor
+final class Recorder: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
+  @Published private(set) var access = WorkoutLocationAccess.unknown
+  @Published private(set) var upgradeRequested = false
+  var onLocationEvent: ((GPSTrace.LocationEvent) -> Void)?
+  private var receivedUpdate = false
+  private var updating = false
+
+  func refreshAccess() {
+    switch manager.authorizationStatus {
+    case .notDetermined: access = .unknown
+    case .authorizedAlways, .authorizedWhenInUse:
+      access = manager.accuracyAuthorization == .fullAccuracy
+        ? (manager.authorizationStatus == .authorizedAlways ? .always : .whenInUse)
+        : .approximate
+    default: access = .blocked
+    }
+  }
+
+  // Only the foreground GPS button can request an upgrade. iOS can silently
+  // ignore a repeat request, so keep a Settings fallback after the first tap.
+  func requestAccess() {
+    guard UIApplication.shared.applicationState == .active else { return }
+    refreshAccess()
+    switch access.action(upgradeRequested: upgradeRequested) {
+    case .requestWhenInUse: manager.requestWhenInUseAuthorization()
+    case .requestAlways:
+      upgradeRequested = true
+      manager.requestAlwaysAuthorization()
+    case .settings, .none: break
+    }
+  }
   var onFix: ((CLLocation) -> Void)?
   var onRecording: ((Bool) -> Void)?
   private(set) var starts = UserDefaults.standard.array(forKey: "workoutStarts") as? [Int] ?? []
@@ -203,6 +272,7 @@ final class Recorder: NSObject, ObservableObject, CLLocationManagerDelegate {
   override init() {
     super.init()
     manager.delegate = self
+    refreshAccess()
     manager.activityType = .fitness
     manager.desiredAccuracy = kCLLocationAccuracyBest
     manager.distanceFilter = kCLDistanceFilterNone
@@ -305,6 +375,7 @@ final class Recorder: NSObject, ObservableObject, CLLocationManagerDelegate {
       buffer = RouteBuffer()
       newRoute = true
       firstFixSeconds = nil
+      receivedUpdate = false
       start = Date()
       authorize()
     } else {
@@ -316,11 +387,19 @@ final class Recorder: NSObject, ObservableObject, CLLocationManagerDelegate {
       }
       buffer = RouteBuffer()
       start = nil
-      manager.stopUpdatingLocation()
+      stopUpdates()
     }
   }
 
+  private func stopUpdates() {
+    guard updating else { return }
+    updating = false
+    manager.stopUpdatingLocation()
+    onLocationEvent?(.stop)
+  }
+
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    refreshAccess()
     if running { authorize() }
   }
 
@@ -331,12 +410,16 @@ final class Recorder: NSObject, ObservableObject, CLLocationManagerDelegate {
       guard manager.accuracyAuthorization == .fullAccuracy else {
         start = nil
         running = false
-        manager.stopUpdatingLocation()
+        stopUpdates()
         error = label("Enable Precise Location in Settings.", "Ayarlardan Tam Konum’u aç.")
         return
       }
+      guard !updating else { return }
+      updating = true
+      onLocationEvent?(.start)
       manager.startUpdatingLocation()
     default:
+      stopUpdates()
       start = nil
       running = false
       error = label("Allow precise location in Settings.", "Ayarlardan tam konum izni ver.")
@@ -344,11 +427,17 @@ final class Recorder: NSObject, ObservableObject, CLLocationManagerDelegate {
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError failure: Error) {
+    guard running else { return }
+    if error.isEmpty { onLocationEvent?(.error) }
     error = failure.localizedDescription
   }
 
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard running, let start else { return }
+    if !receivedUpdate {
+      receivedUpdate = true
+      onLocationEvent?(.update)
+    }
     do {
       for p in locations
       where p.timestamp >= start && p.horizontalAccuracy >= 0 && p.horizontalAccuracy <= 30
@@ -365,6 +454,7 @@ final class Recorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         try persist(ready)
         if abs(p.timestamp.timeIntervalSinceNow) <= 10 {
           if firstFixSeconds == nil {
+            onLocationEvent?(.fix)
             firstFixSeconds = Date().timeIntervalSince(start)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
           }
@@ -374,7 +464,8 @@ final class Recorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         error = ""
       }
     } catch {
-      manager.stopUpdatingLocation()
+      onLocationEvent?(.storage)
+      stopUpdates()
       self.start = nil
       running = false
       self.error = error.localizedDescription

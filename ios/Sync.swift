@@ -541,7 +541,7 @@ extension DirectBand {
     _ forecast: Forecast, city: City, updatedAt: UInt32? = nil, fromBand: Bool = false
   ) -> Task<Void, Never>? {
     run(context: .weather) { job in
-      let ids = try await job.commands(15, [1, 2, 5, 6, 8, 9, 10])
+      let ids = try await job.commands(15, [1, 2, 5, 6, 8, 9, 10, 11])
       guard ids.contains(1), ids.contains(2) else { throw BandError.unsupported }
       // 0F/05 changes the display unit. A wrist refresh should preserve it.
       if !fromBand {
@@ -580,6 +580,10 @@ extension DirectBand {
             let future = try forecast.forecastPacket(
               basic: basic, extended: ext, sky: sky ?? 0, capabilities: capabilities, location: city)
             _ = try await job.ask(15, 8, future)
+            if ids.contains(11) {
+              _ = try? await job.ask(15, 11, [0x81, 0])
+              try job.ensureActive()
+            }
           }
           accepted = true
         } catch {

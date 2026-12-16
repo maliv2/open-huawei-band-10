@@ -162,6 +162,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private var identity: BandIdentity?
   private var exchange: HiChain?
   private var key = Bytes()
+  private var gpsSetup = GPSSetup()
+  private var closingGPS = false
   private var gpsRequested = false
   private var gpsDeadline: Timer?
   private var recording = false
@@ -267,6 +269,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     ready = false
     notificationsAllowed = false
     gpsDeadline?.invalidate()
+    gpsSetup = GPSSetup()
+    closingGPS = false
     gpsRequested = false
     mask = nil
     pendingGPS = 0
@@ -553,7 +557,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         if ready && ![1, 11, 15, 55, 0x18, 0x1a, 0x25].contains(service) { continue }
         if ready {
           let reply = try BandReply.decode(
-            body, key: key, setup: setup, awaitingGPS: pendingGPS > 0)
+            body, key: key, setup: setup, awaitingGPS: pendingGPS > 0,
+            closingGPS: closingGPS, gpsSetup: gpsSetup)
           if service == 0x18 || (service == 1 && [0x10, 0x3f].contains(cmd)) {
             let outer = try Wire.fields(Array(body.dropFirst(2)))
             var result = Wire.integer(outer[127])
@@ -744,6 +749,9 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     guard let (service, cmd, payload) = setup.packet() else {
       notePairing("✓")
       confirmed = true
+      if !needsSetup, let config = gpsSetup.start(setup.gpsCommands) {
+        try send(0x18, 4, config)
+      }
       detectMusic()
       deviceCapabilities = setup.capabilities
       canLocate = setup.supports(79) && setup.supports(83)
@@ -847,20 +855,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       }
       if let level = (f[1] ?? f[2])?.first, level <= 100 { battery = level }
     case (1, 0x10) where f[127] == nil:
-      var reply = Bytes()
-      for tag in f.keys.sorted() {
-        switch tag {
-        case 2: reply += Wire.tlv(tag, Bytes("Apple".utf8))
-        case 4: reply += Wire.tlv(tag, Bytes("iPhone".utf8))
-        case 8:
-          reply += Wire.tlv(
-            tag, Bytes(String(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).utf8))
-        case 0x11: reply += Wire.tlv(tag, Wire.big(UInt32(1_600_103_320)))
-        case 0x15: reply += [tag, 0]
-        case 0x10, 0x13, 0x14, 0x16: reply += [tag, 1, 0]
-        default: break
-        }
-      }
+      let reply = Wire.phoneInfo(f, major: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
       if !reply.isEmpty { try send(1, 0x10, reply) }
     case (15, 4) where confirmed:
       switch WeatherEvent.parse(f) {
@@ -868,21 +863,30 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       case .acknowledge: try send(15, 4, WeatherEvent.ack, clear: true)
       case .ignore: break
       }
-    case (0x18, 2):
-      guard let enabled = f[1]?.first, f[1]?.count == 1, enabled <= 1 else { return }
-      if enabled == 1 && gpsRequested && recording {
+    case (0x18, 4), (0x18, 6), (0x18, 7):
+      for (command, payload) in gpsSetup.receive(cmd, f) {
+        try send(0x18, command, payload)
+      }
+    case (0x18, 2), (0x18, 8):
+      switch GPSControl.parse(cmd, f) {
+      case .ignore: return
+      case .stop:
+        guard gpsRequested else { return }
+        closingGPS = pendingGPS > 0
+        gpsRequested = false
+        resetGPS()
+        followBand(false)
+      case .start:
+        closingGPS = false
         try send(0x18, 2, Wire.ok)
-        return
+        if gpsRequested && recording { return }
+        gpsRequested = true
+        resetGPS()
+        if recording { try requestGPS() } else { followBand(true) }
       }
-      gpsRequested = enabled == 1
-      resetGPS()
-      if !gpsRequested { followBand(false) }
-      try send(0x18, 2, Wire.ok)
-      if gpsRequested && recording {
-        try requestGPS()
-      } else if gpsRequested {
-        followBand(true)
-      }
+    case (0x18, 3) where closingGPS && Wire.integer(f[127]) == 0x1e465:
+      closingGPS = false
+      gps = label("Band GPS session ended", "Bileklik GPS oturumu sona erdi")
     case (0x18, 1) where gpsRequested && recording:
       gpsDeadline?.invalidate()
       guard let options = try? Wire.fields(f[0x81] ?? []),

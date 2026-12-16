@@ -138,3 +138,15 @@ Open Band 10 karşılaştırmasında Antrenmanlar → GPS → GPS bağlantı ayr
 Beta 43'te simge görünmezken 19 paket onayı ve ekranda 109 baytlık TX 18/03 çerçeveleri görüldü. Sentetik testte tek nokta, 0xDF maskesi ve 244 bayt sınırında tüm alanlarla 123 bayt, hız ve hareket yönü geçersizken 109 bayt üretildi. Her ikisinde de koordinatlar ve doğruluk var. Boy tek başına gerçek alanları belirlemez. Aynı hazırlık ekranında dururken ve yürürken boyu ve simgeyi karşılaştır.
 
 Beta 43 yürüyüş denemesinde 41 onay ve simgesiz hazırlık ekranı görüldü. Görünen 10 gönderimin 8'i 123 B, 2'si 109 B, tamamında 100000 yanıtı var. 123 B tek başına simgeyi açıklamıyor. Eski resmi kurulum başlıklarında RX 01/10 67 B → TX 01/10 179 B, TX 01/3F 58 B, TX 1A/05 66 B, TX 01/30 225 B, TX 01/35 50 B, TX 18/04 60 B, RX 18/04 14 B, RX 18/06 50 B, TX 18/07 73 B, TX 18/06 53 B, RX 18/07 14 B sırası var (arada diğer komutlar atlandı). İçerik ve GPS simgesine etkisi bilinmiyor. Beta 44 mevcut eşleşmede 01/10 istek ve yanıt alan numaralarını karşılaştırmaya yarar. İlk kurulum ve yeniden bağlantı farklı akışlardır.
+
+## 17 Aralık 2026 · Beta 46 GPS doğrulaması ve ertelenen inceleme
+
+Beta 45'te ön planda GPS simgesi görüldü. Kilitli denemede Bluetooth isteği ve yanıtı vardı, simge ancak uygulama ön plana geçince geldi. Beta 46'da Her Zaman ve Tam Konum desteği eklendikten sonra kullanıcı telefon kilitliyken GPS bulunduğunu doğruladı. Hesapsız eşleşme ve çalışan GPS akışı korunacak.
+
+- Ön kurulumda 18/04 onayı, 18/06 isteği ve yanıtı, iki 73 B 18/07 gönderimi ve ikisinin de onayı görüldü. 18/07 içindeki iki 8 baytlık alan sıfır. Onay, alanların anlamını doğrulamıyor.
+- +39,8 sn'de RX 18/02, BG START, BG FIRST UPDATE ve BG FIRST FIX görüldü. +40,1 sn'de 123 B 18/03 gönderildi ve onaylandı. +45,9 sn'deki ikinci paket de onaylandı. +51,6 sn'de RX 18/02 ve BG STOP, +51,7 sn'de RX 18/08 görüldü. Çıkışta TX 18/02 yok. Bu örnekte geç 0001E465 görülmedi.
+
+### Daha sonra incelenecek iki konu
+
+1. **PhoneInfo tekrarı.** Beta 45'te altı 01/10 yanıtı, Beta 46'da görünen bölümde birden fazla 90 B yanıt ve başarı kodları var. Resmî olağan oturumda iki 179 B yanıt var. Beta 46 ekranı oturumun başını içermiyor. Sonraki onaylı testte baştan itibaren istekleri ve durum yanıtlarını ayrı say. Alan kimliklerini karşılaştır. Tekrarın nedeni bilinmiyor.
+2. **18/03 sıklığı.** Beta 46 hazırlık örneğinde iki gönderim arası 5,8 sn. Resmî uygulamada yaklaşık 1 sn. Tanılama listesi dolunca eski 18/03 satırlarını önce eliyor. İki görünür satır gerçek gönderim sıklığını kanıtlamıyor. Sonraki onaylı testte hareketli ve hareketsiz durumda iOS konum bildirimlerini, filtreyi geçen örnekleri, gönderim ve onay sayılarını ayrı ölç. Koordinat saklama. Ölçümden önce gönderim zamanlamasını değiştirme.

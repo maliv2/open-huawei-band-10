@@ -92,18 +92,20 @@ let fix = Wire.Fix(
 // Compare complete first frames, including encryption and BLE framing.
 do {
   let unavailable = Wire.Fix(
-    time: fix.time, latitude: fix.latitude, longitude: fix.longitude, altitude: fix.altitude,
+    time: fix.time, latitude: fix.latitude, longitude: fix.longitude, altitude: .nan,
     speed: -1, bearing: -1, accuracy: fix.accuracy)
-  for (point, expectedSize) in [(fix, 123), (unavailable, 109)] {
+  for point in [fix, unavailable] {
     let packet = Wire.gps(point, since: fix.time - 1, distance: 0, total: 0, mask: 0xdf)
     let inner = try Wire.fields(packet)[0x81]!
     let fields = try Wire.fields(Wire.fields(inner)[0x82]!)
-    check((fields[3] != nil) == (point.speed >= 0))
-    check((fields[13] != nil) == (point.bearing >= 0))
-    check(fields[9] != nil && fields[10] != nil && fields[14] != nil)
+    check(packet.count == 76 && inner.count == 74)
+    check(fields.mapValues { $0.count } == [3:2, 4:4, 5:2, 6:4, 7:4, 8:4, 9:8, 10:8, 13:8, 14:8])
+    check(fields[3] == [0, point.speed >= 0 ? 3 : 0])
+    check(fields[13] == Bytes(Packets.bytes((point.bearing >= 0 ? 64.0 : 0.0).bitPattern)))
+    if point.altitude.isNaN { check(fields[5] == [0, 0]) }
     let wrapped = try Cipher.wrap(packet, key: Bytes(repeating: 1, count: 16))
     let frames = try Wire.frames([0x18, 3] + wrapped, limit: 244)
-    check(frames.count == 1 && frames[0].count == expectedSize)
+    check(frames.count == 1 && frames[0].count == 123)
   }
 }
 let gps = Wire.gps(fix, since: fix.time - 1, distance: 5, total: 85, mask: 0x12)
@@ -201,7 +203,7 @@ for id in ["0123456789abcdef", iosClient] {
 }
 print("Framing, GPS, pairing and reconnect checks passed")
 
-func setupSequence(_ mode: BandSetup.Mode, rejectOffline: Bool = false) throws -> [Int] {
+func setupSequence(_ mode: BandSetup.Mode, rejectOffline: Bool = false, rejectGPS: Bool = false) throws -> [Int] {
   var flow = BandSetup(mode)
   var ids = [Int]()
   let success = try Wire.fields(Wire.ok)
@@ -214,6 +216,10 @@ func setupSequence(_ mode: BandSetup.Mode, rejectOffline: Bool = false) throws -
     case 0x103:
       let query = try Wire.fields(Wire.fields(payload)[0x81]!)
       let candidates = query[3]!
+      if query[2] == [24] && rejectGPS {
+        reply = [127: Wire.big(UInt32(0x186a3))]
+        break
+      }
       reply[0x81] =
         Wire.tlv(2, query[2]!) + Wire.tlv(4, Bytes(repeating: 1, count: candidates.count))
     case 0x137:
@@ -221,6 +227,8 @@ func setupSequence(_ mode: BandSetup.Mode, rejectOffline: Bool = false) throws -
       bits[13] = 32
       bits[22] = 64
       reply[1] = bits
+    case 0x13f:
+      check(hex(payload).lowercased() == "0109d57f437680a0ef6b04")
     case 0x1a05:
       check(payload == [1, 1, 0])
       reply[2] = [rejectOffline ? 1 : 0]
@@ -237,6 +245,7 @@ func setupSequence(_ mode: BandSetup.Mode, rejectOffline: Bool = false) throws -
     }
     try flow.advance(reply)
   }
+  check(flow.gpsCommands == (mode == .offline && !rejectGPS ? [4, 6, 7] : []))
   check(flow.accepted == (mode == .activate))
   return ids
 }
@@ -246,7 +255,8 @@ check(
     0x135,
   ])
 check(
-  try setupSequence(.offline) == [0x108, 0x103, 0x137, 0x103, 0x1a05, 0x131, 0x13f, 0x13d, 0x135])
+  try setupSequence(.offline) == [0x108, 0x103, 0x137, 0x103, 0x1a05, 0x131, 0x13f, 0x13d, 0x103, 0x135])
+check(try setupSequence(.offline, rejectGPS: true).last == 0x135)
 check(try setupSequence(.session) == [0x108, 0x103, 0x137, 0x131, 0x13f, 0x13d, 0x135])
 do {
   _ = try setupSequence(.activate, rejectOffline: true)
@@ -286,12 +296,70 @@ check(activation.steps.first == .clock)
 check(!activation.skipOptionalRead())
 print("Product response, timeout, session rejection and event filtering passed")
 
+do {
+  let requested: Bytes = [2, 4, 8, 15, 16, 17, 19, 20, 21, 22]
+  let phone = try Wire.fields(Wire.phoneInfo(try Wire.fields(requested.flatMap { [$0, 0] }), major: 17))
+  check(phone.keys.sorted() == requested && phone[15] == [5])
+  for tag: UInt8 in [16, 19, 20, 21] { check(phone[tag] == [0]) }
+  check(Wire.phoneInfo([99: []], major: 17).isEmpty)
+  var setup = GPSSetup()
+  check(setup.start([6, 7]) == nil)
+  check(try BandReply.decode([24, 6, 1, 1, 2], key: replyKey, setup: nil) == .ignored)
+  check(setup.receive(6, [1: [2]]).map { $0.0 } == [6])
+  check(setup.start([4, 6, 7]) == [1, 8] + Bytes(repeating: 1, count: 8) + [2, 1, 1])
+  let ok = try Wire.fields(Wire.ok)
+  check(try BandReply.decode([24, 4] + Wire.ok, key: replyKey, setup: nil, gpsSetup: setup) == .fields(ok))
+  let first = setup.receive(4, ok, now: Date(timeIntervalSince1970: 100))
+  check(first.map { $0.0 } == [7] && first[0].1.count == 26)
+  check(try Wire.fields(first[0].1).mapValues { $0.count } == [1:4, 2:8, 3:8])
+  check(try Wire.fields(first[0].1)[1] == [0, 0, 0, 100])
+  check(setup.receive(6, [1: [1]]).isEmpty)
+  let second = setup.receive(6, [1: [2]])
+  check(second.map { $0.0 } == [6, 7] && second[0].1 == Wire.ok)
+  check(setup.receive(6, [1: [2]]).map { $0.0 } == [6])
+  check(setup.pendingUpdates == 2)
+  for _ in 0..<2 { check(setup.receive(7, ok).isEmpty) }
+  check(!setup.expects(7))
+  _ = setup.start([4, 6, 7])
+  check(setup.receive(6, [1: [2]]).map { $0.0 } == [6])
+  check(setup.receive(4, ok).map { $0.0 } == [7, 7])
+  _ = setup.start([4, 6, 7])
+  check(setup.receive(4, [127: [1]]).isEmpty)
+  check(setup.receive(6, [1: [2]]).map { $0.0 } == [6])
+  check(GPSControl.parse(2, [1: [1]]) == .start)
+  check(GPSControl.parse(8, [1: [1]]) == .ignore)
+  for cmd: UInt8 in [2, 8] { check(GPSControl.parse(cmd, [1: [0]]) == .stop) }
+  let end = [24, 3] + Wire.tlv(127, Wire.big(UInt32(0x1e465)))
+  check(try BandReply.decode(end, key: replyKey, setup: nil, awaitingGPS: true) == .ignored)
+  check(try BandReply.decode(end, key: replyKey, setup: nil, closingGPS: true)
+    == .fields([127: Wire.big(UInt32(0x1e465))]))
+}
 let gpsAck = [0x18, 3] + Wire.ok
 check(try BandReply.decode(gpsAck, key: replyKey, setup: nil) == .ignored)
 check(try BandReply.decode(gpsAck, key: replyKey, setup: nil, awaitingGPS: true)
   == .fields([127: Wire.big(UInt32(100000))]))
 for body in [[0x18, 2] + Wire.ok, [0x18, 2, 1, 1, 1], gpsAck + [1, 1, 1], [0x18, 3] + expired] {
   check(try BandReply.decode(body, key: replyKey, setup: nil, awaitingGPS: true) == .ignored)
+}
+do {
+  for requested in [false, true] {
+    check(WorkoutLocationAccess.unknown.action(upgradeRequested: requested) == .requestWhenInUse)
+    check(WorkoutLocationAccess.blocked.action(upgradeRequested: requested) == .settings)
+    check(WorkoutLocationAccess.approximate.action(upgradeRequested: requested) == .settings)
+    check(WorkoutLocationAccess.always.action(upgradeRequested: requested) == .none)
+  }
+  check(WorkoutLocationAccess.whenInUse.action(upgradeRequested: false) == .requestAlways)
+  check(WorkoutLocationAccess.whenInUse.action(upgradeRequested: true) == .settings)
+  var events = GPSTrace()
+  events.location(.start, background: true)
+  events.location(.update, background: true)
+  events.location(.fix, background: false)
+  events.location(.stop, background: false)
+  check(events.lines.map { String($0.drop(while: { $0 != " " })) } == [
+    " GPS BG START", " GPS BG FIRST UPDATE", " GPS FG FIRST FIX", " GPS FG STOP",
+  ])
+  for _ in 0..<40 { events.record(24, 3, outgoing: true, encrypted: true) }
+  check(events.lines.count == 32 && events.lines.first!.hasSuffix("GPS BG START"))
 }
 var trace = GPSTrace()
 trace.record(7, 11, outgoing: false, encrypted: true)
@@ -627,7 +695,7 @@ do {
   let target = DirectBand()
   target.respond = { service, cmd, data in
     if service == 1 && cmd == 3 {
-      return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 1, 1, 1, 1, 1])))]
+      return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 1, 1, 1, 1, 1, 1])))]
     }
     if service == 1 && cmd == 55 { return [(55, Wire.tlv(1, bits))] }
     guard service == 15 else { throw BandError.packet }
@@ -637,6 +705,7 @@ do {
     case 10: return [(10, [1, 1, 3])]
     case 1: check(data == full.0)
     case 8: check(data == full.1)
+    case 11: check(data == [129, 0])
     default: break
     }
     return [(cmd, Wire.ok)]
@@ -649,7 +718,7 @@ do {
   target.sent = []
   await target.weather(f, city: city, fromBand: true)?.value
   check(target.progress.contains("Forecast sent"))
-  check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 6, 1, 10, 8])
+  check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 6, 1, 10, 8, 11])
   target.sent = []
   target.respond = { service, cmd, _ in
     if service == 1 && cmd == 3 {

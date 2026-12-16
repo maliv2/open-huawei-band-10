@@ -170,6 +170,22 @@ enum Wire {
 
   static let ok = tlv(0x7f, big(UInt32(100000)))
 
+  static func phoneInfo(_ request: Fields, major: Int) -> Bytes {
+    var reply = Bytes()
+    for tag in request.keys.sorted() {
+      switch tag {
+      case 2: reply += tlv(tag, Bytes("Apple".utf8))
+      case 4: reply += tlv(tag, Bytes("iPhone".utf8))
+      case 8: reply += tlv(tag, Bytes(String(major).utf8))
+      case 0x0f: reply += [tag, 1, 5]
+      case 0x11: reply += tlv(tag, big(UInt32(1_600_103_320)))
+      case 0x10, 0x13...0x16: reply += [tag, 1, 0]
+      default: break
+      }
+    }
+    return reply
+  }
+
   struct Fix {
     let time: UInt32
     let latitude, longitude, altitude, speed, bearing, accuracy: Double
@@ -181,10 +197,12 @@ enum Wire {
     func number(_ tag: UInt8, _ value: Double) {
       data += tlv(tag, Array(Packets.bytes(value.bitPattern)))
     }
-    if mask & 1 != 0 && (0...300).contains(fix.speed) { data += tlv(3, big(Int16(fix.speed))) }
+    if mask & 1 != 0 {
+      data += tlv(3, big(Int16((0...300).contains(fix.speed) ? fix.speed : 0)))
+    }
     if mask & 2 != 0 { data += tlv(4, big(Int32(distance))) }
-    if mask & 4 != 0 && (-1000...20000).contains(fix.altitude) {
-      data += tlv(5, big(Int16(fix.altitude)))
+    if mask & 4 != 0 {
+      data += tlv(5, big(Int16((-1000...20000).contains(fix.altitude) ? fix.altitude : 0)))
     }
     if mask & 8 != 0 { data += tlv(6, big(Int32(total))) }
     data += tlv(7, big(since))
@@ -193,7 +211,7 @@ enum Wire {
       number(9, fix.latitude)
       number(10, fix.longitude)
     }
-    if mask & 64 != 0 && (0...360).contains(fix.bearing) { number(13, fix.bearing) }
+    if mask & 64 != 0 { number(13, (0...360).contains(fix.bearing) ? fix.bearing : 0) }
     if mask & 128 != 0 { number(14, fix.accuracy) }
     return tlv(0x81, tlv(0x82, data))
   }
@@ -204,12 +222,13 @@ struct BandSetup {
   enum Mode { case session, offline, activate }
   enum Step {
     case product, clock, battery, services, commands, extended, accountSupport, offline
-    case settings, agreementSupport, agreement, reverse, wear, connected
+    case settings, agreementSupport, agreement, reverse, wear, gpsSupport, connected
   }
   let mode: Mode
   private(set) var steps: [Step]
   private(set) var capabilities = Bytes()
   private var commands = Bytes()
+  private(set) var gpsCommands = Set<UInt8>()
   private(set) var accepted = false
 
   init(_ mode: Mode) {
@@ -269,15 +288,16 @@ struct BandSetup {
         list += Wire.tlv(0x82, item + Wire.tlv(6, stamp))
       }
       return (1, 0x30, Wire.tlv(0x81, list))
-    case .reverse: return (1, 0x3f, [1, 6, 0xfd, 0xf7, 0x33, 0xfa, 0x29, 0x37])
+    case .reverse: return (1, 0x3f, [1, 9, 0xd5, 0x7f, 0x43, 0x76, 0x80, 0xa0, 0xef, 0x6b, 0x04])
     case .wear: return (1, 0x3d, [1, 0])
+    case .gpsSupport: return (1, 3, query(0x18, [4, 6, 7]))
     case .connected: return (1, 0x35, [1, 1, 1])
     }
   }
 
   // These queries only fetch metadata. Never skip an authorization or a write.
   mutating func skipOptionalRead() -> Bool {
-    guard let step = steps.first, [.product, .settings, .wear].contains(step) else { return false }
+    guard let step = steps.first, [.product, .settings, .wear, .gpsSupport].contains(step) else { return false }
     steps.removeFirst()
     return true
   }
@@ -285,6 +305,14 @@ struct BandSetup {
   mutating func advance(_ f: Fields) throws {
     guard let step = steps.first else { throw BandError.packet }
     let code = Wire.integer(f[127])
+    if step == .gpsSupport {
+      // A declined or malformed optional query must not block 01/35.
+      if (f[127] == nil || code == 100000), let support = try? flags(0x18, 3) {
+        gpsCommands = Set(zip(Bytes([4, 6, 7]), support).compactMap { $1 == 0 ? nil : $0 })
+      }
+      steps.removeFirst()
+      return
+    }
     guard f[127] == nil || code == 100000 else { throw BandError.unsupported }
     func flags(_ service: UInt8, _ count: Int) throws -> Bytes {
       let reply = try Wire.fields(f[0x81] ?? [])
@@ -311,6 +339,7 @@ struct BandSetup {
         if supports(182) { steps.append(.reverse) }
       }
       if supports(109) { steps.append(.wear) }
+      if mode == .offline { steps.append(.gpsSupport) }
       steps.append(.connected)
     case .accountSupport:
       guard try !flags(0x1a, 2).contains(0) else { throw BandError.unsupported }
@@ -326,6 +355,64 @@ struct BandSetup {
     default: break
     }
     steps.removeFirst()
+  }
+}
+
+enum GPSControl {
+  case start, stop, ignore
+
+  static func parse(_ command: UInt8, _ fields: Fields) -> GPSControl {
+    guard fields[127] == nil else { return .ignore }
+    if command == 2 && fields[1] == [1] { return .start }
+    if (command == 2 || command == 8) && fields[1] == [0] { return .stop }
+    return .ignore
+  }
+}
+
+// Reconnection only. The two 8-byte values have no verified semantics.
+// Keep them zero-filled in this beta, without reading location on connect.
+struct GPSSetup {
+  private var commands: Set<UInt8> = []
+  private var awaitingStart = false
+  private var requested = false
+  private var accepted = false
+  private(set) var pendingUpdates = 0
+
+  mutating func start(_ supported: Set<UInt8>) -> Bytes? {
+    self = GPSSetup()
+    guard supported.contains(4) else { return nil }
+    commands = supported
+    awaitingStart = true
+    return Wire.tlv(1, Bytes(repeating: 1, count: 8)) + [2, 1, 1]
+  }
+
+  func expects(_ cmd: UInt8) -> Bool {
+    (cmd == 4 && awaitingStart) || (cmd == 7 && pendingUpdates > 0)
+  }
+
+  mutating func receive(_ cmd: UInt8, _ fields: Fields, now: Date = Date()) -> [(UInt8, Bytes)] {
+    var writes = [(UInt8, Bytes)]()
+    switch cmd {
+    case 4 where awaitingStart:
+      awaitingStart = false
+      accepted = Wire.integer(fields[127]) == 100000
+    // An authenticated inbound request itself demonstrates 18/06 support.
+    case 6 where fields == [1: [2]]:
+      writes.append((6, Wire.ok))
+      guard !requested else { return writes }
+      requested = true
+    case 7 where pendingUpdates > 0 && fields[127] != nil:
+      pendingUpdates -= 1
+      return []
+    default: return []
+    }
+    guard accepted, commands.contains(7) else { return writes }
+    let stamp = Wire.tlv(1, Wire.big(UInt32(now.timeIntervalSince1970)))
+    let empty = Bytes(repeating: 0, count: 8)
+    let update = stamp + Wire.tlv(2, empty) + Wire.tlv(3, empty)
+    let count = cmd == 4 && requested ? 2 : 1
+    pendingUpdates += count
+    return writes + Array(repeating: (7, update), count: count)
   }
 }
 
@@ -361,7 +448,10 @@ enum BandReply: Equatable {
   case ignored, expired
   case fields(Fields)
 
-  static func decode(_ body: Bytes, key: Bytes, setup: BandSetup?, awaitingGPS: Bool = false) throws -> BandReply {
+  static func decode(
+    _ body: Bytes, key: Bytes, setup: BandSetup?, awaitingGPS: Bool = false,
+    closingGPS: Bool = false, gpsSetup: GPSSetup = GPSSetup()
+  ) throws -> BandReply {
     guard body.count >= 2 else { throw BandError.packet }
     let service = body[0]
     let cmd = body[1]
@@ -375,6 +465,12 @@ enum BandReply: Equatable {
     // Band 10 acknowledges encrypted GPS uploads with a clear success status.
     // Never let a plaintext event start or stop location capture.
     if awaitingGPS && body == [0x18, 3] + Wire.ok { return .fields(fields) }
+    if closingGPS && body == [0x18, 3] + Wire.tlv(127, Wire.big(UInt32(0x1e465))) {
+      return .fields(fields)
+    }
+    if service == 0x18 && gpsSetup.expects(cmd) && body.count == 8 && fields[127]?.count == 4 {
+      return .fields(fields)
+    }
     let expected = setup?.packet()
     let matches = expected?.0 == service && expected?.1 == cmd
     let battery = service == 1 && cmd == 8
@@ -386,31 +482,60 @@ enum BandReply: Equatable {
   }
 }
 
-// Only command metadata is retained, in memory, relative to the connection.
+enum WorkoutLocationAccess: Equatable {
+  case unknown, blocked, approximate, whenInUse, always
+
+  enum Action { case requestWhenInUse, requestAlways, settings, none }
+
+  func action(upgradeRequested: Bool) -> Action {
+    switch self {
+    case .unknown: return .requestWhenInUse
+    case .blocked, .approximate: return .settings
+    case .whenInUse: return upgradeRequested ? .settings : .requestAlways
+    case .always: return .none
+    }
+  }
+}
+
+// In-memory metadata only. Core Location events share the BLE time origin.
 struct GPSTrace {
   private let origin = ProcessInfo.processInfo.systemUptime
   private var entries: [(sample: Bool, line: String)] = []
   var lines: [String] { entries.map(\.line) }
+  enum LocationEvent: String {
+    case start = "START", update = "FIRST UPDATE", fix = "FIRST FIX", stop = "STOP"
+    case error = "ERROR", storage = "WRITE ERROR"
+  }
+
+  mutating func location(_ event: LocationEvent, background: Bool) {
+    let context = background ? "BG" : "FG"
+    append("GPS " + context + " " + event.rawValue, sample: false)
+  }
+
   mutating func record(
     _ service: UInt8, _ cmd: UInt8, outgoing: Bool, encrypted: Bool,
     code: Int? = nil, ignored: Bool = false, firstFrameBytes: Int? = nil, tags: [UInt8] = []
   ) {
     guard service == 0x18 || (service == 1 && [0x10, 0x3f].contains(cmd)) else { return }
-    let seconds = ProcessInfo.processInfo.systemUptime - origin
     let result = code.map { String(format: " %08X", UInt32($0)) } ?? ""
     let size = firstFrameBytes.map { " \($0) B" } ?? ""
     let keys = tags.sorted().map { String(format: "%02X", $0) }.joined(separator: ",")
     let fields = keys.isEmpty ? "" : " [\(keys)]"
     let id = String(format: "%02X/%02X", service, cmd)
     let line =
-      String(format: "+%.1fs ", seconds) + (outgoing ? "→ " : "← ") + id
+      (outgoing ? "→ " : "← ") + id
       + (encrypted ? " ENC" : " CLR") + result + size + fields + (ignored ? " ×" : "")
+    append(line, sample: service == 0x18 && cmd == 3)
+  }
+
+  private mutating func append(_ line: String, sample: Bool) {
+    let seconds = ProcessInfo.processInfo.systemUptime - origin
     // Keep the latest exchange even when phone info fills the initial rows.
     if entries.count == 32 {
       let old = entries.dropLast(8)
       entries.remove(at: old.firstIndex(where: { $0.sample }) ?? 0)
     }
-    entries.append((service == 0x18 && cmd == 3, line))
+    entries.append((sample, String(format: "+%.1fs ", seconds) + line))
   }
 }
 
@@ -532,7 +657,7 @@ enum OperationReply {
     switch (service, cmd) {
     case (12, 1), (1, 4), (1, 26), (1, 5), (1, 9), (1, 11), (1, 12), (1, 27),
       (7, 1), (7, 2), (7, 7), (7, 19), (7, 22), (7, 23), (7, 33), (7, 36),
-      (2, 1), (2, 8), (11, 3), (32, 9), (8, 1), (15, 1), (15, 5), (15, 8), (15, 9), (39, 3):
+      (2, 1), (2, 8), (11, 3), (32, 9), (8, 1), (15, 1), (15, 5), (15, 8), (15, 9), (15, 11), (39, 3):
       // A clear write reply can end the wait but cannot authenticate a setting.
       // Keep explicit rejections. Only an encrypted acknowledgment can confirm it.
       if service == 15 && cmd == 9 && Wire.integer(fields[127]) == 0x186a3 { return [] }

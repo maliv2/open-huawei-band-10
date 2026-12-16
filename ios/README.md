@@ -2,6 +2,26 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
 
+## Beta 46
+
+**Antrenmanlar → GPS → Her Zaman izni iste** ile arka planda GPS başlatma izni isteyebilirsin. İlk kullanımda önce Kullanırken izni ver. iOS ikinci istemi göstermezse **iOS Ayarlarını aç → Konum** üzerinden Her Zaman ve Tam Konum’u seç. GPS ekranında **Her Zaman · Tam** göründüğünü doğrula. İzin vermek rota kaydını başlatmaz. Bileklik GPS’i kapattığında veya bağlantı kesildiğinde kayıt durur.
+
+Gerçek cihaz testi için Open Band 10’u zorla kapatmadan başka bir uygulamaya geç, ekranı kilitle ve bileklikten açık hava yürüyüşü hazırlığını aç. Telefonu açmadan önce GPS simgesini kontrol et. GPS bağlantı ayrıntılarında `GPS BG START` konum isteğini, `BG FIRST UPDATE` iOS’tan ilk konum bildirimini, `BG FIRST FIX` ilk kullanılabilir konumu gösterir. `FG` ön planı belirtir. Çıkışta `STOP` satırını kontrol et. Tanılama koordinat içermez.
+
+Use **Workouts → GPS → Request Always access** to allow a background GPS start. Grant While Using the App first. If no upgrade prompt appears, use **Open iOS Settings → Location** and select Always and Precise Location. Verify **Always · Precise** in the GPS section. Granting permission does not start route recording. Recording ends when the band stops GPS or disconnects.
+
+Switch to another app without force-quitting Open Band 10, lock the phone, then open Outdoor walk on the band. Check the GPS icon before unlocking. GPS connection details show the location request (`GPS BG START`), first callback (`BG FIRST UPDATE`), first usable position (`BG FIRST FIX`) and end of recording (`STOP`). `FG` indicates foreground events. Diagnostics omit coordinates.
+
+## Beta 45
+
+Telefon bilgisi ve ters yetenekler güncellendi. Kayıtlı hesapsız bağlantıda bileklik destekliyorsa `01/35` onayından sonra GPS ön kurulumu başlar. `18/07` içindeki iki 8 baytlık alanın anlamı bilinmediğinden bu denemede ikisi de sıfırdır. Yeniden bağlantı konum okumaz. Açık hava yürüyüşünde `DF` maskesiyle tek nokta, hız, yön veya yükseklik alınamazsa bu değerler sıfır olacak şekilde 123 baytlık çerçeveye sığar. Çıkışta uygulama `18/02` yanıtı göndermez. Hava tahmininin ardından desteklenen cihazlara boş gelgit listesi gönderilir.
+
+Gerçek cihazda GPS ayrıntılarından telefon bilgisi istek sayısını, `18/04`, `18/06`, iki `18/07` ve hareketsizken `18/03` boyunu kontrol et. GPS simgesini ayrıca bileklikten doğrula. Son paket yoldayken çıkılırsa `0001E465` normal bitiş sayılır.
+
+Phone information and reverse capabilities were updated. On an account-free reconnect, supported bands start GPS setup after acknowledging `01/35`. Both unidentified eight-byte fields in `18/07` are zero-filled for this test. Reconnecting does not read location. With mask `DF`, a single point fits a 123-byte frame even when speed, bearing or altitude is unavailable and encoded as zero. The app sends no `18/02` reply on exit. Forecasts include an empty tide list on supported devices.
+
+On hardware, check the phone information request count, `18/04`, `18/06`, two `18/07` uploads and stationary `18/03` size in GPS details. Verify the GPS icon separately on the band. A late `0001E465` for an outstanding upload after exit is treated as a normal end.
+
 ## Beta 44
 
 GPS ayrıntıları, liste dolduğunda önce eski konum paketlerini eler. Köşeli parantezlerde alan numaraları görünür. Telefon bilgisi istek ve yanıtlarını değerleri paylaşmadan karşılaştırabilirsin. Bilekliğe gönderilen komutlar değişmedi.

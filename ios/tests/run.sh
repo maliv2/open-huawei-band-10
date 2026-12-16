@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python3 - <<'PLIST'
+import plistlib
+with open("Info.plist", "rb") as source:
+    info = plistlib.load(source)
+for key in ("NSLocationWhenInUseUsageDescription", "NSLocationAlwaysAndWhenInUseUsageDescription"):
+    assert info.get(key, "").strip(), f"Missing {key}"
+assert {"location", "bluetooth-central"} <= set(info["UIBackgroundModes"])
+PLIST
 out=../target/ios-protocol-tests
 mkdir -p "$out/Sources"
 cp Companion.swift WatchPackage.swift Sync.swift tests/SimulatedBand.swift Health.swift BandWire.swift Packets.swift HiChain.swift tests/main.swift "$out/Sources/"
