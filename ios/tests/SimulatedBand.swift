@@ -20,6 +20,7 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   var preferenceID: String? { nil }
   var deviceCapabilities = Bytes()
   var weatherPacketDetails = ""
+  var weatherCommands: Set<UInt8>?
   var wristSupported: Bool?
   var ready = true
   var congested = false

@@ -1061,7 +1061,7 @@ struct WeatherScreen: View {
             )).font(.footnote)
           }
         }
-        WeatherDetails(item: item)
+        WeatherDetails(item: item, band: band)
         Button(label("Refresh", "Yenile")) {
           typing = false
           band.refreshWeather(send: band.confirmed)
@@ -1075,8 +1075,6 @@ struct WeatherScreen: View {
           }
         }.disabled(busy || band.weatherBusy || !band.canSync)
       }
-      MoonAndTides(item: item, band: band)
-        .id([item.city.latitude, item.city.longitude, Double(f.current.time)])
       ForEach(f.daily.time.indices, id: \.self) { i in
         LabeledContent(
           Date(timeIntervalSince1970: Double(f.daily.time[i]) + 43200).formatted(
@@ -1140,18 +1138,22 @@ private struct MoonAndTides: View {
     let now = Int(item.forecast.current.time)
     let moon = Lunar.details(now, offset: offset)
     let turns = marine?.turns(near: item.city, after: Int(Date().timeIntervalSince1970)) ?? []
-    Section {
+    VStack(alignment: .leading, spacing: 10) {
       LabeledContent(label("Moon phase", "Ay evresi"), value: phaseName(now))
       LabeledContent(label("Illumination", "Ay ışığı"), value: "\(moon.illumination)%")
       LabeledContent(label("Lunar cycle day", "Ay döngüsü günü"), value: String(moon.day))
+      Divider()
+      Text(label("Tides", "Gelgit")).font(.subheadline.bold())
       if loading {
         ProgressView(label("Checking tides…", "Gelgit kontrol ediliyor…"))
       } else if marine == nil {
+        Text(label("Marine data could not be downloaded.", "Deniz verisi indirilemedi."))
         Button(label("Retry tide forecast", "Gelgit tahminini yeniden dene")) { retry += 1 }
+          .buttonStyle(.borderless)
       } else if turns.isEmpty {
         Text(label(
-          "No nearby tide forecast. Try a coastal city.",
-          "Yakında kullanılabilir gelgit tahmini yok. Kıyıdaki bir şehri deneyebilirsin."
+          "No usable sea level changes within 20 km. Try a coastal city.",
+          "20 km içinde kullanılabilir deniz seviyesi değişimi yok. Kıyıdaki bir şehri deneyebilirsin."
         )).font(.footnote).foregroundStyle(.secondary)
       } else {
         Text(label("Sea level · Next 24 hours, local time", "Deniz seviyesi · 24 saat, yerel saat"))
@@ -1170,15 +1172,12 @@ private struct MoonAndTides: View {
         let message = ([body] + lines).joined(separator: "\n")
         sent = true
         band.writeSetting(2, 1, PhoneNotification.payload(title, message, id: .random(in: 1...65535)))
-      }.disabled(!band.canSync || loading || !item.fresh || band.weatherBusy)
+      }.buttonStyle(.borderless).disabled(!band.canSync || loading || !item.fresh || band.weatherBusy)
       if sent { OperationStatus(band: band, scope: .notification) }
-    } header: {
-      Text(label("Moon and tides", "Ay ve gelgit"))
-    } footer: {
       Text(label(
         "Approximate values. Open-Meteo Marine uses the weather location. Hourly sea level includes tides and weather effects relative to global mean sea level. Not for navigation.",
         "Yaklaşık değerlerdir. Open-Meteo Marine hava konumunu kullanır. Saatlik deniz seviyesi küresel ortalamaya göredir ve gelgitle hava etkilerini içerir. Seyir için kullanma."
-      ))
+      )).font(.footnote).foregroundStyle(.secondary)
     }.task(id: retry) {
       loading = true
       let result = try? await WeatherAPI.marine(item.city)
@@ -1191,6 +1190,8 @@ private struct MoonAndTides: View {
 
 private struct WeatherDetails: View {
   let item: SavedWeather
+  @ObservedObject var band: DirectBand
+  @State private var expanded = true
   private func clock(_ time: UInt32?) -> String {
     guard let time, time > 0 else { return "—" }
     let formatter = DateFormatter()
@@ -1201,7 +1202,7 @@ private struct WeatherDetails: View {
   }
   var body: some View {
     let f = item.forecast
-    DisclosureGroup(label("Weather details", "Hava durumu ayrıntıları")) {
+    DisclosureGroup(label("Weather details", "Hava durumu ayrıntıları"), isExpanded: $expanded) {
       if let t = f.current.apparent_temperature {
         LabeledContent(label("Feels like", "Hissedilen"), value: String(format: "%.1f °C", t))
       }
@@ -1223,6 +1224,8 @@ private struct WeatherDetails: View {
         LabeledContent(
           label("Moonrise / moonset", "Ay doğuş / batış"), value: clock(rise) + " / " + clock(set))
       }
+      MoonAndTides(item: item, band: band)
+        .id([item.city.latitude, item.city.longitude, Double(f.current.time)])
     }.font(.subheadline)
   }
 }

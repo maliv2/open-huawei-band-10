@@ -580,10 +580,8 @@ struct Forecast: Codable {
     func has(_ bit: Int) -> Bool {
       capabilities.indices.contains(bit / 8) && (capabilities[bit / 8] & (1 << (bit % 8))) != 0
     }
-    let detailed = has(192)
     var now = Bytes()
     var conditions: Bytes = extended & 4 != 0 ? [2, 1, icon(current.weather_code)] : []
-    var wind = Bytes()
     let kmh = current.wind_speed_10m.flatMap {
       $0.isFinite && $0 >= 0 ? Int(min(500, $0.rounded())) : nil
     }
@@ -595,34 +593,21 @@ struct Forecast: Codable {
         let n = Int((deg.rounded() / 45).rounded()) % 8
         direction = n == 0 ? 8 : UInt8(n)
       }
-      wind = [3, 2, direction, UInt8(force)]
-      conditions += wind
+      conditions += [3, 2, direction, UInt8(force)]
     }
     if !conditions.isEmpty { now += Wire.tlv(129, conditions) }
     if basic & 8 != 0 {
       now += Wire.tlv(
         133, [6, 1, temp(daily.temperature_2m_min[0]), 7, 1, temp(daily.temperature_2m_max[0])])
     }
-    now += wind
-    func airField(_ tag: UInt8, _ n: Double?) -> Bytes {
-      guard let n, n.isFinite, n >= 0 else { return [] }
-      return Wire.tlv(tag, Wire.big(UInt16(min(999, n.rounded()))))
-    }
-    if basic & 4 != 0 { now += airField(4, air?.pm2_5) }
+    // The iOS Band 10 packet carries wind inside 81 only. Air quality,
+    // humidity and apparent temperature stay available on the phone.
     if basic & 16 != 0 { now += Wire.tlv(8, Bytes(city.utf8)) }
     if basic & 32 != 0 { now += [9, 1, temp(current.temperature_2m)] }
     if basic & 64 != 0 { now += [10, 1, 0] }
-    if basic & 128 != 0 { now += airField(11, air?.european_aqi) }
     if extended & 1 != 0 { now += Wire.tlv(12, Wire.big(updatedAt ?? current.time)) }
-    if extended & 2 != 0 { now += Wire.tlv(14, Bytes("Open-Meteo".utf8)) }
+    // The capture contains 0D:4 but does not establish its meaning or value.
     if has(47), let uv { now += [15, 1, uv] }
-    if detailed {
-      if let humidity = byte(current.relative_humidity_2m, max: 100) { now += [16, 1, humidity] }
-      if let kmh { now += Wire.tlv(17, Wire.big(Int32(kmh))) }
-      if let feel = current.apparent_temperature {
-        now += Wire.tlv(18, Wire.big(Int32(Int8(bitPattern: temp(feel)))))
-      }
-    }
     guard !now.isEmpty else { throw BandError.unsupported }
     return now
   }

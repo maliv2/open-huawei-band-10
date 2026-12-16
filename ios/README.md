@@ -2,6 +2,16 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
 
+## Beta 49
+
+**Bileklik → Hava durumu → Hava durumu ayrıntıları** açık başlar. Ay doğuşu ve batışının altında evre, aydınlanma yüzdesi ve döngü günü görünür. Bunlar tahmin zamanından hesaplanır. Gelgit bölümünde deniz verisinin indirilememesi ile yakında kullanılabilir tahmin bulunmaması ayrı gösterilir.
+
+Elle, bileklikten ve otomatik yenileme aynı tek turu kullanır. Desteklenen tüm komutlarla sıra `0F/02 → 06 → 01 → 0A → 08 → 0B` olur. **Bileklik tahmin ayrıntıları** yanıt alınan komutların açık veri uzunluğunu gösterir. İlk kullanımda ayrıca oturumluk komut desteği sorgulanır. Bu sürümde bilekliğin kendi Ay kartının yüzdeyi ve günü göstermesi henüz doğrulanmadı. Yerleşik gelgit listesi için dolu paket örneği gerekiyor.
+
+**Band → Weather → Weather details** opens expanded. Phase, illumination and cycle day appear below moonrise and moonset, independently of marine data. Tide download errors are distinguished from unavailable local predictions.
+
+Manual, wrist and scheduled refreshes use one pass. On fully supported devices the sequence is `0F/02 → 06 → 01 → 0A → 08 → 0B`. **Band forecast details** lists plaintext lengths for commands that received replies. Command support is checked separately once per session. Native illumination and cycle day still need hardware verification. The native tide list needs a nonempty protocol sample.
+
 ## Beta 48
 
 **Bileklik → Hava durumu → Ay ve gelgit** bölümünde tahmin saatindeki yaklaşık ay ışığı yüzdesi ve döngü günü görünür. Yeni ayın gerçekleştiği yerel takvim günü 1. gün sayılır. Hava ekranı açıkken aynı hava konumuyla Open-Meteo Marine sorgulanır. En fazla 20 km uzaktaki model noktasının saatlik deniz seviyesinden gelecek 24 saat için yüksek ve alçak su saatleri tahmin edilir. Yükseklikler küresel ortalamaya göredir. Hava etkilerini de içerir ve seyir için uygun değildir.
@@ -122,7 +132,7 @@ Bağlantı onaylanınca ve bağlantı sürdükçe 15 dakikada bir tam eşitleme 
 
 Ekran kilitliyken uygulama iOS’tan arka plan yenilemesi ister. Bluetooth olaylarında da zamanı gelen yenileme kontrol edilir. iOS zamanlamayı belirler ve arka plan süresini sınırlayabilir. Arka planda önce hava durumu gönderilir.
 
-**Hava durumu** varsayılan olarak Otomatik seçeneğini kullanır. Koordinatlar iki ondalığa yuvarlanır. Yer adı Apple konum hizmetinden, tahmin Open-Meteo’dan alınır. Konum izni varsa arka planda yeni konum bulunamadığında en fazla 12 saat önce alınmış konum kullanılabilir. Tahmin yenilense de konumun yaşı değişmez. Aynı tahmin bilekliğe üç kez gönderilir. İlk gönderimden sonra 2 saniye, ikinciden sonra 5 saniye beklenir. Hava durumu rota kaydetmez. Konum izni olmadan Sabit şehir seçilebilir. Önceki şehir seçimi saklanır. Bilekliğin yenileme isteği de etkin konumu kullanır. Arama klavyesi Ara, Bitti veya kaydırma ile kapanır. Güncel hava, saatlik ve günlük tahminler, UV, Güneş ve Ay verileri cihazın destek bildirimine göre gönderilir. Ay doğuş ve batış saatleri yaklaşık hesaplanır. Ağ hatasında iki saatten eski tahmin gönderilmez.
+**Hava durumu** varsayılan olarak Otomatik seçeneğini kullanır. Koordinatlar iki ondalığa yuvarlanır. Yer adı Apple konum hizmetinden, tahmin Open-Meteo’dan alınır. Konum izni varsa arka planda yeni konum bulunamadığında en fazla 12 saat önce alınmış konum kullanılabilir. Tahmin yenilense de konumun yaşı değişmez. Her yenilemede tahmin bir kez gönderilir. Hava durumu rota kaydetmez. Konum izni olmadan Sabit şehir seçilebilir. Önceki şehir seçimi saklanır. Bilekliğin yenileme isteği de etkin konumu kullanır. Arama klavyesi Ara, Bitti veya kaydırma ile kapanır. Güncel hava, saatlik ve günlük tahminler, UV, Güneş ve Ay verileri cihazın destek bildirimine göre gönderilir. Ay doğuş ve batış saatleri yaklaşık hesaplanır. Ağ hatasında iki saatten eski tahmin gönderilmez.
 
 **GPS** bağlantısı onaylanmış bileklik şifreli konum isteği gönderince otomatik başlar. Bu istek antrenman başlamadan GPS ekranında gelebilir. Konumlar bilekliğe gönderilir ve telefonda saklanır. GPS kapatma mesajı veya bağlantı kaybı kaydı durdurur. Kapatma mesajı mola ve bitişi ayırmaz. Sonraki açılış ayrı bir rota oluşturur. İlk dakika bellekte tutulur ve bir dakikadan kısa kayıtlar atılır.
 
@@ -198,7 +208,7 @@ Full sync and weather refresh run on confirmation and every 15 minutes while con
 
 iOS schedules background app refresh at its discretion. Bluetooth events also check for due work. Weather takes priority in the background.
 
-Weather defaults to Automatic. Coordinates rounded to two decimal places are used for Apple place names and Open-Meteo forecasts without recording a route. With permission, a background refresh can reuse a location less than 12 hours old. Downloading a forecast does not reset the location timestamp. The same forecast is sent three times with 2 and 5 second gaps. Fixed city retains your previous city and works without location permission. Band refresh requests use the active mode. UV, hourly details, solar events, estimated moonrise and moonset and lunar phase depend on reported capabilities. A cached fallback must be within two hours. Search, Done or scrolling dismisses the keyboard.
+Weather defaults to Automatic. Coordinates rounded to two decimal places are used for Apple place names and Open-Meteo forecasts without recording a route. With permission, a background refresh can reuse a location less than 12 hours old. Downloading a forecast does not reset the location timestamp. Each refresh sends one forecast. Fixed city retains your previous city and works without location permission. Band refresh requests use the active mode. UV, hourly details, solar events, estimated moonrise and moonset and lunar phase depend on reported capabilities. A cached fallback must be within two hours. Search, Done or scrolling dismisses the keyboard.
 
 GPS recording starts automatically on an encrypted request from the confirmed band, possibly while still on its GPS screen. The iPhone sends locations to the band and keeps routes locally. GPS off or disconnect stops capture. Pause and finish use the same signal. A new request starts a separate route. The first minute is buffered and shorter recordings are discarded. Background starts are subject to iOS location permissions and execution limits.
 

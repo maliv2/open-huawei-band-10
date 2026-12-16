@@ -235,6 +235,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     weatherRequested = false
     lastWeatherRequest = nil
     weatherPacketDetails = ""
+    weatherCommands = nil
     pendingWeatherIssue = nil
     deviceCapabilities = []
     if locating { try? send(55, 1, Find.payload(false)) }
@@ -946,6 +947,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   @Published private(set) var weatherBusy = false
   @Published private(set) var weatherNote = ""
   @Published var weatherPacketDetails = ""
+  var weatherCommands: Set<UInt8>?
   @Published private(set) var weatherReports = !UserDefaults.standard.bool(forKey: "weatherReportsOff")
   private var weatherJob: Task<Void, Never>?
   private var pendingWeatherIssue: WeatherIssue?
@@ -989,9 +991,9 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       return
     }
     let now = ProcessInfo.processInfo.systemUptime
-    if let lastWeatherRequest, now - lastWeatherRequest < 30 { return }
+    if !fromBand, let lastWeatherRequest, now - lastWeatherRequest < 30 { return }
     lastWeatherRequest = now
-    refreshWeather(send: true, fromBand: fromBand)
+    refreshWeather(send: true)
   }
 
   func stopPCWeather() {
@@ -1002,7 +1004,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     if working && context == .weather { interrupt() }
   }
 
-  func refreshWeather(_ selection: City? = nil, send: Bool, fromBand: Bool = false) {
+  func refreshWeather(_ selection: City? = nil, send: Bool) {
     guard weatherReports else {
       weatherNote = label("Weather reports off", "Hava raporları kapalı")
       return
@@ -1094,7 +1096,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       }
       guard !Task.isCancelled, self.preferenceID == source, item.fresh else { return }
       self.weatherRequested = false
-      await self.weather(item.forecast, city: item.city, updatedAt: update, fromBand: fromBand)?.value
+      await self.weather(item.forecast, city: item.city, updatedAt: update)?.value
     }
   }
 

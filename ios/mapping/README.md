@@ -158,3 +158,11 @@ Beta 47'de kullanıcı hava raporlarını kapatıp açmanın gerçek bileklikte 
 Resmî uygulamanın W03.1 gözleminde ay ışığı ve döngünün 9. günü görüldü. Ayrı HWAesGcm örneğinde 0F/08 şeması 694 B. 81 içindeki 24×82(12) saat kaydı 03/04/05, 90 içindeki 8×91(42) gün kaydı 12/13/14/15/16/17/1A/1B/1E içeriyor. Ay yüzdesi ve gününe özel ek alan yok. Bilekliğin bunları tarih ve ay alanlarından türettiği önceki yorum, yalnızca alan uzunluklarının tutulduğu bu kayıttan kesinleştirilemez. 0F/01 içinde 0D:4 anlamı bilinmiyor. 17 adet TX 0F/0B başlığı 49 B, şifresi çözülen örnek 81:0. Dolu kıyı kaydı yok.
 
 Beta 48 saatlik paketleri güneş ve ay desteklendiğinde 03/04/05 ile sınırlar. 24 saat ve sekiz günlük tüm olaylar varsa sentetik test 694 B üretir. Ayın doğmadığı veya batmadığı bir gün için saat uydurulmaz. Bileklikten yenileme sonrasında 0F/0A, 0F/08 uzunluğu, 91 alanları ve 1A+1B+1E sayısını kontrol et. Yerleşik gösterimi özet bildiriminden ayrı doğrula. Yeni cihaz kaydı veya eşleşme geçişi için Mali'nin onayını bekle.
+
+## 17 Aralık 2026 · Beta 49 hava akışı
+
+Beta 48'de kullanıcı Hava durumu ayrıntılarında Ay doğuş/batışından sonra yüzde, gün ve gelgit görmedi. Kod bu bilgileri ayrı bir bölümde gösteriyordu. Beta 49'da açık gelen ayrıntıların içine alındı. Bilekliğin yerleşik Ay ekranı ayrıca doğrulanmalı.
+
+- W02.2, W03.1 ve W05.1 akışlarındaki başarılı 0F sırası 02, 06, 01, 0A, 08, 0B. Elle gönderim dahil tekrarlar kaldırıldı. 05 ve 09 her yenilemede gönderilmez. 01/03 yetenek kontrolü oturum başına bir kez yapılır.
+- HWAesGcm kaydında 02, 06 ve 0A istekleri 01:1. Değeri tutulmadığından Beta 49 sıfır dener. 01 içindeki 0D:4 değeri ve anlamı doğrulanmadığı için eklenmedi. Rüzgâr yalnızca 81 içinde gönderilir. Hava ayrıntıları telefonda korunur. HiChain oturumuyla AES-GCM devam eder. Günlüklerde anahtar ve kişisel veri tutulmaz.
+- Saatlik deniz seviyesi Open-Meteo Marine üzerinden gelir. İzmir ve Ankara örneklerinde hava verisiyle sekizer günlük 694 B üretildi. Ay değerleri yerelde hesaplandı. Kıyıda üç dönüm noktası bulundu, iç kesimde bulunmadı. Bunlar iPhone'daki hesaplama testleridir. Kıyı için 0F/0B içeriği henüz bilinmiyor.

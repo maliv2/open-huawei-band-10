@@ -601,72 +601,68 @@ extension DirectBand {
   }
 
   @discardableResult func weather(
-    _ forecast: Forecast, city: City, updatedAt: UInt32? = nil, fromBand: Bool = false
+    _ forecast: Forecast, city: City, updatedAt: UInt32? = nil
   ) -> Task<Void, Never>? {
     run(context: .weather) { job in
       self.weatherPacketDetails = ""
-      let ids = try await job.commands(15, [1, 2, 5, 6, 8, 9, 10, 11])
-      guard ids.contains(1), ids.contains(2) else { throw BandError.unsupported }
-      // 0F/05 changes the display unit. A wrist refresh should preserve it.
-      if !fromBand {
-        if ids.contains(9) { _ = try await job.ask(15, 9, [1, 1, 3]) }
-        if ids.contains(5) { _ = try await job.ask(15, 5, [1, 1, 0]) }
+      // Cache the separate command discovery for this authenticated session only.
+      let ids: Set<UInt8>
+      if let supported = self.weatherCommands {
+        ids = supported
+      } else {
+        ids = try await job.commands(15, [1, 2, 6, 8, 10, 11])
+        try job.ensureActive()
+        guard ids.contains(1), ids.contains(2) else { throw BandError.unsupported }
+        self.weatherCommands = ids
       }
-      let fields = try await job.ask(15, 2, [1, 0])
+      // W02.2, W03.1 and W05.1 all use one pass. The trace records a
+      // one-byte 01 field, not its value. Use zero as the query placeholder.
+      let query: Bytes = [1, 1, 0]
+      @MainActor func exchange(_ command: UInt8, _ data: Bytes) async throws -> Fields {
+        let fields = try await job.ask(15, command, data)
+        try job.ensureActive()
+        self.weatherPacketDetails += String(format: "0F/%02X · %d B\n", command, data.count)
+        return fields
+      }
+      self.progress = city.name + " · " + label("Sending", "Gönderiliyor")
+      let fields = try await exchange(2, query)
       guard let basic = Wire.integer(fields[1]) else { throw BandError.packet }
       var ext = 0
-      if ids.contains(6) { ext = try await Wire.integer(job.ask(15, 6, [1, 0])[1]) ?? 0 }
-      // Reuse the session capabilities for a wrist request. Keep the manual
-      // city-change retries separate from the single iOS refresh sequence.
-      var capabilities = self.deviceCapabilities
-      if !fromBand, let expanded = try? await job.ask(1, 55, [1, 0]), let bits = expanded[1] {
-        capabilities = bits
+      if ids.contains(6) {
+        ext = try await Wire.integer(exchange(6, query)[1]) ?? 0
       }
+      let current = try forecast.currentPacket(
+        city: city.name, basic: basic, extended: ext, capabilities: self.deviceCapabilities,
+        updatedAt: updatedAt)
+      _ = try await exchange(1, current)
+      guard ids.contains(8) else {
+        return city.name + " · " + label("Current weather sent", "Güncel hava gönderildi")
+      }
+
       var sky: Int?
-      var accepted = false
-      let delays: [UInt64] = fromBand ? [0] : [0, 2, 5]
-      for (index, delay) in delays.enumerated() {
-        if delay > 0 { try await Task.sleep(nanoseconds: delay * 1_000_000_000) }
+      if ids.contains(10) {
+        let flags = try? await exchange(10, query)
         try job.ensureActive()
-        self.progress = city.name + " · " + label("Sending", "Gönderiliyor")
-          + " \(index + 1)/\(delays.count)"
-        let stamp = updatedAt.map { _ in UInt32(Date().timeIntervalSince1970) }
-        let current = try forecast.currentPacket(
-          city: city.name, basic: basic, extended: ext, capabilities: capabilities, updatedAt: stamp)
-        do {
-          _ = try await job.ask(15, 1, current)
-          if ids.contains(8) {
-            if sky == nil && ids.contains(10) {
-              let flags = try? await job.ask(15, 10, [1, 0])
-              sky = Wire.integer(flags?[1])
-            }
-            try job.ensureActive()
-            let future = try forecast.forecastPacket(
-              basic: basic, extended: ext, sky: sky ?? 0, capabilities: capabilities, location: city)
-            _ = try await job.ask(15, 8, future)
-            let entries = try Wire.entries(Wire.fields(future)[0x90] ?? [])
-            let days = try entries.map { try Wire.fields($0.1) }
-            let tags = days.first?.keys.sorted().map { String(format: "%02X", $0) } ?? []
-            let complete = days.filter { $0[26] != nil && $0[27] != nil && $0[30] != nil }.count
-            self.weatherPacketDetails = String(
-              format: "0F/0A %@ · 0F/08 %d B\n91 [%@]\n1A+1B+1E %d/%d",
-              sky.map { String(format: "%08X", $0) } ?? "—", future.count,
-              tags.joined(separator: ","), complete, days.count)
-            if ids.contains(11) {
-              _ = try? await job.ask(15, 11, [0x81, 0])
-              try job.ensureActive()
-            }
-          }
-          accepted = true
-        } catch {
+        sky = Wire.integer(flags?[1])
+      }
+      let future = try forecast.forecastPacket(
+        basic: basic, extended: ext, sky: sky ?? 0, capabilities: self.deviceCapabilities, location: city)
+      _ = try await exchange(8, future)
+      if ids.contains(11) {
+        // The only observed tide list was empty. Do not invent coastal TLVs.
+        if (try? await exchange(11, [0x81, 0])) == nil {
           try job.ensureActive()
-          if index == delays.count - 1 && !accepted { throw error }
+          self.weatherPacketDetails += "0F/0B · —\n"
         }
       }
-      return city.name + " · "
-        + (ids.contains(8)
-          ? label("Forecast sent", "Tahmin gönderildi")
-          : label("Current weather sent", "Güncel hava gönderildi"))
+      let entries = try Wire.entries(Wire.fields(future)[0x90] ?? [])
+      let days = try entries.map { try Wire.fields($0.1) }
+      let tags = days.first?.keys.sorted().map { String(format: "%02X", $0) } ?? []
+      let complete = days.filter { $0[26] != nil && $0[27] != nil && $0[30] != nil }.count
+      self.weatherPacketDetails += String(
+        format: "0F/0A = %@\n91 [%@]\n1A+1B+1E %d/%d",
+        sky.map { String(format: "%08X", $0) } ?? "—", tags.joined(separator: ","), complete, days.count)
+      return city.name + " · " + label("Forecast sent", "Tahmin gönderildi")
     }
   }
 }

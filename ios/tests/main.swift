@@ -675,8 +675,10 @@ do {
   let full = try f.packets(
     city: city.name, basic: 255, extended: 7, sky: 3, capabilities: bits, location: city)
   let n = try Wire.fields(full.0)
-  check(n[15] == [5] && n[16] == [75] && n[3] == [2, 3])
-  check(n[4] == [0, 8] && n[11] == [0, 42] && n[18] == Wire.big(Int32(-3)))
+  check(n[15] == [5] && n[3] == nil)
+  check(try Wire.fields(n[129]!)[3] == [2, 3])
+  check(try Wire.entries(full.0).map { $0.0 } == [129, 133, 8, 9, 10, 12, 15])
+  check(f.air?.european_aqi == 42 && f.current.relative_humidity_2m == 75)
   let future = try Wire.fields(full.1)
   let hours = try Wire.entries(future[129]!)
   check(hours.count == 2)
@@ -698,43 +700,57 @@ do {
   let limited = try Wire.fields(Wire.fields(Wire.fields(reduced.1)[144]!)[145]!)
   check(limited.count == 1)
   let target = DirectBand()
+  target.deviceCapabilities = bits
   target.respond = { service, cmd, data in
     if service == 1 && cmd == 3 {
-      return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 1, 1, 1, 1, 1, 1])))]
+      let candidates = try Wire.fields(Wire.fields(data)[129]!)
+      check(candidates[3] == [1, 2, 6, 8, 10, 11])
+      return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 1, 1, 1, 1])))]
     }
-    if service == 1 && cmd == 55 { return [(55, Wire.tlv(1, bits))] }
     guard service == 15 else { throw BandError.packet }
+    if [2, 6, 10].contains(cmd) {
+      check(data == [1, 1, 0])
+      let envelope = try Cipher.wrap(data, key: replyKey)
+      check(try Wire.frames([service, cmd] + envelope, limit: 244)[0].count == 50)
+    }
     switch cmd {
     case 2: return [(2, [1, 1, 255])]
-    case 6: return [(6, [1, 1, 7])]
-    case 10: return [(10, [1, 1, 3])]
+    case 6: return [(6, [1, 2, 0, 7])]
+    case 10: return [(10, [1, 4, 0, 0, 0, 3])]
     case 1: check(data == full.0)
     case 8: check(data == full.1)
     case 11: check(data == [129, 0])
-    default: break
+    default: throw BandError.packet
     }
     return [(cmd, Wire.ok)]
   }
+  for i in 0..<3 {
+    target.sent = []
+    await target.weather(f, city: city)?.value
+    check(target.progress.contains("Forecast sent"))
+    check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 6, 1, 10, 8, 11])
+    check(target.sent.count == (i == 0 ? 7 : 6))
+    check(target.weatherPacketDetails.contains("1A+1B+1E 1/1"))
+  }
+  let success = target.respond
+  target.respond = { service, cmd, data in
+    if cmd == 8 { return [(cmd, Wire.tlv(127, Wire.big(UInt32(100005))))] }
+    return try success(service, cmd, data)
+  }
+  target.sent = []
   await target.weather(f, city: city)?.value
-  check(target.progress.contains("Forecast sent"))
-  check(target.sent.filter { $0.0 == 15 && ($0.1 == 1 || $0.1 == 8) }.map { $0.1 }
-        == [1, 8, 1, 8, 1, 8])
-  target.deviceCapabilities = bits
+  check(target.progress.contains("Declined") && target.sent.map { $0.1 } == [2, 6, 1, 10, 8])
   target.sent = []
-  await target.weather(f, city: city, fromBand: true)?.value
-  check(target.progress.contains("Forecast sent"))
-  check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 6, 1, 10, 8, 11])
-  check(target.weatherPacketDetails.contains("1A+1B+1E 1/1"))
-  target.sent = []
+  target.weatherCommands = nil
   target.respond = { service, cmd, _ in
     if service == 1 && cmd == 3 {
-      return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 1, 0, 0, 1, 1])))]
+      return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 0, 0, 0, 0])))]
     }
     if service == 15 && cmd == 2 { return [(2, [1, 1, 32])] }
     if service == 15 && cmd == 1 { return [(1, Wire.ok)] }
     throw BandError.packet
   }
-  await target.weather(f, city: city, fromBand: true)?.value
+  await target.weather(f, city: city)?.value
   check(target.progress.contains("Current weather sent"))
   check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 1])
 }
