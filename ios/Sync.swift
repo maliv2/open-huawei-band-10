@@ -27,7 +27,46 @@ enum Category: String, CaseIterable {
   }
 }
 
+// Packet definitions follow Gadgetbridge Weather, FitnessData and Notifications (NOTICE).
+enum WeatherIssue: UInt8 {
+  case network = 0, location = 1, disabled = 2
+  var payload: Bytes { Wire.tlv(0x81, [2, 1, rawValue]) }
+}
+
+enum MonitorAlert: UInt8, CaseIterable {
+  case highPulse = 0x1d, lowPulse = 0x22, lowOxygen = 0x25
+
+  var title: String {
+    switch self {
+    case .highPulse: return label("High heart rate", "Yüksek nabız")
+    case .lowPulse: return label("Low heart rate", "Düşük nabız")
+    case .lowOxygen: return label("Low SpO₂", "Düşük SpO₂")
+    }
+  }
+
+  var choices: [Int] {
+    switch self {
+    case .highPulse: return [0, 100, 110, 120, 130, 140, 150]
+    case .lowPulse: return [0, 40, 45, 50]
+    case .lowOxygen: return [0, 75, 80, 85, 90]
+    }
+  }
+
+  func display(_ value: Int) -> String {
+    if value == 0 { return label("Off", "Kapalı") }
+    return String(value) + (self == .lowOxygen ? "%" : label(" bpm", " atım/dk"))
+  }
+
+  func payload(_ value: Int) throws -> Bytes {
+    guard choices.contains(value) else { throw BandError.packet }
+    return value == 0 ? [1, 1, 0] : [1, 1, 1, 2, 1, UInt8(value)]
+  }
+}
+
 struct BandSetting: Identifiable {
+  static var notifications: BandSetting {
+    BandSetting(label("Sync phone notifications", "Telefon bildirimlerini eşitle"), 2, 4)
+  }
   let title: String
   let service: UInt8
   let command: UInt8
@@ -51,6 +90,7 @@ struct BandSetting: Identifiable {
   }
   func data(_ on: Bool) -> Bytes {
     let value: UInt8 = on ? 1 : 0
+    if service == 2 && command == 4 { return Wire.tlv(129, [2, 1, value, 3, 1, value]) }
     if service == 2 && command == 8 { return [1, 1, on ? 0 : 1] }
     if service == 32 {
       guard on else { return [1, 1, 2] }
@@ -389,6 +429,19 @@ struct BandSetting: Identifiable {
     }
   }
 
+  @discardableResult func setMonitorAlert(_ alert: MonitorAlert, value: Int) -> Task<Void, Never>? {
+    run(context: .setting("alert.\(alert.rawValue)", value != 0)) { job in
+      let data = try alert.payload(value)
+      try await job.require(7, [alert.rawValue])
+      _ = try await job.ask(7, alert.rawValue, data)
+      try job.ensureActive()
+      if let id = self.preferenceID {
+        UserDefaults.standard.set(value, forKey: "alert.\(id).\(alert.rawValue)")
+      }
+      return alert.title + " · " + alert.display(value) + " · " + label("Sent", "Gönderildi")
+    }
+  }
+
   func apply(_ setting: BandSetting, on: Bool) {
     run(context: .setting(setting.id, on)) { job in
       let cmd = setting.command
@@ -537,6 +590,16 @@ extension BandSync {
 }
 
 extension DirectBand {
+  @discardableResult func reportWeatherIssue(_ issue: WeatherIssue) -> Task<Void, Never>? {
+    run(context: .weather) { job in
+      try await job.require(15, [12])
+      _ = try await job.ask(15, 12, issue.payload)
+      return issue == .disabled
+        ? label("Weather reports off", "Hava raporları kapalı")
+        : label("Weather unavailable · band notified", "Hava alınamadı · bilekliğe bildirildi")
+    }
+  }
+
   @discardableResult func weather(
     _ forecast: Forecast, city: City, updatedAt: UInt32? = nil, fromBand: Bool = false
   ) -> Task<Void, Never>? {

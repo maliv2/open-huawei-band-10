@@ -654,6 +654,7 @@ struct DeviceTools: View {
       }
     }
     settings(label("Health monitoring", "Sağlık takibi"), health: true)
+    MonitorAlertsSection(band: band)
     settings(label("Daily use", "Günlük kullanım"), health: false)
     Section {
       Button {
@@ -701,6 +702,41 @@ struct DeviceTools: View {
             "Switches show this phone’s last selection. A dash means it hasn’t been set here.",
             "Anahtarlar bu telefonun son seçimini gösterir. Çizgi, burada henüz seçim yapılmadığını belirtir."
           ))
+      }
+    }
+  }
+}
+
+private struct MonitorAlertsSection: View {
+  @ObservedObject var band: DirectBand
+
+  var body: some View {
+    Section {
+      DisclosureGroup(label("Heart rate and SpO₂ alerts", "Nabız ve SpO₂ uyarıları")) {
+        ForEach(MonitorAlert.allCases, id: \.rawValue) { alert in
+          let selected = band.preferenceID.flatMap {
+            UserDefaults.standard.object(forKey: "alert.\($0).\(alert.rawValue)") as? Int
+          }
+          Menu {
+            ForEach(alert.choices, id: \.self) { value in
+              Button(alert.display(value)) { band.setMonitorAlert(alert, value: value) }
+            }
+          } label: {
+            HStack {
+              Text(alert.title).foregroundStyle(.primary)
+              Spacer()
+              Text(selected.map { alert.display($0) } ?? "—")
+              Image(systemName: "chevron.up.chevron.down").font(.caption)
+            }
+          }.disabled(!band.canSync)
+          if band.context.requestedValue(for: "alert.\(alert.rawValue)") != nil {
+            Text(band.progress).font(.caption).foregroundStyle(.secondary)
+          }
+        }
+        Text(label(
+          "Enable the corresponding automatic measurement above. Choosing a threshold sends it to the band. A dash means no selection on this phone.",
+          "Önce ilgili otomatik ölçümü yukarıdan aç. Seçtiğin eşik bilekliğe gönderilir. Çizgi bu telefonda seçim yapılmadığını gösterir."
+        )).font(.footnote).foregroundStyle(.secondary)
       }
     }
   }
@@ -901,6 +937,12 @@ struct NotificationScreen: View {
   @State private var message = ""
   var body: some View {
     Form {
+      Section {
+        SettingToggle(band: band, setting: .notifications)
+      } footer: {
+        Text(label("This controls the band’s notification switch. App filters are unchanged.",
+                   "Bu anahtar bileklik bildirimlerini yönetir. Uygulama filtreleri değişmez."))
+      }
       TextField(label("Title", "Başlık"), text: $title)
       TextField(label("Message", "Mesaj"), text: $message, axis: .vertical)
       Button(label("Send to band", "Bilekliğe gönder")) {
@@ -938,89 +980,20 @@ struct WeatherScreen: View {
   var body: some View {
     Form {
       Section {
-        Picker(label("Weather location", "Hava durumu konumu"), selection: $fixed) {
-          Text(label("Automatic", "Otomatik")).tag(false)
-          Text(label("Fixed city", "Sabit şehir")).tag(true)
-        }.pickerStyle(.segmented)
-          .onChange(of: fixed) { _ in
-            typing = false
-            error = ""
-            band.refreshWeather(send: band.confirmed)
-          }
-        if fixed {
-          if let city = SavedWeather.chosen, forecast == nil { Text(city.title) }
-          TextField(label("City", "Şehir"), text: $query)
-            .focused($typing).submitLabel(.search)
-            .onSubmit { search() }
-          Button(label("Search", "Ara")) { search() }.disabled(query.count < 2 || busy)
-          ForEach(cities) { city in
-            Button(city.title) {
-              typing = false
-              query = ""
-              cities = []
-              band.refreshWeather(city, send: band.confirmed)
-            }.disabled(busy)
-          }
+        Toggle(label("Weather reports", "Hava raporları"), isOn: Binding(
+          get: { band.weatherReports }, set: { band.setWeatherReports($0) }))
+        if !band.weatherReports {
+          Text(label("Automatic weather updates and location checks for weather are off.",
+                     "Otomatik hava güncellemeleri ve hava için konum sorguları kapalı."))
+            .font(.footnote).foregroundStyle(.secondary)
         }
-        if forecast == nil && (!fixed || SavedWeather.chosen != nil) {
-          Button(label("Refresh", "Yenile")) { band.refreshWeather(send: band.confirmed) }
-            .disabled(band.weatherBusy)
-        }
-        if busy || band.weatherBusy { ProgressView() }
-        if !error.isEmpty { Text(error) }
-        if !band.weatherNote.isEmpty { Text(band.weatherNote).font(.footnote) }
-      } footer: {
-        Text(fixed
-          ? label("Open-Meteo receives your search and city coordinates.",
-                  "Aramanız ve seçilen şehrin koordinatları Open-Meteo’ya gönderilir.")
-          : label("Apple resolves the place name. Open-Meteo receives approximate coordinates when connected and every 15 minutes. No route is recorded for weather.",
-                  "Yer adını Apple belirler. Bağlanınca ve 15 dakikada bir yaklaşık konumunuz Open-Meteo’ya gönderilir. Hava durumu için rota kaydedilmez."))
+        OperationStatus(band: band, scope: .weather)
       }
-      if let item = forecast {
-        let f = item.forecast
-        Section(item.city.title) {
-          Text("\(f.current.temperature_2m,specifier:"%.1f") °C").font(.largeTitle)
-          Text(Date(timeIntervalSince1970: Double(f.current.time)).formatted()).font(.caption)
-          if let uv = f.uv { LabeledContent(label("UV index", "UV indeksi"), value: String(uv)) }
-          if let day = f.daily.time.first {
-            let phases = [
-              label("New moon", "Yeni ay"), label("Waxing crescent", "Büyüyen hilal"),
-              label("First quarter", "İlk dördün"), label("Waxing gibbous", "Büyüyen şişkin ay"),
-              label("Full moon", "Dolunay"), label("Waning gibbous", "Küçülen şişkin ay"),
-              label("Last quarter", "Son dördün"), label("Waning crescent", "Küçülen hilal"),
-            ]
-            LabeledContent(
-              label("Moon phase", "Ay evresi"),
-              value: phases[Int(Lunar.phase(Int(day) + 43200)) - 1])
-          }
-          WeatherDetails(item: item)
-          Button(label("Refresh", "Yenile")) {
-            typing = false
-            band.refreshWeather(send: band.confirmed)
-          }.disabled(busy || band.weatherBusy)
-          Button(label("Send to band", "Bilekliğe gönder")) {
-            typing = false
-            if item.fresh && f.hourly.uv_index != nil {
-              band.weather(f, city: item.city)
-            } else {
-              band.refreshWeather(send: true)
-            }
-          }.disabled(busy || band.weatherBusy || !band.canSync)
-          OperationStatus(band: band, scope: .weather)
-        }
-        ForEach(f.daily.time.indices, id: \.self) { i in
-          LabeledContent(
-            Date(timeIntervalSince1970: Double(f.daily.time[i]) + 43200).formatted(
-              date: .abbreviated, time: .omitted),
-            value: String(
-              format: "%.0f° / %.0f°", f.daily.temperature_2m_min[i], f.daily.temperature_2m_max[i])
-          )
-        }
-        Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
-      }
+      if band.weatherReports { weatherContent }
     }.navigationTitle(label("Weather", "Hava durumu"))
       .task {
-        if !band.weatherBusy && (forecast?.fresh != true || forecast?.forecast.hourly.uv_index == nil) {
+        if band.weatherReports && !band.weatherBusy
+          && (forecast?.fresh != true || forecast?.forecast.hourly.uv_index == nil) {
           band.refreshWeather(send: band.confirmed)
         }
       }
@@ -1031,6 +1004,89 @@ struct WeatherScreen: View {
           Button(label("Done", "Bitti")) { typing = false }
         }
       }
+  }
+
+  @ViewBuilder private var weatherContent: some View {
+    Section {
+      Picker(label("Weather location", "Hava durumu konumu"), selection: $fixed) {
+        Text(label("Automatic", "Otomatik")).tag(false)
+        Text(label("Fixed city", "Sabit şehir")).tag(true)
+      }.pickerStyle(.segmented)
+        .onChange(of: fixed) { _ in
+          typing = false
+          error = ""
+          band.refreshWeather(send: band.confirmed)
+        }
+      if fixed {
+        if let city = SavedWeather.chosen, forecast == nil { Text(city.title) }
+        TextField(label("City", "Şehir"), text: $query)
+          .focused($typing).submitLabel(.search)
+          .onSubmit { search() }
+        Button(label("Search", "Ara")) { search() }.disabled(query.count < 2 || busy)
+        ForEach(cities) { city in
+          Button(city.title) {
+            typing = false
+            query = ""
+            cities = []
+            band.refreshWeather(city, send: band.confirmed)
+          }.disabled(busy)
+        }
+      }
+      if forecast == nil && (!fixed || SavedWeather.chosen != nil) {
+        Button(label("Refresh", "Yenile")) { band.refreshWeather(send: band.confirmed) }
+          .disabled(band.weatherBusy)
+      }
+      if busy || band.weatherBusy { ProgressView() }
+      if !error.isEmpty { Text(error) }
+      if !band.weatherNote.isEmpty { Text(band.weatherNote).font(.footnote) }
+    } footer: {
+      Text(fixed
+        ? label("Open-Meteo receives your search and city coordinates.",
+                "Aramanız ve seçilen şehrin koordinatları Open-Meteo’ya gönderilir.")
+        : label("Apple resolves the place name. Open-Meteo receives approximate coordinates when connected and every 15 minutes. No route is recorded for weather.",
+                "Yer adını Apple belirler. Bağlanınca ve 15 dakikada bir yaklaşık konumunuz Open-Meteo’ya gönderilir. Hava durumu için rota kaydedilmez."))
+    }
+    if let item = forecast {
+      let f = item.forecast
+      Section(item.city.title) {
+        Text("\(f.current.temperature_2m,specifier:"%.1f") °C").font(.largeTitle)
+        Text(Date(timeIntervalSince1970: Double(f.current.time)).formatted()).font(.caption)
+        if let uv = f.uv { LabeledContent(label("UV index", "UV indeksi"), value: String(uv)) }
+        if let day = f.daily.time.first {
+          let phases = [
+            label("New moon", "Yeni ay"), label("Waxing crescent", "Büyüyen hilal"),
+            label("First quarter", "İlk dördün"), label("Waxing gibbous", "Büyüyen şişkin ay"),
+            label("Full moon", "Dolunay"), label("Waning gibbous", "Küçülen şişkin ay"),
+            label("Last quarter", "Son dördün"), label("Waning crescent", "Küçülen hilal"),
+          ]
+          LabeledContent(
+            label("Moon phase", "Ay evresi"),
+            value: phases[Int(Lunar.phase(Int(day) + 43200)) - 1])
+        }
+        WeatherDetails(item: item)
+        Button(label("Refresh", "Yenile")) {
+          typing = false
+          band.refreshWeather(send: band.confirmed)
+        }.disabled(busy || band.weatherBusy)
+        Button(label("Send to band", "Bilekliğe gönder")) {
+          typing = false
+          if item.fresh && f.hourly.uv_index != nil {
+            band.weather(f, city: item.city)
+          } else {
+            band.refreshWeather(send: true)
+          }
+        }.disabled(busy || band.weatherBusy || !band.canSync)
+      }
+      ForEach(f.daily.time.indices, id: \.self) { i in
+        LabeledContent(
+          Date(timeIntervalSince1970: Double(f.daily.time[i]) + 43200).formatted(
+            date: .abbreviated, time: .omitted),
+          value: String(
+            format: "%.0f° / %.0f°", f.daily.temperature_2m_min[i], f.daily.temperature_2m_max[i])
+        )
+      }
+      Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
+    }
   }
   func search() {
     typing = false

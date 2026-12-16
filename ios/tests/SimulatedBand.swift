@@ -218,7 +218,39 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
     if service == 1 && cmd == 3 { return try base(service, cmd, data) }
     return [(cmd, try OperationReply.payload(service, cmd, Wire.ok, key: key))]
   }
-  for setting in BandSetting.all {
+  check(BandSetting.notifications.data(true) == [129, 6, 2, 1, 1, 3, 1, 1])
+  check(BandSetting.notifications.data(false) == [129, 6, 2, 1, 0, 3, 1, 0])
+  for alert in MonitorAlert.allCases {
+    for value in alert.choices {
+      band.sent = []
+      await band.setMonitorAlert(alert, value: value)?.value
+      check(band.sent.count == 2 && band.sent[1].0 == 7 && band.sent[1].1 == alert.rawValue)
+      let expected: Bytes = value == 0 ? [1, 1, 0] : [1, 1, 1, 2, 1, UInt8(value)]
+      check(band.sent[1].2 == expected && band.progress.contains("Sent"))
+    }
+    band.sent = []
+    await band.setMonitorAlert(alert, value: 999)?.value
+    check(band.sent.isEmpty)
+  }
+  for issue in [WeatherIssue.network, .location, .disabled] {
+    band.sent = []
+    await band.reportWeatherIssue(issue)?.value
+    check(band.sent.count == 2 && band.sent[1].0 == 15 && band.sent[1].1 == 12)
+    check(band.sent[1].2 == [129, 3, 2, 1, issue.rawValue])
+    check(try Wire.frames([15, 12] + Cipher.wrap(issue.payload, key: key), limit: 244)[0].count == 52)
+  }
+  let supportedReply = band.respond
+  band.respond = { service, cmd, data in
+    check(service == 1 && cmd == 3)
+    let query = try Wire.fields(Wire.fields(data)[129]!)
+    return [(3, Wire.tlv(129, [2, 1, query[2]![0], 4, 1, 0]))]
+  }
+  band.sent = []
+  await band.reportWeatherIssue(.disabled)?.value
+  await band.setMonitorAlert(.highPulse, value: 120)?.value
+  check(band.sent.count == 2 && band.progress.contains("Not supported"))
+  band.respond = supportedReply
+  for setting in BandSetting.all + [.notifications] {
     for value in [true, false] {
       band.apply(setting, on: value)
       for _ in 0..<100 where band.working { await Task.yield() }

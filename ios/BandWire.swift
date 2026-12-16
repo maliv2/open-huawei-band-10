@@ -656,8 +656,8 @@ enum OperationReply {
     }
     switch (service, cmd) {
     case (12, 1), (1, 4), (1, 26), (1, 5), (1, 9), (1, 11), (1, 12), (1, 27),
-      (7, 1), (7, 2), (7, 7), (7, 19), (7, 22), (7, 23), (7, 33), (7, 36),
-      (2, 1), (2, 8), (11, 3), (32, 9), (8, 1), (15, 1), (15, 5), (15, 8), (15, 9), (15, 11), (39, 3):
+      (7, 1), (7, 2), (7, 7), (7, 19), (7, 22), (7, 23), (7, 29), (7, 33), (7, 34), (7, 36), (7, 37),
+      (2, 1), (2, 4), (2, 8), (11, 3), (32, 9), (8, 1), (15, 1), (15, 5), (15, 8), (15, 9), (15, 11), (15, 12), (39, 3):
       // A clear write reply can end the wait but cannot authenticate a setting.
       // Keep explicit rejections. Only an encrypted acknowledgment can confirm it.
       if service == 15 && cmd == 9 && Wire.integer(fields[127]) == 0x186a3 { return [] }

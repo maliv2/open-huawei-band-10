@@ -2,6 +2,18 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
 
+## Beta 47
+
+- **Bileklik → Hava durumu → Hava raporları** varsayılan olarak açık. Kapatınca hava için otomatik konum ve tahmin sorguları durur. Bileklik destekliyorsa uygulama kapalı raporları, konum sorunlarını ve güncel önbellek bulunmayan ağ hatalarını `0F/0C` ile bildirir. Şehir tercihi korunur.
+- **Bileklik → Nabız ve SpO₂ uyarıları** altında yüksek ve düşük nabız ile düşük SpO₂ eşiğini ayrı seçebilirsin. Seçim doğrudan gönderilir. Otomatik ölçüm anahtarları eşikleri değiştirmez. Çizgi bu telefonda kayıtlı seçim olmadığını gösterir. Değerler bileklikten geri okunmaz.
+- **Bileklik → Bildirimler → Telefon bildirimlerini eşitle** genel `02/04` anahtarını değiştirir. iOS Bluetooth bildirim paylaşımı ayrıca gereklidir. Uygulama listesi (`02/0B`) ve hareket hatırlatıcısına eşlik eden `37/01` değişmedi.
+
+- **Band → Weather → Weather reports** defaults to on. Turning it off stops automatic weather location checks and forecasts while preserving the city preference. Supported bands receive disabled, location or network error reports. A fresh cached forecast takes priority over a network error.
+- **Band → Heart rate and SpO₂ alerts** sends each selected threshold separately. Automatic measurement switches leave thresholds untouched. Values reflect this phone's last selection, with a dash for unset values.
+- **Band → Notifications → Sync phone notifications** controls the general band switch. iOS notification sharing is still required. App filters and activity reminder extensions are unchanged.
+
+Protocol references (Gadgetbridge, see NOTICE) · [Weather](https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/huawei/packets/Weather.java) · [FitnessData](https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/huawei/packets/FitnessData.java) · [Notifications](https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/huawei/packets/Notifications.java) · [Threshold options](https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/res/values/arrays.xml)
+
 ## Beta 46
 
 **Antrenmanlar → GPS → Her Zaman izni iste** ile arka planda GPS başlatma izni isteyebilirsin. İlk kullanımda önce Kullanırken izni ver. iOS ikinci istemi göstermezse **iOS Ayarlarını aç → Konum** üzerinden Her Zaman ve Tam Konum’u seç. GPS ekranında **Her Zaman · Tam** göründüğünü doğrula. İzin vermek rota kaydını başlatmaz. Bileklik GPS’i kapattığında veya bağlantı kesildiğinde kayıt durur.

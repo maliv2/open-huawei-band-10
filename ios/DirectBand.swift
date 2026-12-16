@@ -47,6 +47,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       }
       return
     }
+    sendPendingWeatherIssue()
     if schedule.takeDue(at: Date(), available: true) {
       RefreshDelegate.schedule(schedule.next)
       pendingSync = true
@@ -233,6 +234,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     weatherBusy = false
     weatherRequested = false
     lastWeatherRequest = nil
+    pendingWeatherIssue = nil
     deviceCapabilities = []
     if locating { try? send(55, 1, Find.payload(false)) }
     alertTimer?.invalidate()
@@ -942,10 +944,44 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private(set) var deviceCapabilities = Bytes()
   @Published private(set) var weatherBusy = false
   @Published private(set) var weatherNote = ""
+  @Published private(set) var weatherReports = !UserDefaults.standard.bool(forKey: "weatherReportsOff")
   private var weatherJob: Task<Void, Never>?
+  private var pendingWeatherIssue: WeatherIssue?
+
+  func setWeatherReports(_ enabled: Bool) {
+    guard weatherReports != enabled else { return }
+    weatherReports = enabled
+    UserDefaults.standard.set(!enabled, forKey: "weatherReportsOff")
+    stopPCWeather()
+    pendingWeatherIssue = nil
+    lastWeatherRequest = nil
+    weatherNote = ""
+    if enabled {
+      refreshWeather(send: confirmed)
+    } else if confirmed {
+      queueWeatherIssue(.disabled)
+    }
+  }
+
+  private func queueWeatherIssue(_ issue: WeatherIssue) {
+    guard confirmed, !needsSetup else { return }
+    pendingWeatherIssue = issue
+    sendPendingWeatherIssue()
+  }
+
+  private func sendPendingWeatherIssue() {
+    guard let issue = pendingWeatherIssue, canSync else { return }
+    pendingWeatherIssue = nil
+    reportWeatherIssue(issue)
+  }
+
   private var weatherRequested = false
   private var lastWeatherRequest: TimeInterval?
   private func requestBandWeather(fromBand: Bool = false) {
+    guard weatherReports else {
+      if fromBand { queueWeatherIssue(.disabled) }
+      return
+    }
     if weatherBusy {
       weatherRequested = true
       return
@@ -965,6 +1001,11 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   }
 
   func refreshWeather(_ selection: City? = nil, send: Bool, fromBand: Bool = false) {
+    guard weatherReports else {
+      weatherNote = label("Weather reports off", "Hava raporları kapalı")
+      return
+    }
+    pendingWeatherIssue = nil
     let defaults = UserDefaults.standard
     let fixed = defaults.bool(forKey: "fixedWeather")
     if fixed, let selection {
@@ -988,11 +1029,17 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
           self.checkSchedule()
         }
       }
+      @MainActor func notifyFailure(_ issue: WeatherIssue) {
+        if !Task.isCancelled, self.weatherRequested, source != nil, self.preferenceID == source {
+          self.queueWeatherIssue(issue)
+        }
+      }
       let city: City
       var locationTime: Date?
       if fixed {
         guard let chosen = SavedWeather.chosen else {
           self.weatherNote = label("Choose a city.", "Bir şehir seçin.")
+          notifyFailure(.location)
           return
         }
         city = chosen
@@ -1003,6 +1050,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
             self.weatherNote = label(
               "Location unavailable. Allow location access or choose a fixed city.",
               "Konum alınamadı. Konum izni verin veya sabit şehir seçin.")
+            notifyFailure(.location)
           }
           return
         }
@@ -1030,6 +1078,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
           self.weatherNote = label(
             "Weather unavailable. Check your connection.",
             "Hava durumu alınamadı. Bağlantınızı kontrol edin.")
+          notifyFailure(.network)
           return
         }
         item = cached
