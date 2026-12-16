@@ -389,24 +389,28 @@ enum BandReply: Equatable {
 // Only command metadata is retained, in memory, relative to the connection.
 struct GPSTrace {
   private let origin = ProcessInfo.processInfo.systemUptime
-  private(set) var lines = [String]()
+  private var entries: [(sample: Bool, line: String)] = []
+  var lines: [String] { entries.map(\.line) }
   mutating func record(
     _ service: UInt8, _ cmd: UInt8, outgoing: Bool, encrypted: Bool,
-    code: Int? = nil, ignored: Bool = false, firstFrameBytes: Int? = nil
+    code: Int? = nil, ignored: Bool = false, firstFrameBytes: Int? = nil, tags: [UInt8] = []
   ) {
     guard service == 0x18 || (service == 1 && [0x10, 0x3f].contains(cmd)) else { return }
     let seconds = ProcessInfo.processInfo.systemUptime - origin
     let result = code.map { String(format: " %08X", UInt32($0)) } ?? ""
     let size = firstFrameBytes.map { " \($0) B" } ?? ""
+    let keys = tags.sorted().map { String(format: "%02X", $0) }.joined(separator: ",")
+    let fields = keys.isEmpty ? "" : " [\(keys)]"
     let id = String(format: "%02X/%02X", service, cmd)
     let line =
       String(format: "+%.1fs ", seconds) + (outgoing ? "→ " : "← ") + id
-      + (encrypted ? " ENC" : " CLR") + result + size + (ignored ? " ×" : "")
-    if lines.count == 32 {
-      // Preserve setup and the initial GPS exchange during long recordings.
-      lines.remove(at: 12)
+      + (encrypted ? " ENC" : " CLR") + result + size + fields + (ignored ? " ×" : "")
+    // Keep the latest exchange even when phone info fills the initial rows.
+    if entries.count == 32 {
+      let old = entries.dropLast(8)
+      entries.remove(at: old.firstIndex(where: { $0.sample }) ?? 0)
     }
-    lines.append(line)
+    entries.append((service == 0x18 && cmd == 3, line))
   }
 }
 

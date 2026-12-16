@@ -305,6 +305,17 @@ check(trace.lines.count == 32 && trace.lines.first!.hasSuffix("→ 01/10 ENC"))
 check(trace.lines[1].hasSuffix("← 18/02 CLR ×") && trace.lines.last!.hasSuffix("ENC 000186A0"))
 
 do {
+  var busy = GPSTrace()
+  for _ in 0..<16 { busy.record(1, 0x10, outgoing: false, encrypted: true, tags: [17, 15]) }
+  for cmd: UInt8 in [2, 8, 1] { busy.record(0x18, cmd, outgoing: false, encrypted: true) }
+  for _ in 0..<100 { busy.record(0x18, 3, outgoing: true, encrypted: true) }
+  check(busy.lines.count == 32 && busy.lines.first!.hasSuffix("[0F,11]"))
+  check(busy.lines[16].contains("18/02") && busy.lines[17].contains("18/08"))
+  check(busy.lines[18].contains("18/01") && busy.lines.last!.contains("18/03"))
+  for _ in 0..<40 { busy.record(0x18, 2, outgoing: false, encrypted: true) }
+  check(busy.lines.count == 32 && busy.lines.allSatisfy { $0.contains("18/02") })
+}
+do {
   let cal = Calendar(identifier: .gregorian)
   let birth = cal.date(from: DateComponents(year: 1990, month: 5, day: 15, hour: 22))!
   let now = cal.date(from: DateComponents(year: 2026, month: 5, day: 15, hour: 8))!

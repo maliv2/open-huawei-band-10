@@ -513,7 +513,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       trace.record(
         service, command, outgoing: true, encrypted: !key.isEmpty,
         code: data == Wire.ok ? 100000 : nil,
-        firstFrameBytes: service == 0x18 && command == 3 ? frames.first?.count : nil)
+        firstFrameBytes: frames.first?.count,
+        tags: service == 1 && command == 0x10 ? (try? Wire.fields(data).keys.sorted()) ?? [] : [])
     }
     pump()
   }
@@ -556,10 +557,16 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
           if service == 0x18 || (service == 1 && [0x10, 0x3f].contains(cmd)) {
             let outer = try Wire.fields(Array(body.dropFirst(2)))
             var result = Wire.integer(outer[127])
-            if case .fields(let fields) = reply { result = Wire.integer(fields[127]) }
+            var tags = [UInt8]()
+            if case .fields(let fields) = reply {
+              result = Wire.integer(fields[127])
+              if result == nil && (service == 0x18 || cmd == 0x10) {
+                tags = fields.keys.sorted()
+              }
+            }
             trace.record(
               service, cmd, outgoing: false, encrypted: outer[126] != nil,
-              code: result, ignored: reply == .ignored)
+              code: result, ignored: reply == .ignored, tags: tags)
           }
           switch reply {
           case .ignored: continue
