@@ -234,6 +234,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     weatherBusy = false
     weatherRequested = false
     lastWeatherRequest = nil
+    weatherPacketDetails = ""
     pendingWeatherIssue = nil
     deviceCapabilities = []
     if locating { try? send(55, 1, Find.payload(false)) }
@@ -944,6 +945,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private(set) var deviceCapabilities = Bytes()
   @Published private(set) var weatherBusy = false
   @Published private(set) var weatherNote = ""
+  @Published var weatherPacketDetails = ""
   @Published private(set) var weatherReports = !UserDefaults.standard.bool(forKey: "weatherReportsOff")
   private var weatherJob: Task<Void, Never>?
   private var pendingWeatherIssue: WeatherIssue?
@@ -1556,6 +1558,17 @@ enum WeatherAPI {
       params: ["name": name, "language": label("en", "tr"), "count": "8"]
     ).results ?? []
   }
+  // Fetch only while viewing Weather. A marine timeout must not delay a wrist refresh.
+  static func marine(_ city: City) async throws -> MarineReport {
+    try await request(
+      MarineReport.self, host: "marine-api.open-meteo.com", path: "/v1/marine",
+      params: [
+        "latitude": String(city.latitude), "longitude": String(city.longitude),
+        "hourly": "sea_level_height_msl", "cell_selection": "sea", "timeformat": "unixtime",
+        "timezone": "auto", "past_days": "1", "forecast_days": "3",
+      ])
+  }
+
   static func fetch(_ city: City) async throws -> SavedWeather {
     let coords = [
       "latitude": String(city.latitude), "longitude": String(city.longitude),

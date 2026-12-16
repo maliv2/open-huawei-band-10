@@ -631,7 +631,8 @@ struct Forecast: Codable {
     basic: Int, extended: Int, sky: Int, capabilities: Bytes, location: City?
   ) throws -> Bytes {
     guard valid else { throw BandError.packet }
-    let detailed = capabilities.indices.contains(24) && capabilities[24] & 1 != 0
+    // Band 10's iOS 0F/08 sun/moon forecast has only 03/04/05 per hour.
+    let detailed = sky & 3 != 3 && capabilities.indices.contains(24) && capabilities[24] & 1 != 0
     var hours = Bytes()
     var days = Bytes()
     for i in hourly.time.indices.filter({ hourly.time[$0] >= startHour }).prefix(24) {
@@ -675,11 +676,94 @@ struct Forecast: Codable {
   }
 }
 
-// Same low-precision lunar model and phase thresholds as src/weather.rs.
+// Hourly total sea level, relative to global mean sea level. This includes
+// atmospheric effects and is not a nautical tide table.
+struct MarineReport: Decodable {
+  struct Hourly: Decodable {
+    let time: [Int]
+    let sea_level_height_msl: [Double?]
+  }
+  struct Turn: Equatable {
+    let time: Int
+    let high: Bool
+    let metres: Double
+  }
+
+  let latitude: Double
+  let longitude: Double
+  let hourly: Hourly
+
+  func turns(near city: City, after now: Int) -> [Turn] {
+    let rad = Double.pi / 180
+    let a = pow(sin((latitude - city.latitude) * rad / 2), 2)
+      + cos(latitude * rad) * cos(city.latitude * rad)
+      * pow(sin((longitude - city.longitude) * rad / 2), 2)
+    // Do not substitute a distant offshore cell for an inland city.
+    guard (0...1).contains(a), 12742 * asin(sqrt(a)) <= 20 else { return [] }
+    let t = hourly.time
+    let levels = hourly.sea_level_height_msl
+    guard t.count == levels.count, t.count >= 5 else { return [] }
+    var result = [Turn]()
+    for i in 2..<(t.count - 2) where t[i] >= now && t[i] < now + 86400 {
+      // Require two consecutive hours on both sides. Pick the first
+      // sample of a flat peak and ignore one-centimetre rounding noise.
+      let window = (i-2)...(i+2)
+      guard window.allSatisfy({ t[$0] == t[i] + ($0 - i) * 3600 }) else { continue }
+      let h = levels[window].compactMap { $0 }
+      guard h.count == 5, h.allSatisfy({ $0.isFinite }) else { continue }
+      let high = h[2] > h[1] && h[2] >= h[3] && h[2] == h.max()
+      let low = h[2] < h[1] && h[2] <= h[3] && h[2] == h.min()
+      guard high || low, h.max()! - h.min()! >= 0.0199 else { continue }
+      let turn = Turn(time: t[i], high: high, metres: h[2])
+      if let previous = result.last, previous.high == high {
+        if high ? turn.metres > previous.metres : turn.metres < previous.metres {
+          result[result.count - 1] = turn
+        }
+      } else {
+        result.append(turn)
+      }
+    }
+    return result
+  }
+}
+
+// Approximate geocentric elongation using the leading solar and lunar
+// longitude terms (Meeus, Astronomical Algorithms, chapters 25 and 47).
 enum Lunar {
+  private static func elongation(_ time: Double) -> Double {
+    let d = time / 86400 - 10957.5
+    let rad = Double.pi / 180
+    let sun = (357.5291 + 0.98560028 * d) * rad
+    let moon = (134.9634 + 13.064993 * d) * rad
+    let f = (93.2721 + 13.229350 * d) * rad
+    let mean = 297.8502 + 12.19074912 * d
+    let twice = 2 * mean * rad
+    let solar = 1.9146 * sin(sun) + 0.0200 * sin(2 * sun)
+    let lunar = 6.289 * sin(moon) + 1.274 * sin(twice - moon) + 0.658 * sin(twice)
+      + 0.214 * sin(2 * moon) - 0.185 * sin(sun) - 0.114 * sin(2 * f)
+      + 0.059 * sin(twice - 2 * moon) + 0.057 * sin(twice - sun - moon)
+      + 0.053 * sin(twice + moon) + 0.046 * sin(twice - sun)
+    let angle = mean + lunar - solar
+    return angle - 360 * floor(angle / 360)
+  }
+
+  static func details(_ time: Int, offset: Int = 0) -> (illumination: Int, day: Int) {
+    let now = Double(time)
+    let angle = elongation(now)
+    let fraction = (1 - cos(angle * .pi / 180)) / 2
+    // The local calendar date containing the last conjunction is day one.
+    var start = now - angle / 360 * 29.53058867 * 86400
+    for _ in 0..<6 {
+      let delta = elongation(start)
+      start -= (delta > 180 ? delta - 360 : delta) * 86400 / 12.19
+    }
+    let today = floor((now + Double(offset)) / 86400)
+    let first = floor((start + Double(offset)) / 86400)
+    return (Int((fraction * 100).rounded()), min(30, max(1, 1 + Int(today - first))))
+  }
+
   static func phase(_ time: Int) -> UInt8 {
-    let cycles = (Double(time) - 947_182_440) / (29.53058867 * 86400)
-    let degrees = Int(((cycles - floor(cycles)) * 360).rounded())
+    let degrees = Int(elongation(Double(time)).rounded())
     return UInt8(
       [6, 83, 96, 173, 186, 263, 276, 353].firstIndex { degrees <= $0 }.map { $0 + 1 } ?? 1)
   }

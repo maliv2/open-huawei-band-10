@@ -1052,16 +1052,14 @@ struct WeatherScreen: View {
         Text("\(f.current.temperature_2m,specifier:"%.1f") °C").font(.largeTitle)
         Text(Date(timeIntervalSince1970: Double(f.current.time)).formatted()).font(.caption)
         if let uv = f.uv { LabeledContent(label("UV index", "UV indeksi"), value: String(uv)) }
-        if let day = f.daily.time.first {
-          let phases = [
-            label("New moon", "Yeni ay"), label("Waxing crescent", "Büyüyen hilal"),
-            label("First quarter", "İlk dördün"), label("Waxing gibbous", "Büyüyen şişkin ay"),
-            label("Full moon", "Dolunay"), label("Waning gibbous", "Küçülen şişkin ay"),
-            label("Last quarter", "Son dördün"), label("Waning crescent", "Küçülen hilal"),
-          ]
-          LabeledContent(
-            label("Moon phase", "Ay evresi"),
-            value: phases[Int(Lunar.phase(Int(day) + 43200)) - 1])
+        if !band.weatherPacketDetails.isEmpty {
+          DisclosureGroup(label("Band forecast details", "Bileklik tahmin ayrıntıları")) {
+            Text(band.weatherPacketDetails).font(.caption.monospaced()).textSelection(.enabled)
+            Text(label(
+              "1A+1B+1E counts days with moonrise, moonset and phase in the last forecast sent.",
+              "1A+1B+1E son tahminde ay doğuşu, batışı ve evresi birlikte gönderilen günleri sayar."
+            )).font(.footnote)
+          }
         }
         WeatherDetails(item: item)
         Button(label("Refresh", "Yenile")) {
@@ -1077,6 +1075,8 @@ struct WeatherScreen: View {
           }
         }.disabled(busy || band.weatherBusy || !band.canSync)
       }
+      MoonAndTides(item: item, band: band)
+        .id([item.city.latitude, item.city.longitude, Double(f.current.time)])
       ForEach(f.daily.time.indices, id: \.self) { i in
         LabeledContent(
           Date(timeIntervalSince1970: Double(f.daily.time[i]) + 43200).formatted(
@@ -1101,6 +1101,90 @@ struct WeatherScreen: View {
         cities = try await WeatherAPI.search(name)
         if cities.isEmpty { error = label("No results", "Sonuç yok") }
       } catch { self.error = label("Weather unavailable", "Hava durumu alınamadı") }
+    }
+  }
+}
+
+private struct MoonAndTides: View {
+  let item: SavedWeather
+  @ObservedObject var band: DirectBand
+  @State private var marine: MarineReport?
+  @State private var loading = true
+  @State private var retry = 0
+  @State private var sent = false
+
+  private var offset: Int { item.forecast.utc_offset_seconds ?? 0 }
+
+  private func timeText(_ time: Int) -> String {
+    let formatter = DateFormatter()
+    formatter.timeZone = TimeZone(secondsFromGMT: offset)
+    formatter.dateFormat = "dd.MM HH:mm"
+    return formatter.string(from: Date(timeIntervalSince1970: Double(time)))
+  }
+
+  private func kind(_ turn: MarineReport.Turn) -> String {
+    turn.high ? label("High", "Yüksek") : label("Low", "Alçak")
+  }
+
+  private func phaseName(_ time: Int) -> String {
+    let phases = [
+      label("New moon", "Yeni ay"), label("Waxing crescent", "Büyüyen hilal"),
+      label("First quarter", "İlk dördün"), label("Waxing gibbous", "Büyüyen şişkin ay"),
+      label("Full moon", "Dolunay"), label("Waning gibbous", "Küçülen şişkin ay"),
+      label("Last quarter", "Son dördün"), label("Waning crescent", "Küçülen hilal"),
+    ]
+    return phases[Int(Lunar.phase(time)) - 1]
+  }
+
+  var body: some View {
+    let now = Int(item.forecast.current.time)
+    let moon = Lunar.details(now, offset: offset)
+    let turns = marine?.turns(near: item.city, after: Int(Date().timeIntervalSince1970)) ?? []
+    Section {
+      LabeledContent(label("Moon phase", "Ay evresi"), value: phaseName(now))
+      LabeledContent(label("Illumination", "Ay ışığı"), value: "\(moon.illumination)%")
+      LabeledContent(label("Lunar cycle day", "Ay döngüsü günü"), value: String(moon.day))
+      if loading {
+        ProgressView(label("Checking tides…", "Gelgit kontrol ediliyor…"))
+      } else if marine == nil {
+        Button(label("Retry tide forecast", "Gelgit tahminini yeniden dene")) { retry += 1 }
+      } else if turns.isEmpty {
+        Text(label(
+          "No nearby tide forecast. Try a coastal city.",
+          "Yakında kullanılabilir gelgit tahmini yok. Kıyıdaki bir şehri deneyebilirsin."
+        )).font(.footnote).foregroundStyle(.secondary)
+      } else {
+        Text(label("Sea level · Next 24 hours, local time", "Deniz seviyesi · 24 saat, yerel saat"))
+          .font(.footnote).foregroundStyle(.secondary)
+        ForEach(turns, id: \.time) { turn in
+          LabeledContent(kind(turn) + " · " + timeText(turn.time),
+                         value: String(format: "%+.2f m", turn.metres))
+        }
+      }
+      Button(label("Send summary as a notification", "Bilekliğe özet bildirimi gönder")) {
+        let fresh = marine?.turns(near: item.city, after: Int(Date().timeIntervalSince1970)) ?? []
+        let lines = fresh.prefix(4).map { kind($0) + " " + timeText($0.time) }
+        let body = phaseName(now) + " · " + label("Illumination", "Ay ışığı")
+          + " \(moon.illumination)% · " + label("Day", "Gün") + " \(moon.day)"
+        let title = lines.isEmpty ? label("Moon", "Ay") : label("Moon and tides", "Ay ve gelgit")
+        let message = ([body] + lines).joined(separator: "\n")
+        sent = true
+        band.writeSetting(2, 1, PhoneNotification.payload(title, message, id: .random(in: 1...65535)))
+      }.disabled(!band.canSync || loading || !item.fresh || band.weatherBusy)
+      if sent { OperationStatus(band: band, scope: .notification) }
+    } header: {
+      Text(label("Moon and tides", "Ay ve gelgit"))
+    } footer: {
+      Text(label(
+        "Approximate values. Open-Meteo Marine uses the weather location. Hourly sea level includes tides and weather effects relative to global mean sea level. Not for navigation.",
+        "Yaklaşık değerlerdir. Open-Meteo Marine hava konumunu kullanır. Saatlik deniz seviyesi küresel ortalamaya göredir ve gelgitle hava etkilerini içerir. Seyir için kullanma."
+      ))
+    }.task(id: retry) {
+      loading = true
+      let result = try? await WeatherAPI.marine(item.city)
+      guard !Task.isCancelled else { return }
+      marine = result
+      loading = false
     }
   }
 }

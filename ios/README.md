@@ -2,6 +2,18 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
 
+## Beta 48
+
+**Bileklik → Hava durumu → Ay ve gelgit** bölümünde tahmin saatindeki yaklaşık ay ışığı yüzdesi ve döngü günü görünür. Yeni ayın gerçekleştiği yerel takvim günü 1. gün sayılır. Hava ekranı açıkken aynı hava konumuyla Open-Meteo Marine sorgulanır. En fazla 20 km uzaktaki model noktasının saatlik deniz seviyesinden gelecek 24 saat için yüksek ve alçak su saatleri tahmin edilir. Yükseklikler küresel ortalamaya göredir. Hava etkilerini de içerir ve seyir için uygun değildir.
+
+**Bilekliğe özet bildirimi gönder** tek bir bildirim gönderir. Bu işlem otomatik değildir. Bilekliğin kendi hava kartında ay yüzdesi ve gününün çıkması cihazda doğrulanmalıdır. **Bileklik tahmin ayrıntıları** son gönderimdeki alanları ve tam ay bilgisi olan gün sayısını gösterir. Dolu gelgit paketinin biçimi bilinmediğinden yerleşik gelgit kartına veri yazılmaz.
+
+**Band → Weather → Moon and tides** shows estimated illumination at the report time and counts the local calendar date of the new moon as day one. While viewing Weather, Open-Meteo Marine receives the same weather location. The app estimates the next 24 hours of highs and lows from hourly sea levels within 20 km. Heights relative to global mean sea level include weather effects. Do not use for navigation.
+
+**Send summary as a notification** sends one optional notification. Check the native moon card separately. **Band forecast details** shows field IDs and the number of complete lunar records. The native tide card still lacks a verified nonempty packet layout.
+
+[Open-Meteo Marine](https://open-meteo.com/en/docs/marine-weather-api) · [USNO phase reference](https://aa.usno.navy.mil/calculated/moon/phases?year=2026)
+
 ## Beta 47
 
 - **Bileklik → Hava durumu → Hava raporları** varsayılan olarak açık. Kapatınca hava için otomatik konum ve tahmin sorguları durur. Bileklik destekliyorsa uygulama kapalı raporları, konum sorunlarını ve güncel önbellek bulunmayan ağ hatalarını `0F/0C` ile bildirir. Şehir tercihi korunur.

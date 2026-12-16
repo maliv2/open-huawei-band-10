@@ -604,6 +604,7 @@ extension DirectBand {
     _ forecast: Forecast, city: City, updatedAt: UInt32? = nil, fromBand: Bool = false
   ) -> Task<Void, Never>? {
     run(context: .weather) { job in
+      self.weatherPacketDetails = ""
       let ids = try await job.commands(15, [1, 2, 5, 6, 8, 9, 10, 11])
       guard ids.contains(1), ids.contains(2) else { throw BandError.unsupported }
       // 0F/05 changes the display unit. A wrist refresh should preserve it.
@@ -637,12 +638,20 @@ extension DirectBand {
           if ids.contains(8) {
             if sky == nil && ids.contains(10) {
               let flags = try? await job.ask(15, 10, [1, 0])
-              sky = Wire.integer(flags?[1]) ?? 0
+              sky = Wire.integer(flags?[1])
             }
             try job.ensureActive()
             let future = try forecast.forecastPacket(
               basic: basic, extended: ext, sky: sky ?? 0, capabilities: capabilities, location: city)
             _ = try await job.ask(15, 8, future)
+            let entries = try Wire.entries(Wire.fields(future)[0x90] ?? [])
+            let days = try entries.map { try Wire.fields($0.1) }
+            let tags = days.first?.keys.sorted().map { String(format: "%02X", $0) } ?? []
+            let complete = days.filter { $0[26] != nil && $0[27] != nil && $0[30] != nil }.count
+            self.weatherPacketDetails = String(
+              format: "0F/0A %@ · 0F/08 %d B\n91 [%@]\n1A+1B+1E %d/%d",
+              sky.map { String(format: "%08X", $0) } ?? "—", future.count,
+              tags.joined(separator: ","), complete, days.count)
             if ids.contains(11) {
               _ = try? await job.ask(15, 11, [0x81, 0])
               try job.ensureActive()

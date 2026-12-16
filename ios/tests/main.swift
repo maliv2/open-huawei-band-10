@@ -681,7 +681,12 @@ do {
   let hours = try Wire.entries(future[129]!)
   check(hours.count == 2)
   let h = try Wire.fields(hours[0].1)
-  check(h[6] == [23] && h[7] == [5] && h[3] == Wire.big(day))
+  check(h[6] == nil && h[7] == nil && h[3] == Wire.big(day))
+  let extendedPacket = try f.forecastPacket(
+    basic: 255, extended: 7, sky: 0, capabilities: bits, location: city)
+  let extendedHours = try Wire.entries(Wire.fields(extendedPacket)[129]!)
+  let extendedHour = try Wire.fields(extendedHours[0].1)
+  check(extendedHour[6] == [23] && extendedHour[7] == [5])
   check(try Wire.fields(hours[1].1)[7] == nil)
   let d = try Wire.fields(Wire.fields(future[144]!)[145]!)
   check(
@@ -719,6 +724,7 @@ do {
   await target.weather(f, city: city, fromBand: true)?.value
   check(target.progress.contains("Forecast sent"))
   check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 6, 1, 10, 8, 11])
+  check(target.weatherPacketDetails.contains("1A+1B+1E 1/1"))
   target.sent = []
   target.respond = { service, cmd, _ in
     if service == 1 && cmd == 3 {
@@ -731,6 +737,54 @@ do {
   await target.weather(f, city: city, fromBand: true)?.value
   check(target.progress.contains("Current weather sent"))
   check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 1])
+}
+do {
+  // USNO primary phases for December 2026, and day nine in UTC+3.
+  check(Lunar.details(1796777520).illumination <= 1)
+  check(abs(Lunar.details(1797486120).illumination - 50) <= 1)
+  check(Lunar.details(1798075680).illumination >= 99)
+  check(abs(Lunar.details(1798657140).illumination - 50) <= 1)
+  check(Lunar.details(1797458400, offset: 10800).day == 9)
+  check(Lunar.details(1797458400, offset: 0).day == 8)
+  let city = City.nearby(latitude: 50.82, longitude: -0.14)
+  let times = (0..<10).map { $0 * 3600 }
+  let levels: [Double?] = [0, 1, 2, 2, 1, 0, -1, 0, 1, 2]
+  let sea = MarineReport(latitude: 50.79, longitude: -0.12,
+                         hourly: .init(time: times, sea_level_height_msl: levels))
+  let turns = sea.turns(near: city, after: 0)
+  check(turns.map { $0.time } == [7200, 21600] && turns.map { $0.high } == [true, false])
+  check(sea.turns(near: city, after: 9000).count == 1)
+  check(sea.turns(near: .nearby(latitude: 52, longitude: 0), after: 0).isEmpty)
+  let missing = MarineReport(latitude: 50.79, longitude: -0.12,
+    hourly: .init(time: times, sea_level_height_msl: [0, 1, 2, 2, nil, 0, -1, 0, 1, 2]))
+  check(missing.turns(near: city, after: 0).isEmpty)
+
+  // Match the decrypted Band 10 0F/08 schema on eight complete days.
+  let base = 1797465600
+  let start = (0..<31).map { base + $0 * 86400 }.first { start in
+    (0..<8).allSatisfy { i in
+      let (rise, set) = Lunar.events(start + i * 86400, city)
+      return rise != nil && set != nil
+    }
+  }!
+  let days = (0..<8).map { UInt32(start + $0 * 86400) }
+  let forecast = Forecast(
+    current: .init(time: days[0], temperature_2m: 10, weather_code: 1),
+    hourly: .init(time: (0..<24).map { UInt32(start + $0 * 3600) },
+      temperature_2m: Array(repeating: 10, count: 24), weather_code: Array(repeating: 1, count: 24),
+      uv_index: Array(repeating: 1, count: 24)),
+    daily: .init(time: days, sunrise: days.map { $0 + 20000 }, sunset: days.map { $0 + 60000 },
+      temperature_2m_min: Array(repeating: 5, count: 8), temperature_2m_max: Array(repeating: 12, count: 8),
+      weather_code: Array(repeating: 1, count: 8)))
+  let packet = try forecast.forecastPacket(
+    basic: 255, extended: 7, sky: 3, capabilities: Bytes(repeating: 255, count: 25), location: city)
+  check(packet.count == 694)
+  let outer = try Wire.fields(packet)
+  check(outer[129]?.count == 336 && outer[144]?.count == 352)
+  for (tag, daily) in try Wire.entries(outer[144]!) {
+    check(tag == 145 && daily.count == 42)
+    check(try Wire.entries(daily).map { $0.0 } == [18, 19, 20, 21, 22, 23, 26, 27, 30])
+  }
 }
 print("Weather refresh, capabilities, air quality, UV, solar and lunar fields passed")
 

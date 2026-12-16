@@ -150,3 +150,11 @@ Beta 45'te ön planda GPS simgesi görüldü. Kilitli denemede Bluetooth isteği
 
 1. **PhoneInfo tekrarı.** Beta 45'te altı 01/10 yanıtı, Beta 46'da görünen bölümde birden fazla 90 B yanıt ve başarı kodları var. Resmî olağan oturumda iki 179 B yanıt var. Beta 46 ekranı oturumun başını içermiyor. Sonraki onaylı testte baştan itibaren istekleri ve durum yanıtlarını ayrı say. Alan kimliklerini karşılaştır. Tekrarın nedeni bilinmiyor.
 2. **18/03 sıklığı.** Beta 46 hazırlık örneğinde iki gönderim arası 5,8 sn. Resmî uygulamada yaklaşık 1 sn. Tanılama listesi dolunca eski 18/03 satırlarını önce eliyor. İki görünür satır gerçek gönderim sıklığını kanıtlamıyor. Sonraki onaylı testte hareketli ve hareketsiz durumda iOS konum bildirimlerini, filtreyi geçen örnekleri, gönderim ve onay sayılarını ayrı ölç. Koordinat saklama. Ölçümden önce gönderim zamanlamasını değiştirme.
+
+## 17 Aralık 2026 · Beta 47 ve Beta 48 hava durumu
+
+Beta 47'de kullanıcı hava raporlarını kapatıp açmanın gerçek bileklikte çalıştığını doğruladı. Ay evresi vardı, aydınlanma yüzdesi, döngü günü ve gelgit görünmüyordu.
+
+Resmî uygulamanın W03.1 gözleminde ay ışığı ve döngünün 9. günü görüldü. Ayrı HWAesGcm örneğinde 0F/08 şeması 694 B. 81 içindeki 24×82(12) saat kaydı 03/04/05, 90 içindeki 8×91(42) gün kaydı 12/13/14/15/16/17/1A/1B/1E içeriyor. Ay yüzdesi ve gününe özel ek alan yok. Bilekliğin bunları tarih ve ay alanlarından türettiği önceki yorum, yalnızca alan uzunluklarının tutulduğu bu kayıttan kesinleştirilemez. 0F/01 içinde 0D:4 anlamı bilinmiyor. 17 adet TX 0F/0B başlığı 49 B, şifresi çözülen örnek 81:0. Dolu kıyı kaydı yok.
+
+Beta 48 saatlik paketleri güneş ve ay desteklendiğinde 03/04/05 ile sınırlar. 24 saat ve sekiz günlük tüm olaylar varsa sentetik test 694 B üretir. Ayın doğmadığı veya batmadığı bir gün için saat uydurulmaz. Bileklikten yenileme sonrasında 0F/0A, 0F/08 uzunluğu, 91 alanları ve 1A+1B+1E sayısını kontrol et. Yerleşik gösterimi özet bildiriminden ayrı doğrula. Yeni cihaz kaydı veya eşleşme geçişi için Mali'nin onayını bekle.
