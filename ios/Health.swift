@@ -567,14 +567,21 @@ struct Forecast: Codable {
     city: String, basic: Int, extended: Int, sky: Int = 0, capabilities: Bytes = [],
     location: City? = nil, updatedAt: UInt32? = nil
   ) throws -> (Bytes, Bytes) {
+    let now = try currentPacket(
+      city: city, basic: basic, extended: extended, capabilities: capabilities, updatedAt: updatedAt)
+    return (now, try forecastPacket(
+      basic: basic, extended: extended, sky: sky, capabilities: capabilities, location: location))
+  }
+
+  func currentPacket(
+    city: String, basic: Int, extended: Int, capabilities: Bytes, updatedAt: UInt32?
+  ) throws -> Bytes {
     guard valid, city.utf8.count <= 120 else { throw BandError.packet }
     func has(_ bit: Int) -> Bool {
       capabilities.indices.contains(bit / 8) && (capabilities[bit / 8] & (1 << (bit % 8))) != 0
     }
     let detailed = has(192)
     var now = Bytes()
-    var hours = Bytes()
-    var days = Bytes()
     var conditions: Bytes = extended & 4 != 0 ? [2, 1, icon(current.weather_code)] : []
     var wind = Bytes()
     let kmh = current.wind_speed_10m.flatMap {
@@ -617,6 +624,16 @@ struct Forecast: Codable {
       }
     }
     guard !now.isEmpty else { throw BandError.unsupported }
+    return now
+  }
+
+  func forecastPacket(
+    basic: Int, extended: Int, sky: Int, capabilities: Bytes, location: City?
+  ) throws -> Bytes {
+    guard valid else { throw BandError.packet }
+    let detailed = capabilities.indices.contains(24) && capabilities[24] & 1 != 0
+    var hours = Bytes()
+    var days = Bytes()
     for i in hourly.time.indices.filter({ hourly.time[$0] >= startHour }).prefix(24) {
       var h = Wire.tlv(3, Wire.big(hourly.time[i]))
       if extended & 4 != 0 { h += [4, 1, icon(hourly.weather_code[i])] }
@@ -654,7 +671,7 @@ struct Forecast: Codable {
       if sky & 2 != 0 { d += [30, 1, Lunar.phase(day + 43200)] }
       days += Wire.tlv(145, d)
     }
-    return (now, (hours.isEmpty ? [] : Wire.tlv(129, hours)) + Wire.tlv(144, days))
+    return (hours.isEmpty ? [] : Wire.tlv(129, hours)) + Wire.tlv(144, days)
   }
 }
 

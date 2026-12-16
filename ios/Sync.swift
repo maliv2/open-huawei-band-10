@@ -537,43 +537,54 @@ extension BandSync {
 }
 
 extension DirectBand {
-  @discardableResult func weather(_ forecast: Forecast, city: City, updatedAt: UInt32? = nil)
-    -> Task<Void, Never>?
-  {
+  @discardableResult func weather(
+    _ forecast: Forecast, city: City, updatedAt: UInt32? = nil, fromBand: Bool = false
+  ) -> Task<Void, Never>? {
     run(context: .weather) { job in
       let ids = try await job.commands(15, [1, 2, 5, 6, 8, 9, 10])
       guard ids.contains(1), ids.contains(2) else { throw BandError.unsupported }
-      if ids.contains(9) { _ = try await job.ask(15, 9, [1, 1, 3]) }
-      if ids.contains(5) { _ = try await job.ask(15, 5, [1, 1, 0]) }
+      // 0F/05 changes the display unit. A wrist refresh should preserve it.
+      if !fromBand {
+        if ids.contains(9) { _ = try await job.ask(15, 9, [1, 1, 3]) }
+        if ids.contains(5) { _ = try await job.ask(15, 5, [1, 1, 0]) }
+      }
       let fields = try await job.ask(15, 2, [1, 0])
       guard let basic = Wire.integer(fields[1]) else { throw BandError.packet }
       var ext = 0
       if ids.contains(6) { ext = try await Wire.integer(job.ask(15, 6, [1, 0])[1]) ?? 0 }
-      var sky = 0
-      if ids.contains(10), let flags = try? await job.ask(15, 10, [1, 0]) {
-        sky = Wire.integer(flags[1]) ?? 0
+      // Reuse the session capabilities for a wrist request. Keep the manual
+      // city-change retries separate from the single iOS refresh sequence.
+      var capabilities = self.deviceCapabilities
+      if !fromBand, let expanded = try? await job.ask(1, 55, [1, 0]), let bits = expanded[1] {
+        capabilities = bits
       }
-      try job.ensureActive()
-      let expanded = try? await job.ask(1, 55, [1, 0])
-      try job.ensureActive()
-      // Same spacing as Linux CITY_SEND_DELAYS. Reuse the downloaded observation.
-      var accepted = 0
-      for (index, delay) in [0, 2, 5].enumerated() {
-        if delay > 0 { try await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000) }
+      var sky: Int?
+      var accepted = false
+      let delays: [UInt64] = fromBand ? [0] : [0, 2, 5]
+      for (index, delay) in delays.enumerated() {
+        if delay > 0 { try await Task.sleep(nanoseconds: delay * 1_000_000_000) }
         try job.ensureActive()
-        self.progress = city.name + " · " + label("Sending", "Gönderiliyor") + " \(index + 1)/3"
+        self.progress = city.name + " · " + label("Sending", "Gönderiliyor")
+          + " \(index + 1)/\(delays.count)"
         let stamp = updatedAt.map { _ in UInt32(Date().timeIntervalSince1970) }
-        let (current, future) = try forecast.packets(
-          city: city.name, basic: basic, extended: ext, sky: sky,
-          capabilities: expanded?[1] ?? self.deviceCapabilities, location: city, updatedAt: stamp
-        )
+        let current = try forecast.currentPacket(
+          city: city.name, basic: basic, extended: ext, capabilities: capabilities, updatedAt: stamp)
         do {
           _ = try await job.ask(15, 1, current)
-          if ids.contains(8) { _ = try await job.ask(15, 8, future) }
-          accepted += 1
+          if ids.contains(8) {
+            if sky == nil && ids.contains(10) {
+              let flags = try? await job.ask(15, 10, [1, 0])
+              sky = Wire.integer(flags?[1]) ?? 0
+            }
+            try job.ensureActive()
+            let future = try forecast.forecastPacket(
+              basic: basic, extended: ext, sky: sky ?? 0, capabilities: capabilities, location: city)
+            _ = try await job.ask(15, 8, future)
+          }
+          accepted = true
         } catch {
           try job.ensureActive()
-          if index == 2 && accepted == 0 { throw error }
+          if index == delays.count - 1 && !accepted { throw error }
         }
       }
       return city.name + " · "

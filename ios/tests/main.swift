@@ -608,6 +608,23 @@ do {
   check(target.progress.contains("Forecast sent"))
   check(target.sent.filter { $0.0 == 15 && ($0.1 == 1 || $0.1 == 8) }.map { $0.1 }
         == [1, 8, 1, 8, 1, 8])
+  target.deviceCapabilities = bits
+  target.sent = []
+  await target.weather(f, city: city, fromBand: true)?.value
+  check(target.progress.contains("Forecast sent"))
+  check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 6, 1, 10, 8])
+  target.sent = []
+  target.respond = { service, cmd, _ in
+    if service == 1 && cmd == 3 {
+      return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 1, 0, 0, 1, 1])))]
+    }
+    if service == 15 && cmd == 2 { return [(2, [1, 1, 32])] }
+    if service == 15 && cmd == 1 { return [(1, Wire.ok)] }
+    throw BandError.packet
+  }
+  await target.weather(f, city: city, fromBand: true)?.value
+  check(target.progress.contains("Current weather sent"))
+  check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 1])
 }
 print("Weather refresh, capabilities, air quality, UV, solar and lunar fields passed")
 

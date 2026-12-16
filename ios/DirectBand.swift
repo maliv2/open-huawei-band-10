@@ -852,7 +852,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       if !reply.isEmpty { try send(1, 0x10, reply) }
     case (15, 4) where confirmed:
       switch WeatherEvent.parse(f) {
-      case .refresh: requestBandWeather()
+      case .refresh: requestBandWeather(fromBand: true)
       case .acknowledge: try send(15, 4, WeatherEvent.ack, clear: true)
       case .ignore: break
       }
@@ -926,7 +926,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private var weatherJob: Task<Void, Never>?
   private var weatherRequested = false
   private var lastWeatherRequest: TimeInterval?
-  private func requestBandWeather() {
+  private func requestBandWeather(fromBand: Bool = false) {
     if weatherBusy {
       weatherRequested = true
       return
@@ -934,7 +934,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     let now = ProcessInfo.processInfo.systemUptime
     if let lastWeatherRequest, now - lastWeatherRequest < 30 { return }
     lastWeatherRequest = now
-    refreshWeather(send: true)
+    refreshWeather(send: true, fromBand: fromBand)
   }
 
   func stopPCWeather() {
@@ -945,7 +945,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     if working && context == .weather { interrupt() }
   }
 
-  func refreshWeather(_ selection: City? = nil, send: Bool) {
+  func refreshWeather(_ selection: City? = nil, send: Bool, fromBand: Bool = false) {
     let defaults = UserDefaults.standard
     let fixed = defaults.bool(forKey: "fixedWeather")
     if fixed, let selection {
@@ -1024,7 +1024,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       }
       guard !Task.isCancelled, self.preferenceID == source, item.fresh else { return }
       self.weatherRequested = false
-      await self.weather(item.forecast, city: item.city, updatedAt: update)?.value
+      await self.weather(item.forecast, city: item.city, updatedAt: update, fromBand: fromBand)?.value
     }
   }
 
