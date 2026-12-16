@@ -157,6 +157,19 @@ impl Bar {
         self.publish();
     }
 
+    pub fn measuring(&self) -> bool {
+        self.active.get().is_some()
+    }
+
+    pub fn finish_phone(&self, reading: Option<(i64, u8)>) {
+        if let (Some(key), Some((stamp, n))) = (self.active.get(), reading)
+            && let Some(time) = Local.timestamp_opt(stamp, 0).single()
+        {
+            self.readings.borrow_mut()[key] = json!([n, time.format("%Y-%m-%d %H:%M").to_string()]);
+        }
+        self.finish(reading.is_some());
+    }
+
     pub fn finish(&self, success: bool) {
         if let Some(key) = self.active.take() {
             self.result.set(Some((key, success, Instant::now())));
@@ -268,6 +281,19 @@ mod tests {
         assert_eq!(bar.battery.get(), None);
         assert_eq!(bar.pending.get(), None);
         assert_eq!(bar.result.get(), None);
+    }
+
+    #[test]
+    fn phone_result_replaces_old_value_before_finishing() {
+        let bar = Bar::default();
+        bar.start("heart");
+        bar.finish_phone(Some((1700000000, 78)));
+        assert!(!bar.measuring());
+        assert_eq!(bar.readings.borrow()["heart"][0], 78);
+        bar.start("heart");
+        bar.finish_phone(None);
+        assert_eq!(bar.readings.borrow()["heart"][0], 78);
+        assert_eq!(bar.action_label("heart"), Some(tr!("Failed", "Başarısız")));
     }
 
     #[test]

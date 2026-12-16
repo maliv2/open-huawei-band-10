@@ -225,7 +225,7 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
         }
         let offline = ui.phone.borrow().as_ref().is_some_and(|link| {
             let s = link.state.lock().unwrap();
-            s.remembered && !s.online()
+            s.remembered && !s.online() && !s.measuring()
         });
         if offline && let Some(mut link) = ui.phone.take() {
             link.set_active(false);
@@ -272,13 +272,23 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
             ));
             let waiting = s.waiting();
             let ready = s.ready();
+            if waiting && s.measuring() {
+                if !s.online() {
+                    ui.measurement.set_text(tr!(
+                        "Waiting for iPhone. Keep Open Band 10 open.",
+                        "iPhone bekleniyor. Open Band 10’u açık tut."
+                    ));
+                } else if !s.message.is_empty() {
+                    ui.measurement.set_text(&s.message);
+                }
+            }
             ui.bar.phone_connected.set(ready);
             let level = s.battery.filter(|_| ready);
             if ui.bar.battery.replace(level) != level {
                 dashboard::update_battery(&ui.battery, level);
             }
             if !waiting && ui.device_busy.replace(false) {
-                ui.bar.finish(s.live_reading);
+                ui.bar.finish_phone(s.live_reading);
                 ui.status.set_text(&s.message);
                 ui.measurement.set_text(&s.message);
             }
@@ -341,7 +351,6 @@ pub(super) fn begin(ui: &Ui, mut link: crate::companion::Session) {
     ui.devices.set_visible(false);
     ui.watchfaces.set_sensitive(false);
     ui.set_sync_sensitive(false);
-    ui.measurement.set_text("");
     ui.bar.clear_requests();
     ui.bar.battery.set(None);
     dashboard::update_battery(&ui.battery, None);
@@ -351,12 +360,18 @@ pub(super) fn begin(ui: &Ui, mut link: crate::companion::Session) {
 
 fn end(ui: &Rc<Ui>) {
     ui.device_busy.set(false);
-    ui.bar.finish(false);
+    let interrupted = ui.bar.measuring();
     ui.bar.clear_requests();
+    ui.bar.finish(false);
     ui.bar.phone_connected.set(false);
     ui.bar.battery.set(None);
     dashboard::update_battery(&ui.battery, None);
-    ui.measurement.set_text("");
+    if interrupted {
+        ui.measurement.set_text(tr!(
+            "iPhone disconnected during measurement.",
+            "Ölçüm sırasında iPhone bağlantısı kesildi."
+        ));
+    }
     ui.status.set_text(tr!("Session ended", "Oturum sona erdi"));
     clear(&ui.phone_features);
     ui.devices.set_visible(true);

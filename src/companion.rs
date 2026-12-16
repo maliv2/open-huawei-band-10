@@ -300,7 +300,7 @@ pub struct State {
     pub message: String,
     pub options: BTreeMap<String, bool>,
     pub categories: bool,
-    pub live_reading: bool,
+    pub live_reading: Option<(i64, u8)>,
     client: Option<String>,
     pub remembered: bool,
     address: Option<Ipv4Addr>,
@@ -326,19 +326,31 @@ impl State {
         {
             return false;
         }
-        self.live_reading = false;
+        self.live_reading = None;
         self.next += 1;
         self.pending = Some((
             self.next,
             action.into(),
             chrono::Utc::now().timestamp() + 90,
         ));
-        self.message = tr!("Waiting for iPhone…", "iPhone bekleniyor…").into();
+        self.message = match action {
+            "pulse" => tr!("Measuring heart rate…", "Nabız ölçülüyor…"),
+            "stress" => tr!("Measuring stress…", "Stres ölçülüyor…"),
+            _ => tr!("Waiting for iPhone…", "iPhone bekleniyor…"),
+        }
+        .into();
         true
     }
     pub fn cancel(&mut self) {
         self.pending = None;
         self.message = tr!("Cancelled", "İptal edildi").into();
+    }
+    // The foreground phone may briefly stop polling while the band is measuring.
+    // Keep the existing request alive to its original deadline, without issuing a second one.
+    pub fn measuring(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|(_, action, _)| matches!(action.as_str(), "pulse" | "stress"))
     }
     pub fn waiting(&mut self) -> bool {
         if self
@@ -346,8 +358,16 @@ impl State {
             .as_ref()
             .is_some_and(|p| p.2 <= chrono::Utc::now().timestamp())
         {
+            self.message = if self.measuring() {
+                tr!(
+                    "No result received. Keep Open Band 10 in the foreground and try again.",
+                    "Ölçüm sonucu alınamadı. Open Band 10’u ön planda tutup tekrar dene."
+                )
+            } else {
+                tr!("Request expired", "İsteğin süresi doldu")
+            }
+            .into();
             self.pending = None;
-            self.message = tr!("Request expired", "İsteğin süresi doldu").into();
         }
         self.pending.is_some()
     }
@@ -370,8 +390,37 @@ impl State {
             && let Some((id, action, expires)) = &self.pending
         {
             if *id == req.done {
-                self.live_reading = req.live_reading.unwrap_or(false);
-                self.message = req.message.chars().take(180).collect();
+                if self.measuring() && req.live_reading == Some(true) {
+                    // The completion acknowledgement and archive batch may be separate polls.
+                    // Tag 200 is set only on new manual readings by DirectBand.measure.
+                    let range = if action == "pulse" { 30..=220 } else { 1..=99 };
+                    let sample = req
+                        .rows
+                        .iter()
+                        .filter(|r| {
+                            !r.imported
+                                && r.kind == *action
+                                && r.details.get(&200) == Some(&1)
+                                && (req.from..req.to).contains(&r.start)
+                                && (*expires - 90..=*expires).contains(&r.start)
+                                && range.contains(&r.value)
+                        })
+                        .max_by_key(|r| r.start);
+                    let Some(sample) = sample else {
+                        self.message =
+                            tr!("Waiting for the saved reading…", "Ölçüm sonucu bekleniyor…")
+                                .into();
+                        return;
+                    };
+                    self.live_reading = Some((sample.start, sample.value as u8));
+                    self.message = if action == "pulse" {
+                        tr_format!("Heart rate · {} bpm", "Nabız · {} bpm", sample.value)
+                    } else {
+                        tr_format!("Estimated stress · {}", "Tahmini stres · {}", sample.value)
+                    };
+                } else {
+                    self.message = req.message.chars().take(180).collect();
+                }
                 self.pending = None;
             } else if !self.connected
                 || !self.control
@@ -766,9 +815,35 @@ mod tests {
         assert!(s.queue("pulse"));
         s.handle(poll(1), &mut reply);
         assert_eq!(reply.action, "pulse");
-        assert!(!s.live_reading);
-        s.handle(poll(2), &mut reply);
-        assert!(!s.waiting() && s.live_reading);
+        assert!(s.live_reading.is_none());
+        let mut ack = Reply::default();
+        s.handle(poll(2), &mut ack);
+        assert!(s.waiting() && s.live_reading.is_none() && ack.id == 0);
+        s.seen = Some(Instant::now() - Duration::from_secs(14));
+        assert!(!s.online() && s.measuring() && s.waiting());
+        let mut batch: Request = poll(2);
+        let now = chrono::Utc::now().timestamp();
+        batch.from = now - 3600;
+        batch.to = now + 1;
+        let mut row = sample("pulse", 73);
+        row.start = now - 200;
+        row.details.insert(200, 1);
+        batch.rows.push(row.clone());
+        row.start = now;
+        row.details.clear();
+        batch.rows.push(row);
+        s.handle(batch, &mut ack);
+        assert!(s.waiting() && s.live_reading.is_none());
+        let mut batch: Request = poll(2);
+        batch.from = now - 3600;
+        batch.to = now + 1;
+        let mut row = sample("pulse", 74);
+        row.start = now;
+        row.details.insert(200, 1);
+        batch.rows.push(row);
+        s.handle(batch, &mut ack);
+        assert!(!s.waiting() && s.live_reading == Some((now, 74)));
+        assert!(s.message.contains("74 bpm"));
         s.stopped = true;
         assert!(!s.queue("stress"));
     }

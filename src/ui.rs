@@ -1545,7 +1545,6 @@ fn scan(ui: &Rc<Ui>) {
         retry.remove();
     }
     ui.bar.reset_target();
-    ui.measurement.set_text("");
     dashboard::update_battery(&ui.battery, None);
     ui.sync_target.replace(None);
     clear(&ui.watchfaces);
