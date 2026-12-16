@@ -17,6 +17,12 @@ class Metadata(unittest.TestCase):
                      ["other", 1, 1, 9], ["RX", 1, 1, 65535], None):
             self.assertIsNone(record.event(data))
 
+    def test_weather_status(self):
+        self.assertEqual(record.weather_status(["status", 8, 100000]), "0F/08 0x000186A0")
+        for data in (["status", 2, 100000], ["status", 1, -1], ["status", 8, "raw"],
+                     ["status", 8, 0, "extra"], ["status", True, 10]):
+            self.assertIsNone(record.weather_status(data))
+
     def test_report(self):
         out = StringIO()
         with redirect_stdout(out):
@@ -24,6 +30,14 @@ class Metadata(unittest.TestCase):
                            "3\tM02.1\tRESULT\tok", "4\tM02.1\tBLE\tRX raw",
                            "5\tM02.2\tRESULT\tskip"])
         self.assertEqual(out.getvalue(), "IDLE ? TX 01/08 ×1\nM02.1 ok TX 01/08 ×1*\nM02.2 skip —\n")
+
+    def test_weather_ack_is_not_a_display_confirmation(self):
+        out = StringIO()
+        with redirect_stdout(out):
+            record.report(["10\tW03.0\tSTATUS\t0F/08 0x000186A0",
+                           "11\tW03.0\tSTATUS\t18/03 0x000186A0",
+                           "12\tW03.0\tRESULT\tno"])
+        self.assertEqual(out.getvalue(), "W03.0 no 0F/08 0x000186A0 ×1\n")
 
     def test_legacy(self):
         out = StringIO()

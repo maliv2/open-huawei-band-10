@@ -26,7 +26,15 @@ function observe(ObjC) {
       const width = bytes.add(3).readU8() === 0 ? 6 : 7;
       if (n < width) return;
       const result = header(new Uint8Array(bytes.readByteArray(width)));
-      if (result) send([direction, ...result]);
+      if (!result) return;
+      send([direction, ...result]);
+      // Only the clear, single 7F/04 result TLV on fixed-size weather replies.
+      if (direction === "RX" && width === 6 && n === 14 && result[2] === 14 &&
+          result[0] === 15 && [1, 5, 8, 9, 11, 12].includes(result[1]) &&
+          bytes.add(6).readU8() === 127 && bytes.add(7).readU8() === 4) {
+        const code = new DataView(bytes.add(8).readByteArray(4)).getUint32(0);
+        send(["status", result[1], code]);
+      }
     } catch (_) { send(["error"]); }
   }
   Interceptor.attach(ObjC.classes.CBPeripheral["- writeValue:forCharacteristic:type:"].implementation, {

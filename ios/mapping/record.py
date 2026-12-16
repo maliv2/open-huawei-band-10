@@ -33,6 +33,14 @@ def event(data):
     return f"{direction} {service:02X}/{cmd:02X} {size}"
 
 
+def weather_status(data):
+    if (isinstance(data, list) and len(data) == 3 and data[0] == "status"
+            and type(data[1]) is int and data[1] in (1, 5, 8, 9, 11, 12)
+            and type(data[2]) is int and 0 <= data[2] <= 0xffffffff):
+        return f"0F/{data[1]:02X} 0x{data[2]:08X}"
+    return None
+
+
 def legacy(lines):
     # Only match headers, never decode or echo log bodies.
     counts = Counter()
@@ -64,6 +72,8 @@ def report(lines):
         row = rows.setdefault(key, {"counts": Counter(), "result": "?"})
         if kind == "RESULT" and value in {"ok", "no", "partial", "skip", "unknown"}:
             row["result"] = value
+        elif kind == "STATUS" and re.fullmatch(r"0F/0[1589BC] 0x[0-9A-F]{8}", value):
+            row["counts"][value] += 1
         elif kind == "BLE" and re.fullmatch(r"(TX|RX) [0-9A-F]{2}/[0-9A-F]{2} [0-9]{1,5}", value):
             row["counts"][value.rsplit(" ", 1)[0]] += 1
     idle = set(rows.get("IDLE", {}).get("counts", {}))
@@ -73,21 +83,28 @@ def report(lines):
         print(key, row["result"], ", ".join(commands) or "—")
 
 
-def live(steps):
+def live(steps, baseline=30, tunnel=False):
     import frida
     import frida_tools
     import subprocess
-    # This workflow is restricted to the lab SE, never choose between phones.
-    devices = subprocess.check_output(["idevice_id", "-l"], stderr=subprocess.DEVNULL).splitlines()
-    if len(devices) != 1:
-        raise RuntimeError()
-    def info(key):
-        return subprocess.check_output(["ideviceinfo", "-k", key], stderr=subprocess.DEVNULL).strip()
-    if info("ProductVersion") != b"17.6.1" or info("ProductType") not in (b"iPhone12,8", b"iPhone14,6"):
-        raise RuntimeError()
-    device = frida.get_device(devices[0].decode(), timeout=4)
-    if device.type != "usb":
-        raise RuntimeError()
+    if tunnel:
+        # Only the local end of the verified SSH session, never a LAN Frida listener.
+        device = frida.get_device_manager().add_remote_device("127.0.0.1:37142")
+        params = device.query_system_parameters()
+        if params.get("os", {}).get("version") != "17.6.1" or params.get("platform") != "darwin":
+            raise RuntimeError()
+    else:
+        # This workflow is restricted to the lab SE, never choose between phones.
+        devices = subprocess.check_output(["idevice_id", "-l"], stderr=subprocess.DEVNULL).splitlines()
+        if len(devices) != 1:
+            raise RuntimeError()
+        def info(key):
+            return subprocess.check_output(["ideviceinfo", "-k", key], stderr=subprocess.DEVNULL).strip()
+        if info("ProductVersion") != b"17.6.1" or info("ProductType") not in (b"iPhone12,8", b"iPhone14,6"):
+            raise RuntimeError()
+        device = frida.get_device(devices[0].decode(), timeout=4)
+        if device.type != "usb":
+            raise RuntimeError()
     apps = [a for a in device.enumerate_applications() if a.identifier == "com.aspiegel.health" and a.pid]
     if len(apps) != 1:
         raise RuntimeError()
@@ -114,6 +131,12 @@ def live(steps):
             if data == ["ready"]:
                 ready.set()
                 return
+            status = weather_status(data)
+            if status:
+                with lock:
+                    if not f.closed:
+                        write("STATUS", status)
+                return
             item = event(data)
             if not item:
                 failed.set()
@@ -124,15 +147,15 @@ def live(steps):
                     write("BLE", item)
         session = device.attach(apps[0].pid)
         try:
-            session.on("detached", lambda *_: failed.set())
+            session.on("detached", lambda reason, crash: failed.set())
             script = session.create_script(source)
             script.on("message", receive)
             script.load()
             if not ready.wait(5) or failed.is_set():
                 raise RuntimeError()
             print("Kayıt", path)
-            print("Önce 30 sn dokunma.")
-            if failed.wait(30):
+            print(f"Önce {baseline} sn dokunma.")
+            if failed.wait(baseline):
                 raise RuntimeError()
             for key, action in steps:
                 if failed.is_set():
@@ -172,6 +195,7 @@ def live(steps):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("section", nargs="?", default="B")
+    parser.add_argument("--tunnel", action="store_true")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--live", action="store_true")
     mode.add_argument("--legacy", type=Path)
@@ -185,18 +209,25 @@ def main():
         with args.legacy.open(errors="replace") as f:
             legacy(f)
         return
-    steps = [(f"{code}.{i}", action) for code, actions in plan().items()
+    rows = plan()
+    steps = [(f"{code}.{i}", action) for code, actions in rows.items()
              if code == args.section or code[0] == args.section
              for i, action in enumerate(actions, 1)]
+    if args.section == "quick":
+        steps = [(code + ".0", " / ".join(actions)) for code, actions in rows.items()
+                 if code[0] in "WM" and code != "M06"]
+    if args.section == "tour":
+        steps = [(code + ".0", " / ".join(rows[code]))
+                 for code in "M02 M03 D01 N04 A01 A02 F01 F02 F03 H01 H03 H05 N01 S01 G02 L01 R01".split()]
     if not steps:
-        parser.error("B W M N F A D H S G L R veya tek satır kodu")
+        parser.error("quick, tour, B W M N F A D H S G L R veya tek satır kodu")
     if args.live:
         try:
-            live(steps)
+            live(steps, 5 if args.section in ("quick", "tour") else 30, args.tunnel)
         except (KeyboardInterrupt, EOFError):
             raise SystemExit("Durduruldu.") from None
         except Exception as error:
-            raise SystemExit(f"Kayıt kesildi ({type(error).__name__}). SE, USB, Frida ve uygulamayı kontrol et.") from None
+            raise SystemExit(f"Kayıt kesildi ({type(error).__name__}). SE, USB veya SSH tüneli, Frida ve uygulamayı kontrol et.") from None
     else:
         for key, action in steps:
             print(key, action)

@@ -94,3 +94,43 @@ python3 -B ios/mapping/record.py --report target/band-map/run-123.tsv
 - İlk eski kayıt sayımında 78 farklı servis/komut çifti vardı. 0F/04 RX bir kez, 0F/0C TX ve RX ikişer kez görüldü. 25 servisi görünmedi. Bu kayıt belirli bir ayarı tek başına doğrulamaz.
 - Sonraki uyarlama için her adıma ait sonuç, iki yöndeki sıra, boşta farkı, tekrarlanabilirlik ve Swift karşılığını kaydet. Hava için Sync.swift ve Health.swift, müzik için DirectBand.swift, kurulum için BandWire.swift, ayarlar için Dashboard.swift ve Sync.swift, kadran ve alarm için Device.swift, veri aktarımı için Sync.swift ve Health.swift incelenecek. Destek bitini doğrula, sentetik test ekle, yeni sürümde aynı adımı dene. Başlıktan şifreli alanların değeri çıkarılamaz.
 - Referanslar [Huawei Band 10 Türkiye](https://consumer.huawei.com/tr/wearables/band10/), [Apple Media Service](https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleMediaService_Reference/Specification/Specification.html) ve [Apple Notification Center Service](https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleNotificationCenterServiceSpecification/Specification/Specification.html).
+
+### Hızlı tarama
+
+B kontrolünden sonra `quick --live` seçeneği W01–W05 ve M01–M05 satırlarını gruplar. 5 saniyelik kısa başlangıç örneği alır. Sonu .0 olan kayıtlar birden çok hareket içerebilir. Bu kayıtlar aday bulmak içindir. Tek bir komutu doğrulamak için ilgili satır koduyla ayrı adım kaydı al.
+
+### Wi-Fi kaydı
+
+SE'nin SSH ana bilgisayar anahtarını doğrula. Yalnızca yerel SSH tüneli hazırken `--live --tunnel` kullan. Araç tünelin bilgisayardaki 127.0.0.1:37142 ucunu kullanır. Frida'yı yerel ağa açma. USB varsayılan yöntemdir.
+
+### Band 10 ile ilk gözlemler
+
+| Koşul | Uygulama düzeyinde gözlenen sıra |
+|---|---|
+| Hava raporlarını kapatıp açma | Her iki geçişte TX 0F/0C (52), RX 0F/0C (14) |
+| Konum izni yokken hava ekranı | RX 0F/04 (53), 35 ms sonra TX 0F/0C (52), RX 0F/0C (14) |
+| İzin verildikten sonra hava ekranı | RX 0F/04 → TX 0F/02 → 06 → 01 → 0A → 08 → 0B. Her gönderim için aynı komuttan yanıt görüldü. Toplam 3489 ms. |
+
+Bu deneyde 0F/01 ve 0F/08 birer kez görüldü. 0F/0B ve 0F/0C içerikleri bilinmiyor. 0F/0C yalnızca bir açma kapama komutu olarak yorumlanamaz. Sayılar ölçüm sonucu veya başarı kodu değil, ilk çerçevenin bayt uzunluğudur.
+
+İkinci ve üçüncü denemede yalnızca bileklikte hava ekranı yeniden açıldı. İkinci deneme W05.0 etiketiyle kaydedildi, arka plan testi yapılmadı. Aynı sıra 2879 ve 2223 ms sürdü. İlkinde Weather unavailable, tekrarlarda Refreshing weather info görüldü. Üçüncü denemede 0F/01, 0F/08 ve 0F/0B için 0x000186A0 alındı. Bu yanıtlar tahminin görüntülendiğini kanıtlamıyor. Çalışan bir ekran örneği görmeden bu sırayı üretim koduna aktarma.
+
+Kayıt aracı artık 0F/01,05,08,09,0B,0C için yalnızca 14 baytlık açık yanıtın 7F/04 durum kodunu STATUS satırına ayrıca yazar. Diğer yanıtların içerikleri okunmaz.
+
+Mali Huawei Health'i kapatıp tekrar açınca veriler göründü. Yeniden açılışın kendisi kayıt dışında kaldı. Saatlik ve günlük tahmin ekranda doğrulandı. Hava ekranı tekrar açıldığında ön planda 3012 ms, arka planda 3121 ms içinde aynı sıra ve üç başarı kodu görüldü. Başarı kodu ile ekrandaki sonucu ayrı değerlendir. Birimi değiştirip geri alırken iki kez 0F/05 (50), 0x000186A0 yanıtı ve bileklikte birim değişimi doğrulandı. Birim baytlarının değerleri kaydedilmedi.
+
+`tour --live` seçeneği hızlı tarama için her özellik grubuna bir işaret koyar. Bir satırdaki her eylem yapılmış sayılmaz. Gerçekleştirilen eylemleri ve atlananları ayrıca not et.
+
+## iPhone SE · iOS 17.6.1 · canlı karşılaştırma
+
+Bu turda R01.0 işareti altında açık hava yürüyüşü hazırlığı ve ay kartı denendi. İç mekân yürüyüşü veya kaydedilmiş rota testi yapılmadı. D01.0 aralığında normal eşitleme görüldü. A01.0 ve M03.0 dâhil atlanan özellikleri bu tura dayanarak doğrulanmış sayma.
+
+| Özellik | Ekranda görülen | FE86 gözlemi ve sınır |
+|---|---|---|
+| YouTube | Duraklatma, oynatma ve iki yönde ses çalıştı. Huawei Health uygulama değiştiriciden kapatıldıktan sonra da aynı sonuç alındı. | İlk denemede servis 25 görülmedi. Kapalı uygulama denemesi gözlemsel. AMS veya HID ayrımı yapılamadı. Sonraki video denenmedi. |
+| Açık hava yürüyüşü | İki onaydan sonra simge ve konum görüldü. Telefon kilitliyken de konum bulundu. | Üç girişte RX 18/02 → TX 18/02 → TX 18/01 → RX 18/08 → RX 18/01 → TX ve RX 18/03. Çıkışlarda RX 18/02 ve RX 18/08. |
+| Ay ve gelgit | Ay bilgileri görüldü. Gelgit yoktu. | Hava ekranı açıldığında normal 0F yenilemesi izlendi. Ayrı bir gelgit komutu belirlenemedi. Konum etkisi doğrulanmadı. |
+
+GPS için üç istekte ilk 18/03 gönderimine kadar 2271, 2269 ve 2318 ms geçti. 14 gönderimde ilk çerçeve 123 bayt, yanıtlar 14 bayt. GPS yanıtlarının içeriğini kaydetmedik. 18/08 girişte ve çıkışta görüldü, ayrı bir 18/08 yazması görülmedi. Önceki kurulum kaydındaki 18/04, 18/06 ve 18/07 ile aynı işlevde olduğunu varsayma. Lisans başlıkları ve onaydan önceki kayıt yok. Kullanıcı adına otomatik onay gönderme.
+
+Open Band 10 karşılaştırmasında Antrenmanlar → GPS → GPS bağlantı ayrıntıları listesini kullan. Önce 18/02 gelişini, sonra 18/01 yanıtını ve 18/03 gidişini karşılaştır. Bileklikte hiç simge çıkmıyorsa 18/02 öncesindeki oturum kurulumunu da incele. Konum iznini ve bileklikteki istemleri ayrı değerlendir. İlk istek gelmeden rota kaydı başlatma.
