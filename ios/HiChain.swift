@@ -200,13 +200,15 @@ struct HiChain {
         case send(Bytes)
         case paired(BandIdentity)
         case session(Bytes)
+        case ignore
     }
 
     mutating func advance(_ fields: Fields) throws -> Result {
         guard let raw = fields[1] else { throw BandError.authentication }
         let final = step == (first ? 4 : 3)
         var payload = [String: Any]()
-        if final && raw == Bytes("com.huawei.health".utf8) {
+        if raw == Bytes("com.huawei.health".utf8) {
+            guard final else { return .ignore }
             guard fields[4]?.count == 1, fields[4] != [0], fields[5] == [0] else { throw BandError.authentication }
         } else {
             let data = Data(raw.prefix { $0 != 0 })

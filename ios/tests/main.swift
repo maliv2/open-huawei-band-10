@@ -677,5 +677,8 @@ do {
   check(pairParams[0x0c] == [1] && pairParams[13] == nil)
   let reconnectParams = try Wire.fields(Wire.linkParams(client: "abc", pair: false, model: "", gcm: true))
   check(reconnectParams[2] == [2] && reconnectParams[3] == [2] && reconnectParams[7] == Bytes("iPhone".utf8) && reconnectParams[13] == [1])
+  var authCheck = try HiChain(client: "0123456789abcdef", secret: Bytes(repeating: 7, count: 32), first: false)
+  _ = try authCheck.start()
+  if case .ignore = try authCheck.advance([1: Bytes("com.huawei.health".utf8), 2: [1], 4: [3], 5: [1]]) {} else { fatalError() }
   print("Music volume buttons, absolute levels, iOS linkParams and feedback passed")
 }

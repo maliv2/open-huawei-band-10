@@ -135,6 +135,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   }
   @Published private(set) var diagnostic = ""
   private var pendingMode: BandSetup.Mode?
+  private var awaitingBond = false
+  private var bondTimer: Timer?
   private var renewed = false
   private var setup: BandSetup?
   private var setupTimer: Timer?
@@ -244,6 +246,9 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     watchdog?.invalidate()
     poll?.invalidate()
     setupTimer?.invalidate()
+    bondTimer?.invalidate()
+    bondTimer = nil
+    awaitingBond = false
     setup = nil
     configuring = false
     confirmed = false
@@ -614,10 +619,20 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       }
     case 0x2c: try begin(Cipher.pin(f, gcm: gcm), first: true)
     case 0x28:
+      if awaitingBond {
+        if f[1] == Bytes("com.huawei.health".utf8), f[4] == [3] {
+          awaitingBond = false
+          bondTimer?.invalidate()
+          bondTimer = nil
+          restart(.activate)
+        }
+        return
+      }
       guard var auth = exchange else { throw BandError.authentication }
       let next = try auth.advance(f)
       exchange = auth
       switch next {
+      case .ignore: break
       case .send(let message): try request(0x28, message)
       case .paired(let saved):
         try saved.save(p.identifier)
@@ -627,7 +642,19 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         rePairTarget = nil
         offerRePair = false
         identity = saved
-        try begin(saved.token, first: false)
+        exchange = nil
+        pendingMode = .activate
+        awaitingBond = true
+        watchdog?.invalidate()
+        status = label("Confirm Bluetooth pairing on iPhone", "iPhone’da Bluetooth eşleştirmesini onayla")
+        let wait: Double = p.ancsAuthorized ? 2 : 15
+        bondTimer?.invalidate()
+        bondTimer = mainTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+          guard let self, self.awaitingBond else { return }
+          self.awaitingBond = false
+          self.bondTimer = nil
+          self.restart(.activate)
+        }
       case .session(let session):
         exchange = nil
         key = session
