@@ -115,6 +115,54 @@ pub fn record_count(db: &Connection) -> Result<i64> {
     )?)
 }
 
+// Apply estimates only to display copies. Backups and phone sync use records().
+#[derive(serde::Deserialize, Serialize)]
+pub struct EnergyEstimate {
+    workout: i64,
+    total: u32,
+    energy: HashMap<i64, u32>,
+}
+
+pub fn estimates(db: &Connection) -> Result<Vec<EnergyEstimate>> {
+    Ok(preference(db, "energy.estimate.v1")?
+        .map(|s| serde_json::from_str(&s))
+        .transpose()?
+        .into_iter()
+        .collect())
+}
+
+pub fn display_records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
+    let mut rows = records(db, start, end)?;
+    for fix in estimates(db)? {
+        for row in &mut rows {
+            if !row.source.starts_with("HUAWEI Band 10 (") {
+                continue;
+            }
+            if row.kind == "HKQuantityTypeIdentifierActiveEnergyBurned"
+                && row.unit == "kcal"
+                && let Some(value) = fix.energy.get(&row.start)
+            {
+                row.value = format!("{:.3}", f64::from(*value) / 1000.);
+                row.source.push_str(" ~");
+            } else if row.kind == crate::fitness::BAND_WORKOUT_KIND && row.start == fix.workout {
+                row.value = row
+                    .value
+                    .split(" · ")
+                    .map(|part| {
+                        if part.ends_with(" kcal") {
+                            format!("{} {} kcal", tr!("Estimated", "Tahmini"), fix.total)
+                        } else {
+                            part.to_owned()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+            }
+        }
+    }
+    Ok(rows)
+}
+
 pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
     let mut statement = db.prepare(
         "SELECT source, kind, start, end, unit, value FROM records WHERE start < ?2 AND (start >= ?1 OR ((kind = ?3 OR kind GLOB ?4) AND end > ?1)) AND NOT (value=?5 AND kind GLOB ?4) ORDER BY start DESC",
@@ -548,6 +596,32 @@ pub fn save_activity(db: &mut Connection, records: &[Record]) -> Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn estimates_are_reversible_display_only() -> Result<()> {
+        let db = initialize(Connection::open_in_memory()?)?;
+        db.execute_batch("INSERT INTO records VALUES
+          ('HUAWEI Band 10 (test)','HuaweiBandWorkout',100,170,'summary','Run · 45 kcal · 100 m'),
+          ('HUAWEI Band 10 (test)','HKQuantityTypeIdentifierActiveEnergyBurned',120,180,'kcal','34.000'),
+          ('Apple','HKQuantityTypeIdentifierActiveEnergyBurned',120,180,'kcal','9.000');")?;
+        set_preference(
+            &db,
+            "energy.estimate.v1",
+            r#"{"workout":100,"total":8,"energy":{"120":6500}}"#,
+        )?;
+        let shown = display_records(&db, 0, 200)?;
+        assert!(shown.iter().any(|r| r.value == "6.500"));
+        assert!(shown.iter().any(|r| r.value == "9.000"));
+        assert!(shown.iter().any(|r| r.value.contains("8 kcal · 100 m")));
+        assert!(records(&db, 0, 200)?.iter().any(|r| r.value == "34.000"));
+        db.execute("DELETE FROM preferences", [])?;
+        assert!(
+            display_records(&db, 0, 200)?
+                .iter()
+                .any(|r| r.value.contains("45 kcal"))
+        );
+        Ok(())
+    }
 
     #[test]
     fn legacy_band_energy_is_corrected_once_across_restore_and_resync() -> Result<()> {

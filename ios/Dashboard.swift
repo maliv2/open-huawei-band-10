@@ -78,7 +78,9 @@ extension Metric {
       return seconds == 0 ? "—" : display(seconds)
     }
     if self == .workout { return String(data.count) }
-    return display(cumulative ? data.reduce(0) { $0 + $1.value } : last.value)
+    let result = display(cumulative ? data.reduce(0) { $0 + $1.value } : last.value)
+    return data.contains(where: { $0.estimated == true })
+      ? label("Estimated ", "Tahmini ") + result : result
   }
 }
 
@@ -101,7 +103,7 @@ struct Today: View {
   @AppStorage("goal") var goal = 10000
   var body: some View {
     TimelineView(.periodic(from: .now, by: 60)) { time in
-      let rows = Sample.today(archive.rows.filter { !$0.imported }, day: time.date)
+      let rows = Sample.today(archive.displayRows.filter { !$0.imported }, day: time.date)
       ScrollView {
         VStack(alignment: .leading, spacing: 14) {
           Button {
@@ -122,6 +124,15 @@ struct Today: View {
             }
           }
           SyncControls(band: band)
+          if band.confirmed && !band.needsSetup, let id = band.preferenceID,
+            !UserDefaults.standard.bool(forKey: "profileSent." + id) {
+            NavigationLink {
+              ProfileScreen(band: band)
+            } label: {
+              Label(label("Check your profile for calorie estimates", "Kalori hesabı için profilini kontrol et"),
+                    systemImage: "person.crop.circle")
+            }
+          }
           if band.context == .measurement && !band.progress.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
               if band.working {
@@ -153,7 +164,7 @@ struct Today: View {
                 Metric.pulse, .stress, .oxygen, .sleep, .steps, .energy, .distance, .resting,
               ], id: \.self
             ) { kind in
-              let latest = Sample.latest(kind, rows: archive.rows, now: time.date)
+              let latest = Sample.latest(kind, rows: archive.displayRows, now: time.date)
               let previous = kind.subset(rows).isEmpty ? latest : nil
               Button {
                 detail = kind
@@ -241,7 +252,7 @@ struct Today: View {
       .sheet(isPresented: $settings) { Preferences() }
       .sheet(item: $detail) { metric in
         NavigationStack {
-          let last = Sample.latest(metric, rows: archive.rows, now: Date())
+          let last = Sample.latest(metric, rows: archive.displayRows, now: Date())
           History(
             archive: archive, band: band, metric: metric, date: last?.date ?? Date(),
             imported: last?.imported ?? false)
@@ -372,7 +383,7 @@ struct History: View {
   @State var date = Date()
   @State var imported = false
   var body: some View {
-    let rows = Sample.daily(archive.rows.filter { $0.imported == imported }, day: date)
+    let rows = Sample.daily(archive.displayRows.filter { $0.imported == imported }, day: date)
     let data = metric.subset(rows)
     List {
       Section {
@@ -384,7 +395,7 @@ struct History: View {
             Text($0.title).tag($0)
           }
         }
-        if archive.rows.contains(where: { $0.imported }) {
+        if archive.displayRows.contains(where: { $0.imported }) {
           Toggle(label("Apple Health import", "Apple Sağlık kayıtları"), isOn: $imported)
         }
       }
@@ -447,9 +458,9 @@ struct WorkoutList: View {
         Text(band.workoutStatus).font(.caption)
       }
       NavigationLink(label("Workout history", "Antrenman geçmişi")) {
-        List(archive.rows.filter { $0.kind == .workout }.reversed()) { row in
+        List(archive.displayRows.filter { $0.kind == .workout }.reversed()) { row in
           NavigationLink {
-            WorkoutDetail(row: row, samples: archive.rows, recorder: recorder, band: band)
+            WorkoutDetail(row: row, samples: archive.displayRows, recorder: recorder, band: band)
           } label: {
             VStack(alignment: .leading) {
               Text(row.workoutName + (row.imported ? " · Apple Health" : ""))
@@ -484,7 +495,7 @@ struct WorkoutDetail: View {
         LabeledContent(
           label("Pace", "Tempo"), value: String(format: "%d:%02d / km", pace / 60, pace % 60))
       }
-      if let kcal = d[6] { LabeledContent(Metric.energy.title, value: "\(kcal) kcal") }
+      if let kcal = d[6] { LabeledContent(row.estimated == true ? label("Estimated workout calories", "Tahmini antrenman kalorisi") : label("Workout calories", "Antrenman kalorisi"), value: "\(kcal) kcal") }
       if let low = d[101], let high = d[102] {
         LabeledContent(Metric.pulse.title, value: "\(low)–\(high) bpm")
       }
@@ -1111,14 +1122,16 @@ struct ProfileScreen: View {
             isPresented: $confirm, titleVisibility: .visible
           ) {
             Button(label("Send", "Gönder")) {
-              if let data = try? profile.packet() { band.writeSetting(7, 2, data) }
+              if let data = try? profile.packet(capabilities: band.deviceCapabilities) {
+                band.writeSetting(7, 2, data)
+              }
             }
           }
       } footer: {
         Text(
           label(
-            "Enter your details before sending. Profile fields are not saved on iPhone.",
-            "Göndermeden önce kendi bilgilerini gir. Profil alanları iPhone’a kaydedilmez."))
+            "These are example values. Enter your own details after pairing. The iPhone does not store them.",
+            "Buradaki değerler örnektir. Eşleştirmeden sonra kendi bilgilerini girip gönder. iPhone bu bilgileri saklamaz."))
       }
     }.navigationTitle(label("Profile and goals", "Profil ve hedefler"))
   }
@@ -1157,12 +1170,12 @@ struct Trends: View {
         ForEach(points.reversed()) { point in
           LabeledContent(
             point.date.formatted(date: .abbreviated, time: .omitted),
-            value: metric.display(point.value))
+            value: (point.estimated == true ? label("Estimated ", "Tahmini ") : "") + metric.display(point.value))
         }
       }
     }.navigationTitle(metric.title)
-      .task(id: "\(days)/\(date.timeIntervalSince1970)/\(archive.rows.count)") {
-        let all = archive.rows
+      .task(id: "\(days)/\(date.timeIntervalSince1970)/\(archive.displayRows.count)/\(archive.displayRows.first(where: { $0.estimated == true })?.start ?? 0)") {
+        let all = archive.displayRows
         let span = days
         let last = date
         let kind = metric
@@ -1182,7 +1195,7 @@ struct Trends: View {
               ? Sample.asleep(records)
               : (kind.cumulative ? sum : Int((Double(sum) / Double(records.count)).rounded()))
             let start = Int(stamp.timeIntervalSince1970)
-            output.append(Sample(kind: kind, start: start, end: start, value: value))
+            output.append(Sample(kind: kind, start: start, end: start, value: value, estimated: records.contains { $0.estimated == true }))
           }
           return output
         }.value

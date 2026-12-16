@@ -2,6 +2,22 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
 
+## Beta 35
+
+Yeni eşleştirmede ve sıfırlama sonrasında kişisel bilgilerini gir. Uygulama kurulum tamamlanınca profili bilekliğe gönderir. Yeniden bağlanırken form açılmaz. Otomatik nabız ayarını ayrıca kontrol et.
+
+New and reset pairings require a personal profile. The app sends it after setup. Reconnecting skips the form. Check automatic heart rate separately.
+
+The paired PC can provide a calorie estimate for a workout and selected activity minutes. Estimates are marked in the app. Sync and backup keep the original samples.
+
+Eşleşmiş bilgisayardan gelen antrenman ve aktivite kalorisi tahminleri uygulamada etiketlenir. Eşitleme ve yedekler özgün ölçümleri korur.
+
+## Beta 34
+
+After pairing, check your profile on Today. Only a confirmed profile send hides the reminder. Supported bands receive weight in both whole and hundredths of a kilogram. Existing calorie records stay unchanged.
+
+Eşleştirmeden sonra Bugün ekranından profilini kontrol et. Hatırlatma, bileklik profil gönderimini onayladığında kalkar. Destekleyen cihazlara kilo hem kilogram hem de kilogramın yüzde biri cinsinden gönderilir. Eski kalori kayıtları değişmez.
+
 ## Beta 33
 
 **Geçiş** · Yeni kimlik `com.mali.openhuaweiband10`. iOS ayrı bir uygulama kurabilir. Eski uygulamayı silme. Önce şifreli sağlık yedeği al. GPS kayıtları ve eşleşme anahtarları bu yedeğe dahil değildir. **Bugün** bölümündeki dişli uygulama dilini, temayı ve adım hedefini değiştirir. **Sağlık** bölümünde tarih, ölçüm ve kaynak seçilir. **Antrenmanlar** bölümünde bileklik geçmişi ile iPhone rotaları bulunur. **Bileklik** bağlantıyı, ayarları, alarmları, kadranları ve hava durumunu yönetir. **Arşiv** içe aktarma ve yedekleme içindir.
@@ -49,7 +65,7 @@ Her iki uygulamayı da güncelle. Eski QR kodları geçersizdir. TCP 53317 kulla
 
 ## Kurulum
 
-iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta33-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
+iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta35-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
 
 ## Dışarıda kullanım
 
@@ -62,7 +78,7 @@ iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile
 
 ## Direct iPhone setup
 
-This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta33-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
+This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta35-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
 
 1. Sync previous data and disconnect the previous host. A new pairing may replace the Linux pairing. No Linux secret is transferred. Do not factory reset the band.
 2. In **Direct connection**, choose notification permissions, tap **Find Band 10**, select your device and confirm on the band. If the band reports pairing failure or a grey icon, choose **Complete account-free setup** and proceed only if you accept the listed Huawei statements. This synchronizes time and declares offline use without switching accounts. Verify the phone icon on the band separately from the connection status reply.

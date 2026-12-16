@@ -38,7 +38,15 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private var schedule = ConnectionSchedule()
   private(set) var pendingSync = false
   func checkSchedule() {
-    guard confirmed else { return }
+    guard confirmed, !needsSetup else { return }
+    if let (target, profile) = pairingProfile {
+      guard canSync, target == band?.identifier else { return }
+      pairingProfile = nil
+      if let payload = try? profile.packet(capabilities: deviceCapabilities) {
+        writeSetting(7, 2, payload)
+      }
+      return
+    }
     if schedule.takeDue(at: Date(), available: true) {
       RefreshDelegate.schedule(schedule.next)
       pendingSync = true
@@ -185,9 +193,17 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     deadline(45)
   }
 
-  func pairResetBand() {
+  private var pairingProfile: (UUID, BandProfile)?
+  func pair(with profile: BandProfile, reset: Bool) {
+    if !reset {
+      guard let id = band?.identifier, identity == nil else { return }
+      pairingProfile = (id, profile)
+      connect()
+      return
+    }
     guard let target = rePairTarget, !busy else { return }
     offerRePair = false
+    pairingProfile = (target, profile)
     forcePair = true
     scan(target: target)
   }
@@ -208,7 +224,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     weatherBusy = false
     weatherRequested = false
     lastWeatherRequest = nil
-    weatherCapabilities = []
+    deviceCapabilities = []
     if locating { try? send(55, 1, Find.payload(false)) }
     alertTimer?.invalidate()
     phoneAlert(false)
@@ -273,6 +289,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     identity = nil
     client = ""
     confirmPair = false
+    pairingProfile = nil
     forcePair = false
     busy = false
     status = message
@@ -355,8 +372,12 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     } catch { fail(error) }
   }
 
-  func connect() {
+  private func connect() {
     guard let band else { return }
+    if (forcePair || identity == nil) && pairingProfile?.0 != band.identifier {
+      stop(label("Enter your profile before pairing.", "Eşleştirmeden önce profilini gir."))
+      return
+    }
     band.delegate = self
     status = label("Connecting…", "Bağlanıyor…")
     deadline(35)
@@ -615,6 +636,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       case .send(let message): try request(0x28, message)
       case .paired(let saved):
         try saved.save(p.identifier)
+        UserDefaults.standard.removeObject(forKey: "profileSent." + p.identifier.uuidString)
         if forcePair {
           UserDefaults.standard.removeObject(forKey: offlineKey)
           forcePair = false
@@ -682,7 +704,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     guard let (service, cmd, payload) = setup.packet() else {
       confirmed = true
       detectMusic()
-      weatherCapabilities = setup.capabilities
+      deviceCapabilities = setup.capabilities
       canLocate = setup.supports(79) && setup.supports(83)
       if let pendingStop, UserDefaults.standard.bool(forKey: pendingStop) {
         locating = true
@@ -868,7 +890,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       : label("Waiting for a band GPS request", "Bileklikten GPS isteği bekleniyor")
   }
 
-  private(set) var weatherCapabilities = Bytes()
+  private(set) var deviceCapabilities = Bytes()
   @Published private(set) var weatherBusy = false
   @Published private(set) var weatherNote = ""
   private var weatherJob: Task<Void, Never>?

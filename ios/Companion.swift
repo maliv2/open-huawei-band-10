@@ -74,6 +74,7 @@ struct PCRequest: Codable {
   var liveReading: Bool?
 }
 struct PCReply: Codable {
+  var estimates: [EnergyEstimate]? = nil
   let rows: [Sample]
   let added: Int
   let id: Int
@@ -186,6 +187,9 @@ enum PCWire {
     private var saved = false
 
     private static func merge(_ reply: PCReply, input: PCRequest, band: DirectBand) async throws {
+      if let estimates = reply.estimates, estimates.count <= 1 {
+        try band.archive.setEstimate(estimates.first)
+      }
       guard !reply.rows.isEmpty else { return }
       guard reply.rows.allSatisfy({
         !$0.imported && $0.start >= input.from && $0.start < input.to

@@ -16,6 +16,30 @@ enum Metric: String, Codable, CaseIterable {
   var cumulative: Bool { [.steps, .energy, .distance].contains(self) }
 }
 
+// A display overlay from the paired PC. Raw samples remain the sync and backup source.
+struct EnergyEstimate: Codable, Equatable {
+  let workout: Int
+  let total: Int
+  let energy: [String: Int]
+  func display(_ rows: [Sample]) -> [Sample] {
+    guard (1...100000).contains(total), energy.count <= 1440,
+      energy.values.allSatisfy({ (0...65535).contains($0) }),
+      rows.contains(where: { !$0.imported && $0.kind == .workout && $0.start == workout })
+    else { return rows }
+    return rows.map { original in
+      guard !original.imported else { return original }
+      var row = original
+      if row.kind == .workout && row.start == workout {
+        row.details[6] = total
+      } else if row.kind == .energy, let value = energy[String(row.start)] {
+        row.value = value
+      } else { return original }
+      row.estimated = true
+      return row
+    }
+  }
+}
+
 struct Sample: Codable, Identifiable, Equatable {
   var kind: Metric
   var start: Int
@@ -23,6 +47,7 @@ struct Sample: Codable, Identifiable, Equatable {
   var value: Int
   var details: [Int: Int] = [:]
   var imported = false
+  var estimated: Bool? = nil
   var id: String { "\(imported)-\(kind.rawValue)-\(start)" }
   var date: Date { Date(timeIntervalSince1970: Double(start)) }
 
@@ -705,10 +730,18 @@ struct BandProfile {
   var weight: UInt8 = 70
   var birth: Date = Date()
   var gender: UInt8 = 0
-  func packet(now: Date = Date()) throws -> Bytes {
-    let calendar = Calendar(identifier: .gregorian)
+  static func pairing(height: String, weight: String, birth: Date, gender: UInt8, now: Date = Date()) -> BandProfile? {
+    guard let h = UInt8(height), (100...230).contains(h),
+      let w = UInt8(weight), (30...200).contains(w), [1, 2].contains(gender) else { return nil }
+    let profile = BandProfile(height: h, weight: w, birth: birth, gender: gender)
+    guard let data = try? profile.packet(now: now), data[8] >= 5 else { return nil }
+    return profile
+  }
+  func packet(now: Date = Date(), capabilities: Bytes = []) throws -> Bytes {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
     let components = calendar.dateComponents([.year, .month, .day], from: birth)
-    guard let age = calendar.dateComponents([.year], from: birth, to: now).year,
+    guard let age = calendar.dateComponents([.year], from: calendar.startOfDay(for: birth), to: calendar.startOfDay(for: now)).year,
       (1...120).contains(age), let y = components.year, let m = components.month,
       let d = components.day
     else { throw BandError.packet }
@@ -718,6 +751,10 @@ struct BandProfile {
     bytes += [
       6, 1, UInt8((Float(height) * 0.42).rounded()), 7, 1, UInt8((Float(height) * 0.83).rounded()),
     ]
+    // Huawei extended capability 0xB3 adds hundredths of a kg alongside whole kg.
+    if capabilities.indices.contains(0xB3 / 8), capabilities[0xB3 / 8] & 0x08 != 0 {
+      bytes += Wire.tlv(0x0B, Wire.big(UInt32(weight) * 100))
+    }
     return bytes
   }
 }

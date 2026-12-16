@@ -32,10 +32,27 @@ private actor Store {
 @MainActor final class HealthArchive: ObservableObject {
   private let store = Store()
   @Published private(set) var rows = [Sample]()
+  @Published private(set) var displayRows = [Sample]()
   @Published var error = false
+  private var estimateURL: URL {
+    URL.applicationSupportDirectory.appending(path: "Health/energy-estimate.json")
+  }
+  func setEstimate(_ value: EnergyEstimate?) throws {
+    let url = estimateURL
+    if let value {
+      let data = try JSONEncoder().encode(value)
+      if (try? Data(contentsOf: url)) == data { return }
+      try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    } else if FileManager.default.fileExists(atPath: url.path) {
+      try FileManager.default.removeItem(at: url)
+    } else { return }
+    displayRows = value?.display(rows) ?? rows
+  }
   func merge(_ additions: [Sample], overwrite: Bool = true) async throws {
     do {
       rows = try await store.merge(additions, overwrite: overwrite)
+      let estimate = try? JSONDecoder().decode(EnergyEstimate.self, from: Data(contentsOf: estimateURL))
+      displayRows = estimate?.display(rows) ?? rows
       error = false
     } catch {
       self.error = true

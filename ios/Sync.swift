@@ -460,6 +460,10 @@ extension DirectBand {
         }
         if reply[127] == nil { return label("Sent to band", "Bilekliğe gönderildi") }
       }
+      if service == 7 && command == 2, let id = self.preferenceID,
+        Wire.integer(reply[127]) == 100000 {
+        UserDefaults.standard.set(true, forKey: "profileSent." + id)
+      }
       if service == 7 && command == 1, let id = self.preferenceID {
         let block = try Wire.fields(payload)
         let item = try Wire.fields(block[129] ?? [])
@@ -561,7 +565,7 @@ extension DirectBand {
         let stamp = updatedAt.map { _ in UInt32(Date().timeIntervalSince1970) }
         let (current, future) = try forecast.packets(
           city: city.name, basic: basic, extended: ext, sky: sky,
-          capabilities: expanded?[1] ?? self.weatherCapabilities, location: city, updatedAt: stamp
+          capabilities: expanded?[1] ?? self.deviceCapabilities, location: city, updatedAt: stamp
         )
         do {
           _ = try await job.ask(15, 1, current)

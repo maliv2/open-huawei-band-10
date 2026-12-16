@@ -27,6 +27,9 @@ if CommandLine.arguments.contains("--pc-fixture") {
   let count = input.readData(ofLength: 4).reduce(0) { $0 * 256 + Int($1) }
   let reply = try PCWire.open(input.readData(ofLength: count), key: peer.key, challenge: challenge)
   check(reply.rows.first?.kind == .energy && reply.rows.first?.value == 2501)
+  if ProcessInfo.processInfo.environment["BAND_ROUTE_FIXTURE"] == nil {
+    check(reply.estimates?.first?.total == 8 && reply.estimates?.first?.energy["1700000000"] == 6500)
+  }
   check(reply.added == 1 && reply.action == "pulse" && reply.id == 1)
   exit(0)
 }
@@ -36,6 +39,18 @@ do {
   check((try? PCInvite("BR2:127.0.0.1:443:" + code)) == nil)
   check((try? PCInvite("BR2:8.8.8.8:443:" + code)) == nil)
   check((try? PCInvite("BR2:10.0.0.1:443:00")) == nil)
+}
+
+do {
+  let raw = [Sample(kind: .workout, start: 100, end: 160, value: 1, details: [6: 50, 7: 100]),
+             Sample(kind: .energy, start: 120, end: 180, value: 40000),
+             Sample(kind: .energy, start: 120, end: 180, value: 800, imported: true),
+             Sample(kind: .energy, start: 180, end: 240, value: 900)]
+  let fix = EnergyEstimate(workout: 100, total: 8, energy: ["120": 6500])
+  let shown = fix.display(raw)
+  check(shown[0].details == [6: 8, 7: 100] && shown[0].estimated == true)
+  check(shown[1].value == 6500 && raw[1].value == 40000 && shown[1].estimated == true)
+  check(shown[2...] == raw[2...] && fix.display(shown) == shown)
 }
 
 check(Wire.crc("123456789".utf8) == 0x31c3)
@@ -229,6 +244,22 @@ trace.record(0x18, 2, outgoing: false, encrypted: false, ignored: true)
 for _ in 0..<50 { trace.record(0x18, 3, outgoing: false, encrypted: true, code: 100000) }
 check(trace.lines.count == 32 && trace.lines.first!.hasSuffix("→ 01/10 ENC"))
 check(trace.lines[1].hasSuffix("← 18/02 CLR ×") && trace.lines.last!.hasSuffix("ENC 000186A0"))
+
+do {
+  let cal = Calendar(identifier: .gregorian)
+  let birth = cal.date(from: DateComponents(year: 1990, month: 5, day: 15, hour: 22))!
+  let now = cal.date(from: DateComponents(year: 2026, month: 5, day: 15, hour: 8))!
+  let profile = BandProfile(height: 180, weight: 75, birth: birth, gender: 1)
+  check(BandProfile.pairing(height: "", weight: "75", birth: birth, gender: 1, now: now) == nil)
+  check(BandProfile.pairing(height: "180", weight: "75", birth: now, gender: 1, now: now) == nil)
+  check(BandProfile.pairing(height: "180", weight: "75", birth: birth, gender: 0, now: now) == nil)
+  check(BandProfile.pairing(height: "180", weight: "75", birth: birth, gender: 1, now: now) != nil)
+  let basic = try profile.packet(now: now)
+  check(basic == [1,1,180,2,1,75,3,1,36,4,4,7,198,5,15,5,1,1,6,1,76,7,1,149])
+  let prefix = Bytes(repeating: 0, count: 22)
+  check(try profile.packet(now: now, capabilities: prefix + [4]) == basic)
+  check(try profile.packet(now: now, capabilities: prefix + [8]) == basic + [11,4,0,0,29,76])
+}
 
 func sampleMinute(_ offset: UInt8, _ features: Bytes) -> Bytes {
   Wire.tlv(0x84, [5, 1, offset] + Wire.tlv(6, features))

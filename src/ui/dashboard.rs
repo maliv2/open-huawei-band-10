@@ -287,8 +287,18 @@ pub(super) fn render(ui: &Rc<Ui>, s: &history::TodaySummary, total: i64) {
         tile(
             ui,
             Metric::Calories,
-            tr!("Active calories", "Aktif kalori"),
-            s.calories.map(|v| format!("{v:.0}")),
+            if s.estimated_energy {
+                tr!("Estimated active calories", "Tahmini aktif kalori")
+            } else {
+                tr!("Active calories", "Aktif kalori")
+            },
+            s.calories.map(|v| {
+                if s.estimated_energy {
+                    format!("≈{v:.0}")
+                } else {
+                    format!("{v:.0}")
+                }
+            }),
             "kcal",
         ),
     ];

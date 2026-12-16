@@ -3,6 +3,7 @@ mod chart;
 mod dashboard;
 mod design;
 mod iphone;
+mod pairing;
 mod recovery;
 mod sleep;
 mod tray;
@@ -1665,20 +1666,13 @@ fn scan(ui: &Rc<Ui>) {
                             let pair_ui = pair_ui.clone();
                             dialog.connect_response(None, move |_, response| match response {
                                 "pair" => {
-                                    band_action(
-                                        band.clone(),
-                                        result.clone(),
-                                        waiting.clone(),
-                                        BandAction::Pair,
-                                        {
-                                            let pair_ui = pair_ui.clone();
-                                            move || {
-                                                if let Some(ui) = pair_ui.upgrade() {
-                                                    scan(&ui);
-                                                }
-                                            }
-                                        },
-                                    );
+                                    let Some(ui)=pair_ui.upgrade() else {return};
+                                    let (b,r,w,weak)=(band.clone(),result.clone(),waiting.clone(),pair_ui.clone());
+                                    pairing::prompt(&ui,move |profile| {
+                                        band_action(b,r,w,BandAction::Pair(profile),move || {
+                                            if let Some(ui)=weak.upgrade(){scan(&ui);}
+                                        });
+                                    });
                                 }
                                 "fresh" => {
                                     if let Some(ui) = pair_ui.upgrade() {
@@ -1760,7 +1754,7 @@ fn retry_scan(ui: &Rc<Ui>) {
 
 enum BandAction {
     Inspect,
-    Pair,
+    Pair(band::UserProfile),
 }
 
 fn band_action(
@@ -1791,7 +1785,14 @@ fn band_action(
                 .build()?;
             match action {
                 BandAction::Inspect => runtime.block_on(band::inspect(band)),
-                BandAction::Pair => runtime.block_on(band::pair(band, false)),
+                BandAction::Pair(profile) => runtime.block_on(async {
+                    let status = band::pair(band.clone(), false).await?;
+                    pairing::send(band, profile).await.context(tr!(
+                        "Pairing completed. Retry the profile from settings.",
+                        "Eşleşme tamamlandı. Ayarlardan profili tekrar gönder."
+                    ))?;
+                    Ok(status)
+                }),
             }
         })
         .await;
@@ -4738,6 +4739,7 @@ fn render_profile_settings(
     let band = band.clone();
     let waiting = waiting.clone();
     let can_info = support.user_profile;
+    let precision_weight = support.precision_weight;
     let can_goal = support.step_goal;
     let weak = Rc::downgrade(ui);
     send_btn.connect_clicked(move |btn| {
@@ -4789,6 +4791,7 @@ fn render_profile_settings(
         let profile = band::UserProfile {
             height_cm,
             weight_kg,
+            precision_weight,
             birth,
             gender,
             step_goal,
@@ -5162,7 +5165,7 @@ fn refresh(ui: &Rc<Ui>) {
             let db = archive::open(&current.path)?;
             let now = Local::now();
             let end = now.timestamp() + 1;
-            let mut rows = archive::records(&db, start, end)?;
+            let mut rows = archive::display_records(&db, start, end)?;
             crate::history::normalize_sleep(&mut rows, start, end);
             let goal = archive::preference(&db, "profile.step_goal")?.and_then(|s| s.parse().ok());
             let total = archive::record_count(&db)?;
@@ -5170,7 +5173,7 @@ fn refresh(ui: &Rc<Ui>) {
             let mut recent_rows;
             let samples = if days == Some(1) {
                 let recent = end - 8 * 86400;
-                recent_rows = archive::records(&db, recent, end)?;
+                recent_rows = archive::display_records(&db, recent, end)?;
                 history::normalize_sleep(&mut recent_rows, recent, end);
                 &recent_rows
             } else {
@@ -5218,6 +5221,7 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
     let mut workout_count = 0;
     let mut band_steps = BTreeMap::new();
     let mut band_calories = BTreeMap::new();
+    let mut estimated = false;
     let mut band_distance = BTreeMap::new();
     let mut imported_steps = BTreeMap::new();
     let mut hr_by_day: BTreeMap<i32, (f64, usize)> = BTreeMap::new();
@@ -5337,6 +5341,7 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
             && value.is_finite()
             && value >= 0.0
         {
+            estimated |= row.source.ends_with(" ~");
             *band_calories.entry(bucket).or_insert(0.0) += value;
         }
         if row.source.starts_with("HUAWEI Band 10 (")
@@ -5373,6 +5378,9 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
         if lines.len() < 100 {
             let kind = match row.kind.as_str() {
                 "HKQuantityTypeIdentifierStepCount" => tr!("Steps", "Adım"),
+                "HKQuantityTypeIdentifierActiveEnergyBurned" if row.source.ends_with(" ~") => {
+                    tr!("Estimated energy", "Tahmini kalori")
+                }
                 "HKQuantityTypeIdentifierActiveEnergyBurned" => {
                     tr!("Active calories", "Aktif kalori")
                 }
@@ -5440,7 +5448,14 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
             band_steps,
         ),
         (
-            tr!("Calories · Band (kcal)", "Kalori · Bileklik (kcal)"),
+            if estimated {
+                tr!(
+                    "Calories incl. estimates (kcal)",
+                    "Kalori · Tahminler dahil (kcal)"
+                )
+            } else {
+                tr!("Calories · Band (kcal)", "Kalori · Bileklik (kcal)")
+            },
             Metric::Calories,
             band_calories,
         ),

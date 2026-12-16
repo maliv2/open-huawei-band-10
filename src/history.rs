@@ -255,6 +255,7 @@ pub struct TodaySummary {
     pub steps: Option<u64>,
     pub step_goal: Option<u32>,
     pub calories: Option<f64>,
+    pub estimated_energy: bool,
     pub distance_m: Option<f64>,
     pub sleep_seconds: i64,
     pub stages: [i64; 5],
@@ -318,6 +319,7 @@ pub fn today_summary(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> Toda
                     && n.is_finite()
                     && n >= 0.0
                 {
+                    out.estimated_energy |= row.source.ends_with(" ~");
                     *out.calories.get_or_insert(0.0) += n;
                 }
             }

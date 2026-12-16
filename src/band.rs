@@ -463,6 +463,7 @@ pub struct MeasurementSupport {
     pub disconnect_alert: bool,
     pub dnd_not_worn: bool,
     pub user_profile: bool,
+    pub precision_weight: bool,
     pub step_goal: bool,
     pub hr_zones: bool,
     pub hr_zones_extended: bool,
@@ -573,6 +574,7 @@ pub enum Gender {
 pub struct UserProfile {
     pub height_cm: u8,
     pub weight_kg: u8,
+    pub precision_weight: bool,
     pub birth: chrono::NaiveDate,
     pub gender: Gender,
     pub step_goal: u32,
@@ -2334,6 +2336,9 @@ async fn read_features_on_channel(channel: &mut Channel, key: &[u8]) -> Result<D
         disconnect_alert: disconnect_cmds.contains(&0x03),
         dnd_not_worn: notify_cmds.contains(&0x08),
         user_profile: fitness_cmds.contains(&0x02),
+        precision_weight: expand
+            .as_deref()
+            .is_some_and(|reply| extended_capability(reply, 0xb3)),
         step_goal: fitness_cmds.contains(&0x01),
         hr_zones: fitness_cmds.contains(&0x21) || fitness_cmds.contains(&0x13),
         hr_zones_extended: fitness_cmds.contains(&0x21),
@@ -3134,6 +3139,10 @@ fn user_info_payload(profile: &UserProfile, today: chrono::NaiveDate) -> Vec<u8>
     }
     hichain::tlv(&mut req, 0x06, &[walk_bmi]);
     hichain::tlv(&mut req, 0x07, &[run_bmi]);
+    if profile.precision_weight {
+        let hundredths = u32::from(profile.weight_kg) * 100;
+        hichain::tlv(&mut req, 0x0b, &hundredths.to_be_bytes());
+    }
     req
 }
 
@@ -4992,6 +5001,7 @@ mod tests {
         let profile = UserProfile {
             height_cm: 180,
             weight_kg: 75,
+            precision_weight: false,
             birth,
             gender: Gender::Male,
             step_goal: 10_000,
@@ -5003,6 +5013,13 @@ mod tests {
                 0x4C, 7, 1, 0x95
             ]
         );
+        let precise = UserProfile {
+            precision_weight: true,
+            ..profile
+        };
+        let mut expected = user_info_payload(&profile, today);
+        expected.extend_from_slice(&[0x0b, 4, 0, 0, 0x1d, 0x4c]);
+        assert_eq!(user_info_payload(&precise, today), expected);
         let unknown = UserProfile {
             gender: Gender::Unknown,
             ..profile

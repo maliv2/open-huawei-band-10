@@ -279,6 +279,8 @@ struct Request {
 }
 #[derive(Serialize, Default)]
 struct Reply {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    estimates: Option<Vec<archive::EnergyEstimate>>,
     remembered: bool,
     rows: Vec<Sample>,
     added: usize,
@@ -478,7 +480,9 @@ fn serve(
     }
     let mut out = Reply::default();
     if req.to != 0 {
-        (out.rows, out.added) = exchange(&mut archive::open(path)?, req.from, req.to, &req.rows)?;
+        let mut db = archive::open(path)?;
+        (out.rows, out.added) = exchange(&mut db, req.from, req.to, &req.rows)?;
+        out.estimates = Some(archive::estimates(&db)?);
     }
     if let Some(gps) = &req.gps {
         use openssl::base64::decode_block;
@@ -887,6 +891,11 @@ mod tests {
         let path = temp.path().join("db");
         let mut db = archive::open(&path)?;
         archive::save_activity(&mut db, &[sample("energy", 2501).to_record()?])?;
+        archive::set_preference(
+            &db,
+            "energy.estimate.v1",
+            r#"{"workout":1700000001,"total":8,"energy":{"1700000000":6500}}"#,
+        )?;
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let client = TcpStream::connect(listener.local_addr()?)?;
         let (server, _) = listener.accept()?;

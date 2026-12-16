@@ -17,7 +17,7 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
 @MainActor final class DirectBand {
   var operation: BandSync?
   var preferenceID: String? { nil }
-  var weatherCapabilities = Bytes()
+  var deviceCapabilities = Bytes()
   var wristSupported: Bool?
   var ready = true
   var congested = false

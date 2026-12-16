@@ -20,7 +20,7 @@ Huawei Band 10 ve Bluetooth LE destekli bir Linux bilgisayar gerekir. Bu bağım
 
 1. **Uygulamayı kur.** [Sürümler](https://github.com/maliv2/open-huawei-band-10/releases/latest) sayfasından Ubuntu 24.04 paketini (`.deb`) veya Linux x86_64 arşivini (`.tar.gz`) indir. Paketi yazılım yöneticinle aç veya arşivi çıkarıp `huawei-band-linux` dosyasını çalıştır.
 2. **Türkçeye geç.** Uygulama ilk açılışta İngilizcedir. Sağ üstteki dişliden **Settings → App language → Türkçe** seçeneğini seçip kaydet. Uygulama yeniden başlar. Bilekliğin dili değişmez.
-3. **Bilekliği bağla.** Linux’un Bluetooth ayarlarından Band 10’u eşleştir. Sistem anahtarlığının kilidini aç. Uygulamada **Bileklik → HiChain ile eşleştir** seçeneğine bas ve bileklikteki isteği onayla. Uygulama anahtarı kaydeder ve sonraki açılışta otomatik bağlanmayı dener.
+3. **Bilekliği bağla.** Linux’un Bluetooth ayarlarından Band 10’u eşleştir. Sistem anahtarlığının kilidini aç. Uygulamada **Bileklik → HiChain ile eşleştir** seçeneğine bas. Yeni eşleştirmede boy, kilo, doğum tarihi ve cinsiyet bilgilerini gir. Bileklikteki isteği onayla ve kurulumdan sonra otomatik nabız ayarını kontrol et. Uygulama anahtarı kaydeder ve sonraki açılışta otomatik bağlanmayı dener.
 4. **Bugün → Tümünü eşitle** ile ilk kayıtları al. **Ayarlar** bölümünde temayı değiştirebilir, 15, 30 veya 60 dakikada bir otomatik eşitlemeyi açabilirsin.
 
 > Yeni Bugün ekranı, antrenman grafikleri, masaüstü paneli ve yerel kadran yükleme özelliği v0.3.0 ve sonraki sürümlerde kullanılabilir.

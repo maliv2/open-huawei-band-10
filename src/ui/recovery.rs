@@ -172,8 +172,13 @@ impl Applied {
     }
 }
 
-async fn restore(b: Band, path: PathBuf) -> Result<String> {
-    let snapshot = load(&path, &local_key(false)?)?;
+async fn restore(b: Band, path: PathBuf, keep_profile: bool) -> Result<String> {
+    let mut snapshot = load(&path, &local_key(false)?)?;
+    if keep_profile {
+        for key in ["height_cm", "weight_kg", "birth_date", "gender"] {
+            snapshot.values.remove(key);
+        }
+    }
     let db = archive::open(&archive_path()?)?;
     let features = band::read_device_features(b.clone()).await?;
     let s = &features.measurement_support;
@@ -242,6 +247,7 @@ async fn restore(b: Band, path: PathBuf) -> Result<String> {
     let mut profile = band::UserProfile {
         height_cm: 0,
         weight_kg: 0,
+        precision_weight: s.precision_weight,
         birth: chrono::NaiveDate::default(),
         gender: band::Gender::Unknown,
         step_goal: goal.unwrap_or_default(),
@@ -498,6 +504,17 @@ pub(super) fn prompt_activate(ui: Rc<Ui>, band: Band, feedback: gtk::Label) {
 }
 
 fn run_activate(ui: Rc<Ui>, b: Band, feedback: gtk::Label, backup: Option<PathBuf>) {
+    pairing::prompt(&ui.clone(), move |profile| {
+        activate_with_profile(ui, b, feedback, backup, profile)
+    });
+}
+fn activate_with_profile(
+    ui: Rc<Ui>,
+    b: Band,
+    feedback: gtk::Label,
+    backup: Option<PathBuf>,
+    profile: band::UserProfile,
+) {
     if has_band_link() {
         feedback.set_text(tr!(
             "The band is already connected.",
@@ -531,6 +548,12 @@ fn run_activate(ui: Rc<Ui>, b: Band, feedback: gtk::Label, backup: Option<PathBu
                 .build()?;
             let status =
                 runtime.block_on(band::activate_after_reset(b.clone(), true, true, None))?;
+            runtime
+                .block_on(pairing::send(b.clone(), profile))
+                .context(tr!(
+                    "Band activated. Retry the profile from settings.",
+                    "Bileklik etkinleştirildi. Ayarlardan profili tekrar gönder."
+                ))?;
             let battery = status
                 .battery
                 .map(|v| tr_format!("{v}%", "%{v}"))
@@ -540,7 +563,7 @@ fn run_activate(ui: Rc<Ui>, b: Band, feedback: gtk::Label, backup: Option<PathBu
                 "Bileklik etkinleştirildi (Pil {battery})."
             );
             if let Some(path) = backup {
-                let restored = runtime.block_on(restore(b, path))?;
+                let restored = runtime.block_on(restore(b, path, true))?;
                 summary.push('\n');
                 summary.push_str(&restored);
             }
@@ -601,7 +624,7 @@ fn run(ui: Rc<Ui>, b: Band, feedback: gtk::Label, source: Option<PathBuf>) {
                 .enable_all()
                 .build()?;
             if let Some(path) = source {
-                return runtime.block_on(restore(b, path));
+                return runtime.block_on(restore(b, path,false));
             }
             let (path, s, n) = runtime.block_on(save(b))?;
             let mut msg = tr_format!(

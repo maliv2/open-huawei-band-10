@@ -20,7 +20,7 @@ You'll need a Huawei Band 10 and a computer with Bluetooth LE. This independent 
 
 1. **Install the app.** Choose the Ubuntu 24.04 package (`.deb`) or the Linux x86_64 archive (`.tar.gz`) from [Releases](https://github.com/maliv2/open-huawei-band-10/releases/latest). Open the package with your software installer or extract the archive and run `huawei-band-linux`.
 2. **Pair in Linux.** Open Bluetooth settings and pair your Band 10. Make sure your desktop keyring is unlocked.
-3. **Confirm on your wrist.** In the app, choose **Band → Pair via HiChain** and accept the prompt on the band. The app saves the key and tries to reconnect automatically next time.
+3. **Confirm on your wrist.** In the app, choose **Band → Pair via HiChain**. Enter your height, weight, birth date and gender for a new pairing. Accept the prompt on the band and check automatic heart rate after setup. The app saves the key and tries to reconnect automatically next time.
 4. **Select Sync all** on **Today**. In **Settings**, you can schedule a sync every 15, 30 or 60 minutes, change the theme or switch to Turkish. Changing the app language restarts the app and leaves the band's language unchanged.
 
 > The redesigned Today dashboard, workout charts, desktop panel and local watch face installation are available in v0.3.0 and later.

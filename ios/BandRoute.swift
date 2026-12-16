@@ -368,15 +368,51 @@ final class Recorder: NSObject, ObservableObject, CLLocationManagerDelegate {
   }
 }
 
+private struct PairingProfile: View {
+  @State private var height = ""
+  @State private var weight = ""
+  @State private var birth = Date()
+  @State private var gender: UInt8 = 0
+  let cancel: () -> Void
+  let submit: (BandProfile) -> Void
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField(label("Height (cm)", "Boy (cm)"), text: $height).keyboardType(.numberPad)
+          TextField(label("Weight (kg)", "Kilo (kg)"), text: $weight).keyboardType(.numberPad)
+          DatePicker(label("Birth date", "Doğum tarihi"), selection: $birth, in: ...Date(), displayedComponents: .date)
+          Picker(label("Gender", "Cinsiyet"), selection: $gender) {
+            Text(label("Choose", "Seç")).tag(UInt8(0))
+            Text(label("Male", "Erkek")).tag(UInt8(1))
+            Text(label("Female", "Kadın")).tag(UInt8(2))
+          }
+        } footer: {
+          Text(label("Enter 100–230 cm, 30–200 kg and age 5–120. Your profile is sent to the band after setup for calorie estimates. Check automatic heart rate afterwards.",
+                     "Boy 100–230 cm, kilo 30–200 kg, yaş 5–120. Kalori hesabı için profilin kurulumdan sonra bilekliğe gönderilir. Ardından otomatik nabzı kontrol et."))
+        }
+        let profile = BandProfile.pairing(height: height, weight: weight, birth: birth, gender: gender)
+        Button(label("Pair and send profile", "Eşleştir ve profili gönder")) {
+          if let profile { submit(profile) }
+        }.disabled(profile == nil)
+        Button(label("Cancel", "Vazgeç"), role: .cancel, action: cancel)
+      }.navigationTitle(label("Personal profile", "Kişisel profil"))
+    }.interactiveDismissDisabled()
+  }
+}
+
 struct DirectSection: View {
   @ObservedObject var band: DirectBand
   let recording: Bool
   @State private var showActivation = false
   @State private var showRePair = false
+  @State private var profileOpen = false
+  @State private var resetPair = false
 
   var body: some View {
     Section {
       if band.ready {
+        OperationStatus(band: band, scope: .profile)
         LabeledContent("Huawei Band 10") {
           if let battery = band.battery {
             Label("\(battery)%", systemImage: "battery.75percent")
@@ -450,7 +486,7 @@ struct DirectSection: View {
             label("Pair again?", "Yeniden eşleştirilsin mi?"), isPresented: $showRePair
           ) {
             Button(label("Cancel", "Vazgeç"), role: .cancel) {}
-            Button(label("Pair", "Eşleştir")) { band.pairResetBand() }
+            Button(label("Pair", "Eşleştir")) { resetPair = true; profileOpen = true }
           } message: {
             Text(
               label(
@@ -478,12 +514,21 @@ struct DirectSection: View {
           ))
       }
     }
+    .sheet(isPresented: $profileOpen) {
+      PairingProfile {
+        profileOpen = false
+        if !resetPair { band.disconnect() }
+      } submit: { profile in
+        profileOpen = false
+        band.pair(with: profile, reset: resetPair)
+      }
+    }
     .alert(
       label("Pair with this iPhone?", "Bu iPhone ile eşleştirilsin mi?"),
       isPresented: $band.confirmPair
     ) {
       Button(label("Cancel", "Vazgeç"), role: .cancel) { band.disconnect() }
-      Button(label("Pair", "Eşleştir")) { band.connect() }
+      Button(label("Pair", "Eşleştir")) { resetPair = false; profileOpen = true }
     } message: {
       Text(
         label(
