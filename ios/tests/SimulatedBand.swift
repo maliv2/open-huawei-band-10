@@ -15,6 +15,7 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
 }
 
 @MainActor final class DirectBand {
+  var measurementSaved: ((BandSync, Sample, String) -> Void)?
   var operation: BandSync?
   var preferenceID: String? { nil }
   var deviceCapabilities = Bytes()
@@ -158,9 +159,17 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   band.writeSetting(1, 26, [1, 1, 1])
   for _ in 0..<100 where band.working { await Task.yield() }
   check(band.progress == "Confirmed by band")
+  var delivered = [Sample]()
+  band.measurementSaved = { _, sample, _ in delivered.append(sample) }
   band.measure(stress: false)
   for _ in 0..<100 where band.working { await Task.yield() }
-  check(band.progress == "Please put on your band.")
+  check(band.progress == "Please put on your band." && delivered.isEmpty)
+  band.respond = base
+  band.measure(stress: false)
+  for _ in 0..<100 where band.working { await Task.yield() }
+  check(delivered.count == 1 && delivered[0].kind == .pulse && delivered[0].value == 75)
+  check(delivered[0].details[200] == 1 && band.archive.rows.contains(delivered[0]))
+  band.measurementSaved = nil
   band.respond = { service, cmd, data in
     if service == 12 { return [(1, Wire.tlv(127, Wire.big(UInt32(100005))))] }
     if service == 7 && cmd == 22 { return [(22, [])] }

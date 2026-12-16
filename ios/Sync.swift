@@ -665,12 +665,14 @@ extension DirectBand {
         return reason
       }
       let time = Int(Date().timeIntervalSince1970)
-      try await self.archive.merge([
-        Sample(kind: kind, start: time, end: time, value: value, details: [200: 1])
-      ])
+      let sample = Sample(kind: kind, start: time, end: time, value: value, details: [200: 1])
+      try await self.archive.merge([sample])
+      try job.ensureActive()
       job.liveReadingSaved = true
-      return (stress ? label("Estimated stress", "Tahmini stres") : label("Heart rate", "Nabız"))
+      let result = (stress ? label("Estimated stress", "Tahmini stres") : label("Heart rate", "Nabız"))
         + " · " + kind.display(value)
+      self.measurementSaved?(job, sample, result)
+      return result
     }
   }
 }

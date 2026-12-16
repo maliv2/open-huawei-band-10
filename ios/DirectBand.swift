@@ -78,6 +78,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   }
   @Published var alarms: [BandAlarm]?
   @Published var faces = [Face]()
+  var measurementSaved: ((BandSync, Sample, String) -> Void)?
   var operation: BandSync?
   let archive = HealthArchive()
   var canSync: Bool {

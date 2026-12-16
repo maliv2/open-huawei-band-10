@@ -991,6 +991,21 @@ mod tests {
         let status = child.wait()?;
         sent?;
         ensure!(status.success(), "swift");
+        let client = TcpStream::connect(listener.local_addr()?)?;
+        let (server, _) = listener.accept()?;
+        let mut manual = Command::new("target/ios-protocol-tests/.build/debug/ProtocolTest")
+            .args(["--pc-fixture", "--manual"])
+            .stdin(OwnedFd::from(client.try_clone()?))
+            .stdout(OwnedFd::from(client))
+            .spawn()?;
+        let sent = serve(server, &[0x1a; 32], &path, &state);
+        let status = manual.wait()?;
+        sent?;
+        ensure!(status.success(), "Swift manual transfer");
+        let mut session = state.lock().unwrap();
+        assert!(!session.waiting());
+        assert_eq!(session.live_reading.map(|p| p.1), Some(81));
+        assert_eq!(archive::record_count(&db)?, 3);
         let all = archive::records(&db, BASE, BASE + 1000)?;
         assert_eq!(all.len(), 2);
         assert!(all[0].value.contains("900 m"));

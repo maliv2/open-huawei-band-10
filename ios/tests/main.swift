@@ -21,6 +21,17 @@ if CommandLine.arguments.contains("--pc-fixture") {
   let challenge = input.readData(ofLength: 16)
   let sample = Sample(kind: .workout, start: 1700000001, end: 1700000601, value: 2,
                       details: [6: 49,7: 900,101: 78,102: 122])
+  if CommandLine.arguments.contains("--manual") {
+    let at = Int(Date().timeIntervalSince1970)
+    var instant = PCRequest(client: "00000000-0000-0000-0000-000000000001", connected: true, control: true, done: 1, message: "ok")
+    instant.liveReading = true
+    instant.includeReading(Sample(kind: .pulse, start: at, end: at, value: 81, details: [200: 1]))
+    FileHandle.standardOutput.write(try PCWire.seal(instant, key: peer.key, challenge: challenge))
+    let size = input.readData(ofLength: 4).reduce(0) { ($0 << 8) | Int($1) }
+    let ack = try PCWire.open(input.readData(ofLength: size), key: peer.key, challenge: challenge)
+    check(ack.id == 0 && ack.added == 1)
+    exit(0)
+  }
   let request = PCRequest(client: "00000000-0000-0000-0000-000000000001",from: 1700000000,
                            to: 1700001000,rows: [sample],battery: 98,connected: true,control: true,settings:true,options:["7/22":true],liveReading:false)
   FileHandle.standardOutput.write(try PCWire.seal(request, key: peer.key, challenge: challenge))
@@ -621,6 +632,12 @@ do {
   let pair = PCPair(code: "BR2:192.168.1.40:53317:" + String(repeating: "ab", count: 32), client: UUID())
   let restored = try JSONDecoder().decode(PCPair.self, from: JSONEncoder().encode(pair))
   check(restored.client == pair.client && restored.code == pair.code)
+  let instant = Sample(kind: .pulse, start: 1700000001, end: 1700000001, value: 81, details: [200: 1])
+  var immediate = PCRequest(client: pair.client.uuidString, done: 42, message: "ok")
+  immediate.liveReading = true
+  immediate.includeReading(instant)
+  check(immediate.rows == [instant] && immediate.from == instant.start && immediate.to == instant.start + 1)
+  check(immediate.done == 42 && immediate.liveReading == true && immediate.gps == nil)
   var clock = PCSchedule()
   let now = Date()
   check(clock.take(now, forced: false))

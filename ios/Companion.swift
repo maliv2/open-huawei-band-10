@@ -73,6 +73,15 @@ struct PCRequest: Codable {
   var options: [String: Bool]?
   var liveReading: Bool?
 }
+extension PCRequest {
+  // Use the existing encrypted archive protocol, scoped to this one saved measurement.
+  mutating func includeReading(_ sample: Sample) {
+    from = sample.start
+    to = sample.start + 1
+    rows = [sample]
+  }
+}
+
 struct PCReply: Codable {
   var estimates: [EnergyEstimate]? = nil
   let rows: [Sample]
@@ -173,6 +182,8 @@ enum PCWire {
     private var invite: PCInvite?
     private var loop: Task<Void, Never>?
     private var liveReading = false
+    private var savedReadings = [Sample]()
+    private var idleWait: Task<Void, Never>?
     private var remoteJob: BandSync?
     private weak var band: DirectBand?
     private var command = 0
@@ -246,6 +257,8 @@ enum PCWire {
         self.invite = nil
       }
       generation = UUID()
+      idleWait?.cancel()
+      savedReadings.removeAll()
       loop?.cancel()
       loop = nil
       cancelCommand()
@@ -339,6 +352,15 @@ enum PCWire {
       clientID = restored ?? UUID()
       saved = restored != nil
       self.band = band
+      band.measurementSaved = { [weak self] job, sample, message in
+        guard let self, self.active else { return }
+        if self.command > 0 && self.remoteJob === job {
+          self.liveReading = true
+          self.respond(self.command, message)
+        }
+        self.savedReadings.append(sample)
+        self.idleWait?.cancel()
+      }
       invite = peer
       active = true
       pending = true
@@ -364,7 +386,7 @@ enum PCWire {
               continue
             }
             if self.command > 0 && !band.confirmed { self.cancelCommand() }
-            if upper == 0 && self.command == 0 && schedule.take(Date(), forced: self.pending) {
+            if self.savedReadings.isEmpty && upper == 0 && self.command == 0 && schedule.take(Date(), forced: self.pending) {
               try await band.archive.merge([])
               upper = Int(Date().timeIntervalSince1970) + 1
               lower = upper - (full || self.pending ? self.days : 1) * 86400
@@ -388,7 +410,10 @@ enum PCWire {
               }
               input.options = options
             }
-            if upper > 0 {
+            let reading = self.savedReadings.first
+            if let reading {
+              input.includeReading(reading)
+            } else if upper > 0 {
               let from = max(lower, upper - 7 * 86400)
               input.from = from
               input.to = upper
@@ -396,7 +421,7 @@ enum PCWire {
                 !$0.imported && $0.kind != .emotion && $0.start >= from && $0.start < upper
               }
             }
-            if gpsOffset < gpsEnd && !recorder.running {
+            if reading == nil && gpsOffset < gpsEnd && !recorder.running {
               let file = try FileHandle(forReadingFrom: recorder.file)
               defer { try? file.close() }
               try file.seek(toOffset: UInt64(gpsOffset))
@@ -420,15 +445,24 @@ enum PCWire {
             }
             try await Self.merge(reply, input: input, band: band)
             guard self.generation == token else { return }
+            guard self.generation == token, !Task.isCancelled else { return }
             if failures > 0 && input.to == 0 { self.pending = true }
             failures = 0
             gpsOffset += input.gps?.count ?? 0
-            upper = input.from > lower ? input.from : 0
+            if reading != nil {
+              // Keep the history cursor intact, including when a result preempts a long sync.
+              self.savedReadings.removeFirst()
+            } else {
+              upper = input.from > lower ? input.from : 0
+            }
             self.note = upper == 0 ? label("Connected", "Bağlı") : label("Syncing…", "Eşitleniyor…")
             if !self.saved { self.note = label("Connected · pairing not saved", "Bağlı · eşleşme kaydedilmedi") }
             self.process(reply, band: band)
-            if upper == 0 && (gpsOffset >= gpsEnd || recorder.running) {
-              try await Task.sleep(nanoseconds: 2_000_000_000)
+            if self.savedReadings.isEmpty && upper == 0 && (gpsOffset >= gpsEnd || recorder.running) {
+              let wait = Task<Void, Never> { try? await Task.sleep(nanoseconds: 2_000_000_000) }
+              self.idleWait = wait
+              await wait.value
+              self.idleWait = nil
             }
           } catch {
             guard !Task.isCancelled && self.generation == token else { return }
