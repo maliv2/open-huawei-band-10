@@ -199,12 +199,14 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     if !reset {
       guard let id = band?.identifier, identity == nil else { return }
       pairingProfile = (id, profile)
+      pendingMode = .activate
       connect()
       return
     }
     guard let target = rePairTarget, !busy else { return }
     offerRePair = false
     pairingProfile = (target, profile)
+    pendingMode = .activate
     forcePair = true
     scan(target: target)
   }
@@ -620,10 +622,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       case .paired(let saved):
         try saved.save(p.identifier)
         UserDefaults.standard.removeObject(forKey: "profileSent." + p.identifier.uuidString)
-        if forcePair {
-          UserDefaults.standard.removeObject(forKey: offlineKey)
-          forcePair = false
-        }
+        UserDefaults.standard.removeObject(forKey: offlineKey)
+        forcePair = false
         rePairTarget = nil
         offerRePair = false
         identity = saved

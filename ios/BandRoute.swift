@@ -388,11 +388,11 @@ private struct PairingProfile: View {
             Text(label("Female", "Kadın")).tag(UInt8(2))
           }
         } footer: {
-          Text(label("Enter 100–230 cm, 30–200 kg and age 5–120. Your profile is sent to the band after setup for calorie estimates. Check automatic heart rate afterwards.",
-                     "Boy 100–230 cm, kilo 30–200 kg, yaş 5–120. Kalori hesabı için profilin kurulumdan sonra bilekliğe gönderilir. Ardından otomatik nabzı kontrol et."))
+          Text(label("Enter 100–230 cm, 30–200 kg and age 5–120. Pairing completes account-free setup right away (clock sync and acceptance of Huawei’s user license, device information management and software update service statements) and sends your profile for calorie estimates.",
+                     "Boy 100–230 cm, kilo 30–200 kg, yaş 5–120. Eşleştirme aynı oturumda hesapsız kurulumu tamamlar (saat eşitleme ile Huawei kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti beyanlarının kabulü) ve kalori hesabı için profilini gönderir."))
         }
         let profile = BandProfile.pairing(height: height, weight: weight, birth: birth, gender: gender)
-        Button(label("Pair and send profile", "Eşleştir ve profili gönder")) {
+        Button(label("Pair and set up", "Eşleştir ve kur")) {
           if let profile { submit(profile) }
         }.disabled(profile == nil)
         Button(label("Cancel", "Vazgeç"), role: .cancel, action: cancel)
