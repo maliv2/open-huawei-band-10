@@ -717,9 +717,18 @@ private struct MonitorAlertsSection: View {
           let selected = band.preferenceID.flatMap {
             UserDefaults.standard.object(forKey: "alert.\($0).\(alert.rawValue)") as? Int
           }
+          let current = selected.flatMap { alert.choices.contains($0) ? $0 : nil } ?? alert.defaultValue
           Menu {
             ForEach(alert.choices, id: \.self) { value in
-              Button(alert.display(value)) { band.setMonitorAlert(alert, value: value) }
+              Button {
+                band.setMonitorAlert(alert, value: value)
+              } label: {
+                if value == current {
+                  Label(alert.display(value), systemImage: "checkmark")
+                } else {
+                  Text(alert.display(value))
+                }
+              }
             }
           } label: {
             HStack {
@@ -736,10 +745,6 @@ private struct MonitorAlertsSection: View {
         Text(label(
           "Defaults are shown for adults and haven’t been sent to the band. Enable automatic measurement above, then select a value to send it. This phone shows your last selection and can’t read back the band’s settings.",
           "Yetişkinler için gösterilen varsayılanlar bilekliğe gönderilmedi. Önce yukarıdan otomatik ölçümü aç, sonra göndermek istediğin değeri seç. Bu telefon son seçimini gösterir, bileklikteki ayarları okuyamaz."
-        )).font(.footnote).foregroundStyle(.secondary)
-        Text(label(
-          "These alerts are not medical advice. The highest SpO₂ alert setting is 90%. Readings of 90–92% may go unflagged. If you feel unwell, don’t wait for an alert to seek help.",
-          "Bu uyarılar tıbbi tavsiye değildir. En yüksek SpO₂ eşiği %90 olduğu için %90–92 aralığında uyarı gelmeyebilir. Kendini kötü hissediyorsan yardım almak için uyarı bekleme."
         )).font(.footnote).foregroundStyle(.secondary)
       }
     }

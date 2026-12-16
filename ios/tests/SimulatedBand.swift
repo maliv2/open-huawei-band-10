@@ -17,7 +17,7 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
 @MainActor final class DirectBand {
   var measurementSaved: ((BandSync, Sample, String) -> Void)?
   var operation: BandSync?
-  var preferenceID: String? { nil }
+  var preferenceID: String?
   var deviceCapabilities = Bytes()
   var wristSupported: Bool?
   var ready = true
@@ -221,8 +221,8 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   check(BandSetting.notifications.data(true) == [129, 6, 2, 1, 1, 3, 1, 1])
   check(BandSetting.notifications.data(false) == [129, 6, 2, 1, 0, 3, 1, 0])
   check(MonitorAlert.highPulse.selectionText(nil) == "100 bpm (default)")
-  check(MonitorAlert.lowPulse.selectionText(nil) == "50 bpm (default)")
-  check(MonitorAlert.lowOxygen.selectionText(nil) == "90% (default)")
+  check(MonitorAlert.lowPulse.selectionText(nil) == "60 bpm (default)")
+  check(MonitorAlert.lowOxygen.selectionText(nil) == "92% (default)")
   for alert in MonitorAlert.allCases {
     check(alert.choices.contains(alert.defaultValue))
     check(alert.selectionText(999) == alert.selectionText(nil))
@@ -239,6 +239,28 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
     await band.setMonitorAlert(alert, value: 999)?.value
     check(band.sent.isEmpty)
   }
+  let acceptAlert = band.respond
+  let testID = UUID().uuidString
+  band.preferenceID = testID
+  for alert in [MonitorAlert.lowPulse, .lowOxygen] {
+    let preference = "alert.\(testID).\(alert.rawValue)"
+    defer { UserDefaults.standard.removeObject(forKey: preference) }
+    UserDefaults.standard.set(0, forKey: preference)
+    for (reply, message) in [(Wire.tlv(127, Wire.big(UInt32(100001))), "Declined"),
+                             (Wire.tlv(1, [1]), "Unexpected reply")] {
+      band.respond = { service, cmd, data in
+        if service == 1 { return try base(service, cmd, data) }
+        return [(cmd, reply)]
+      }
+      await band.setMonitorAlert(alert, value: alert.defaultValue)?.value
+      check(band.progress.contains(message))
+      check(UserDefaults.standard.object(forKey: preference) as? Int == 0)
+    }
+    band.respond = acceptAlert
+    await band.setMonitorAlert(alert, value: alert.defaultValue)?.value
+    check(UserDefaults.standard.integer(forKey: preference) == alert.defaultValue)
+  }
+  band.preferenceID = nil
   for issue in [WeatherIssue.network, .location, .disabled] {
     band.sent = []
     await band.reportWeatherIssue(issue)?.value
