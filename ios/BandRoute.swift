@@ -83,7 +83,7 @@ struct BandRoute: App {
         NavigationStack {
           List {
             WorkoutList(recorder: recorder, archive: band.archive, band: band)
-            GPSSection(recorder: recorder)
+            GPSSection(recorder: recorder, band: band)
           }.refreshable { await band.refresh([.workouts]) }.navigationTitle(
             label("Workouts", "Antrenmanlar"))
         }.tabItem { Label(label("Workouts", "Antrenmanlar"), systemImage: "figure.run") }.tag(2)
@@ -136,9 +136,23 @@ struct BandRoute: App {
 
 struct GPSSection: View {
   @ObservedObject var recorder: Recorder
+  @ObservedObject var band: DirectBand
   @State private var deleting = false
   var body: some View {
     Section("GPS") {
+      if band.confirmed || !band.trace.lines.isEmpty {
+        if !band.gps.isEmpty { Text(band.gps).font(.subheadline) }
+        DisclosureGroup(label("GPS connection details", "GPS bağlantı ayrıntıları")) {
+          Text(label(
+            "Open Outdoor walk on the band. Check any prompts on your wrist. The list shows commands only, without coordinates.",
+            "Bileklikte Açık hava yürüyüşü ekranını açıp varsa onay isteklerini kontrol et. Listede yalnızca komutlar var, koordinatlar yok."
+          )).font(.footnote)
+          if !band.trace.lines.isEmpty {
+            Text(band.trace.lines.joined(separator: "\n"))
+              .font(.caption.monospaced()).textSelection(.enabled)
+          }
+        }
+      }
       if !recorder.error.isEmpty { Text(recorder.error).foregroundStyle(.red) }
       if recorder.count == 0 {
         Text(label("No saved routes", "Kayıtlı rota yok")).foregroundStyle(.secondary)
