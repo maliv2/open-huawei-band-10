@@ -301,6 +301,7 @@ pub struct State {
     pub options: BTreeMap<String, bool>,
     pub categories: bool,
     pub live_reading: Option<(i64, u8)>,
+    invite_deadline: Option<Instant>,
     client: Option<String>,
     pub remembered: bool,
     address: Option<Ipv4Addr>,
@@ -309,6 +310,12 @@ pub struct State {
     pub stopped: bool,
 }
 impl State {
+    fn invite_expired(&self, now: Instant) -> bool {
+        !self.remembered
+            && self.seen.is_none()
+            && self.invite_deadline.is_some_and(|end| now >= end)
+    }
+
     pub fn client_started(&self) -> bool {
         self.client.is_some()
     }
@@ -516,7 +523,11 @@ fn serve(
     let req: Request = serde_json::from_slice(&open(key, &challenge, &frame)?)?;
     {
         let mut session = state.lock().unwrap();
-        ensure!(!session.stopped && req.client.len() == 36, "closed");
+        // A socket accepted before expiry can finish its handshake afterwards.
+        ensure!(
+            !session.stopped && !session.invite_expired(Instant::now()) && req.client.len() == 36,
+            "closed"
+        );
         ensure!(
             session.client.get_or_insert_with(|| req.client.clone()) == &req.client,
             "peer"
@@ -661,6 +672,7 @@ impl Session {
         };
         let state = Arc::new(Mutex::new(State {
             address: Some(ip),
+            invite_deadline: Some(Instant::now() + Duration::from_secs(180)),
             remembered,
             client,
             next: if remembered {
@@ -672,15 +684,10 @@ impl Session {
         }));
         let shared = state.clone();
         let worker = move || {
-            let start = Instant::now();
             loop {
                 {
                     let session = shared.lock().unwrap();
-                    if session.stopped
-                        || (start.elapsed() > Duration::from_secs(180)
-                            && !session.remembered
-                            && session.seen.is_none())
-                    {
+                    if session.stopped || session.invite_expired(Instant::now()) {
                         break;
                     }
                 }
@@ -780,6 +787,22 @@ mod tests {
         assert!(exchange(&mut db, BASE, BASE + 70, &[sample("bad", 15)]).is_err());
         Ok(())
     }
+    #[test]
+    fn invitation_deadline_applies_only_to_new_connections() {
+        let end = Instant::now();
+        let mut state = State {
+            invite_deadline: Some(end),
+            ..Default::default()
+        };
+        assert!(!state.invite_expired(end - Duration::from_secs(1)));
+        assert!(state.invite_expired(end));
+        state.seen = Some(end);
+        assert!(!state.invite_expired(end));
+        state.seen = None;
+        state.remembered = true;
+        assert!(!state.invite_expired(end));
+    }
+
     #[test]
     fn rejects_replay_reflection_and_modification() -> Result<()> {
         let key = [42; 32];

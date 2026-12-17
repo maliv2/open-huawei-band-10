@@ -230,7 +230,7 @@ pub fn apple_xml(db: &mut Connection, path: &Path) -> Result<usize> {
     loop {
         match xml.read_event_into(&mut buf)? {
             Event::Eof => break,
-            Event::Start(tag) if tag.name().as_ref() == b"HealthData" => {
+            Event::Start(tag) if tag.name().as_ref() == "HealthData" => {
                 ensure!(
                     !root_seen,
                     tr!(
@@ -240,32 +240,32 @@ pub fn apple_xml(db: &mut Connection, path: &Path) -> Result<usize> {
                 );
                 root_seen = true;
             }
-            Event::End(tag) if tag.name().as_ref() == b"HealthData" => root_closed = true,
+            Event::End(tag) if tag.name().as_ref() == "HealthData" => root_closed = true,
             Event::Start(tag) | Event::Empty(tag)
                 if root_seen
                     && !root_closed
-                    && matches!(tag.name().as_ref(), b"Record" | b"Workout") =>
+                    && matches!(tag.name().as_ref(), "Record" | "Workout") =>
             {
                 let attrs = tag
                     .attributes()
                     .map(|attr| {
                         let attr = attr?;
                         Ok((
-                            attr.key.as_ref().to_vec(),
-                            attr.decode_and_unescape_value(xml.decoder())?.into_owned(),
+                            attr.key.as_ref().to_owned(),
+                            attr.normalized_value(quick_xml::XmlVersion::Implicit1_0)?
+                                .into_owned(),
                         ))
                     })
                     .collect::<Result<HashMap<_, _>>>()?;
-                let get = |name: &[u8]| attrs.get(name).map(String::as_str).unwrap_or("");
-                let source = get(b"sourceName");
-                let device = get(b"device");
+                let get = |name: &str| attrs.get(name).map(String::as_str).unwrap_or("");
+                let source = get("sourceName");
+                let device = get("device");
                 if source.to_lowercase().contains("huawei")
                     || device.to_lowercase().contains("huawei")
                 {
-                    let start =
-                        DateTime::parse_from_str(get(b"startDate"), "%Y-%m-%d %H:%M:%S %z")?
-                            .timestamp();
-                    let end = DateTime::parse_from_str(get(b"endDate"), "%Y-%m-%d %H:%M:%S %z")?
+                    let start = DateTime::parse_from_str(get("startDate"), "%Y-%m-%d %H:%M:%S %z")?
+                        .timestamp();
+                    let end = DateTime::parse_from_str(get("endDate"), "%Y-%m-%d %H:%M:%S %z")?
                         .timestamp();
                     ensure!(
                         end >= start,
@@ -274,14 +274,14 @@ pub fn apple_xml(db: &mut Connection, path: &Path) -> Result<usize> {
                             "Bir kayıt geçersiz tarih aralığı içeriyor."
                         )
                     );
-                    let (kind, value, unit) = if tag.name().as_ref() == b"Workout" {
+                    let (kind, value, unit) = if tag.name().as_ref() == "Workout" {
                         (
-                            get(b"workoutActivityType"),
-                            get(b"duration"),
-                            get(b"durationUnit"),
+                            get("workoutActivityType"),
+                            get("duration"),
+                            get("durationUnit"),
                         )
                     } else {
-                        (get(b"type"), get(b"value"), get(b"unit"))
+                        (get("type"), get("value"), get("unit"))
                     };
                     ensure!(
                         !kind.is_empty(),

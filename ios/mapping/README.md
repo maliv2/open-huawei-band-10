@@ -78,7 +78,7 @@ node ios/mapping/test_headers.js
 **Sonraki oturumda canlı kayıt için** Frida ve frida-tools kurulu Python kullanılacak. Ayrı terminalde her seferinde bir blok çalıştır. Yerel araç yalnızca USB'de tek SE 2/3, iOS 17.6.1 ve zaten çalışan Huawei Health Europe için hazırlanmıştır. Uygulamayı açmaz, eşleştirme yapmaz. Bağlı olduğunu ekranda kontrol edip BAĞLI yazmadan kayıt başlamaz.
 
 ```bash
-/home/mali/Projects/ipa-export/.venv/bin/python -B ios/mapping/record.py B --live
+python3 -B ios/mapping/record.py B --live
 ```
 
 İlk eşitlemede iki yön görünürse sırayla B yerine W ve M kullan. Tek senaryo için örneğin M02 yaz. Her adımda Enter'a basıp hareketi yap. Sonuç için e çalıştı, h olmadı, k kısmi, ? belirsiz. Başlamadan a ile atla veya q ile bitir. Bir adım yarıda kalırsa önce ayarı geri yükle. Müzik kuyruğu gibi önceki koşulları tek senaryo öncesinde hazırla.

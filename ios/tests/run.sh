@@ -39,5 +39,6 @@ let package = Package(name: "ProtocolTest", dependencies: [
     ], path: "Sources")
 ])
 SWIFT
-    swift run -j 6
+    cp ../../ios/tests/Package.resolved .
+    swift run --force-resolved-versions -j 4
 fi

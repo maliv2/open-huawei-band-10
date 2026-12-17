@@ -1031,6 +1031,14 @@ do {
 print("Profile persistence, named faces, health order and workout boundaries passed")
 
 do {
+  let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: url) }
+  let bytes = Data(repeating: 42, count: 65_537)
+  try bytes.write(to: url)
+  check(try HealthFile.read(url, limit: bytes.count) == bytes)
+  check((try? HealthFile.read(url, limit: bytes.count - 1)) == nil)
+  try Data().write(to: url)
+  check((try? HealthFile.read(url)) == nil)
   check(Set(Metric.charts).isDisjoint(with: Metric.summaries))
   let samples = [Sample(kind: .workout, start: 100, end: 200, value: 3, details: [18: 90]),
     Sample(kind: .pulse, start: 300, end: 300, value: 70, imported: true)]

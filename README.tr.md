@@ -121,14 +121,14 @@ Rust 1.99.1 ([mise.toml](mise.toml)), C derleyicisi, pkg-config, GTK 4.10+, liba
 Rust kurulu bir Arch Linux veya Omarchy sisteminde şu komutları çalıştırabilirsin.
 
 ```sh
-sudo pacman -S --needed base-devel git bluez bluez-utils gtk4 libadwaita libsecret gnome-keyring openssl curl
+sudo pacman -S --needed base-devel git bluez bluez-utils gtk4 libadwaita libsecret gnome-keyring openssl curl iproute2 qrencode
 sudo systemctl enable --now bluetooth
 git clone https://github.com/maliv2/open-huawei-band-10.git
 cd open-huawei-band-10
 cargo run --release --locked
 ```
 
-Arch paketi için proje dizininde `cd packaging && makepkg -si` çalıştır. Debian veya Ubuntu’da `build-essential pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev libssl-dev bluez libsecret-tools gnome-keyring curl` paketlerini kur. Fedora’da geliştirme paketleri arasında `gtk4-devel libadwaita-devel dbus-devel openssl-devel` bulunur.
+Arch paketi için proje dizininde `cd packaging && makepkg -si` çalıştır. Debian veya Ubuntu’da `build-essential pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev libssl-dev bluez libsecret-tools gnome-keyring curl iproute2 qrencode` paketlerini kur. Fedora’da geliştirme paketleri arasında `gtk4-devel libadwaita-devel dbus-devel openssl-devel` bulunur.
 
 <details>
 <summary>İndirilen dosyaları doğrulama ve masaüstü desteği</summary>
@@ -170,9 +170,14 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 node omarchy/model.test.cjs
+./ios/tests/run.sh
+# Linux
+cargo test --locked companion::tests::swift_rust_loopback -- --exact --ignored
 ```
 
-Her PR’da ve `main` dalına yapılan her gönderimde [CI](.github/workflows/ci.yml) varsayılan Rust testlerini İngilizce ve Türkçe çalıştırır, Omarchy panelini Node.js ile test eder ve biçimlendirme, Clippy ve kabuk betiği söz dizimi kontrollerini yapar. Her iki Linux paketinin sağlama toplamlarını, çalıştırılabilir dosyalarını ve masaüstü girdilerini doğrular. Cargo.toml sürümüyle eşleşen sürüm etiketi [yayımlama iş akışını](.github/workflows/release.yml) başlatır.
+[CI](.github/workflows/ci.yml) her PR’da ve `dev` ile `main` dallarına gönderimlerde çalışır. Gizli bilgi ve Rust güvenlik taramalarını, iki dilde testleri, Omarchy ve çevrimdışı protokol testlerini, Rust–Swift yerel bağlantı testini ve Xcode ile iPhone derlemesini kapsar. Zorunlu `linux` kontrolü bütün işlerin geçmesini bekler.
+
+Başarılı Actions çalışmasından `linux-x86_64` (Ubuntu paketi ve tar arşivi) ile `iphone-unsigned` (IPA) çıktılarını indir. Her birini ayrı dizine çıkar ve her dizinde `sha256sum -c SHA256SUMS` çalıştır. IPA’yı kurmadan önce kendin imzala. Cargo.toml ile eşleşen sürüm etiketi [Linux yayımlama iş akışını](.github/workflows/release.yml) başlatır. Veri güvenliği ve özel bildirim için [güvenlik belgesine](SECURITY.md) bak.
 
 Varsayılan testler örnek veriler kullanır. Donanım kontrolü için uygulamayı kapat ve tek bir eşleşmiş bileklikle `cargo test --locked paired_band_status -- --ignored --nocapture` çalıştır. Donanım testlerini tek tek çalıştır. Bazıları ayarları değiştirir veya uyarı başlatır. Hata bildirimlerinden sağlık verilerini, cihaz kimliklerini ve anahtarları çıkar.
 

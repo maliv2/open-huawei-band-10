@@ -121,14 +121,14 @@ Use Rust 1.99.1 ([mise.toml](mise.toml)), a C compiler, pkg-config, GTK 4.10+, l
 On Arch Linux or Omarchy with Rust installed, run
 
 ```sh
-sudo pacman -S --needed base-devel git bluez bluez-utils gtk4 libadwaita libsecret gnome-keyring openssl curl
+sudo pacman -S --needed base-devel git bluez bluez-utils gtk4 libadwaita libsecret gnome-keyring openssl curl iproute2 qrencode
 sudo systemctl enable --now bluetooth
 git clone https://github.com/maliv2/open-huawei-band-10.git
 cd open-huawei-band-10
 cargo run --release --locked
 ```
 
-For an Arch package, run `cd packaging && makepkg -si` from the checkout. On Debian or Ubuntu install `build-essential pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev libssl-dev bluez libsecret-tools gnome-keyring curl`. Fedora development packages include `gtk4-devel libadwaita-devel dbus-devel openssl-devel`.
+For an Arch package, run `cd packaging && makepkg -si` from the checkout. On Debian or Ubuntu install `build-essential pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev libssl-dev bluez libsecret-tools gnome-keyring curl iproute2 qrencode`. Fedora development packages include `gtk4-devel libadwaita-devel dbus-devel openssl-devel`.
 
 <details>
 <summary>Release verification and desktop integration</summary>
@@ -170,9 +170,14 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 node omarchy/model.test.cjs
+./ios/tests/run.sh
+# Linux
+cargo test --locked companion::tests::swift_rust_loopback -- --exact --ignored
 ```
 
-On every pull request and push to `main`, [CI](.github/workflows/ci.yml) runs the default Rust suite in English and Turkish, tests the Omarchy panel with Node.js, checks formatting, Clippy and shell syntax, and verifies checksums, executables and desktop entries in both Linux packages. A version tag matching Cargo.toml triggers the [release workflow](.github/workflows/release.yml).
+[CI](.github/workflows/ci.yml) runs on pull requests and pushes to `dev` and `main`. It checks credentials and Rust advisories, tests both languages, runs the Omarchy and offline protocol suites, exercises Rust–Swift sync over loopback and builds the iPhone app with Xcode. The required `linux` check waits for all jobs.
+
+Download `linux-x86_64` (Ubuntu package and tarball) and `iphone-unsigned` (IPA) from a successful Actions run. Extract each artifact separately and run `sha256sum -c SHA256SUMS` in each directory. Sign the IPA yourself before installation. A tag matching Cargo.toml triggers the [Linux release workflow](.github/workflows/release.yml). See [Security](SECURITY.md) for data handling and private reporting.
 
 Default tests use synthetic data. For a hardware check, close the app and run `cargo test --locked paired_band_status -- --ignored --nocapture` with one paired band. Run hardware tests individually. Some change settings or trigger alerts. Remove health data, identifiers and keys from issue reports.
 

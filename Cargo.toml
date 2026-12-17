@@ -15,15 +15,15 @@ futures-util = "0.3"
 getrandom = "0.3"
 hex = "0.4"
 openssl = "0.10"
-quick-xml = "0.38"
-rusqlite = { version = "0.37", features = ["bundled-sqlcipher"] }
+quick-xml = "0.42"
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "time", "net", "sync", "macros"] }
 zeroize = "1"
 ksni = { version = "0.3.9", features = ["blocking"] }
-zip = { version = "4", default-features = false, features = ["deflate"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [dev-dependencies]

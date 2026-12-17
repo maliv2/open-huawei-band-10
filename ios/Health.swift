@@ -1105,6 +1105,22 @@ extension Sample {
 
 enum HealthFile: String {
   case json, csv
+
+  // Bound the input before JSON, CSV or base64 decoding. A file provider can
+  // return short reads or change its size after selection.
+  static let transferLimit = 128 * 1024 * 1024
+  static func read(_ url: URL, limit: Int = transferLimit) throws -> Data {
+    let file = try FileHandle(forReadingFrom: url)
+    defer { try? file.close() }
+    var data = Data()
+    while let chunk = try file.read(upToCount: min(65_536, limit - data.count + 1)), !chunk.isEmpty {
+      guard chunk.count <= limit - data.count else { throw BandError.packet }
+      data.append(chunk)
+    }
+    guard !data.isEmpty else { throw BandError.packet }
+    return data
+  }
+
   private static let columns = "metric,start_unix,end_unix,value,imported"
   private static let marker = "openband10_encrypted_v1"
 

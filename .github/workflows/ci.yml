@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [dev, main]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -10,7 +10,48 @@ permissions:
   contents: read
 
 jobs:
-  linux:
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check tracked paths, credentials, workflows and Rust advisories
+        run: |
+          python3 .github/scripts/check-files.py
+          bash .github/scripts/security.sh
+      - name: Check shell scripts and run offline protocol tests
+        run: |
+          shellcheck -S warning .github/scripts/*.sh packaging/*.sh omarchy/*.sh ios/*.sh ios/tests/run.sh
+          python3 -B -m unittest discover -s ios/mapping -p 'test_*.py'
+          python3 -B -m unittest discover -s ios/tests -p 'test_*.py'
+          for test in ios/mapping/test_*.js; do node "$test"; done
+
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test native Apple crypto and the simulated band
+        run: |
+          xcodebuild -version
+          swift --version
+          ./ios/tests/run.sh
+      - name: Build and verify unsigned iPhone IPA
+        run: bash .github/scripts/build-ios.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iphone-unsigned
+          path: |
+            dist/*.ipa
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+  desktop:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -51,23 +92,37 @@ jobs:
           mkdir -p "$XDG_CONFIG_HOME/huawei-band-linux"
           echo tr > "$XDG_CONFIG_HOME/huawei-band-linux/language"
           cargo test --locked
+      - name: Test Swift Crypto, synthetic forecasts and Rust–Swift interoperability
+        run: |
+          swift --version
+          ./ios/tests/run.sh
+          node ios/mapping/compare_forecast.js
+          test_name=companion::tests::swift_rust_loopback
+          cargo test --locked -- --list | grep -Fx "$test_name: test"
+          cargo test --locked "$test_name" -- --exact --ignored
       - name: Build and package Linux x86_64
         run: |
           cargo build --locked --release
           bash packaging/linux-release.sh
       - name: Verify Linux packages
-        run: |
-          (cd dist && sha256sum -c SHA256SUMS)
-          stage=$(mktemp -d)
-          tar -xzf dist/*.tar.gz -C "$stage" --strip-components=1
-          dpkg-deb -x dist/*.deb "$stage/deb"
-          for bin in "$stage/huawei-band-linux" "$stage/deb/usr/bin/huawei-band-linux"; do
-            test -x "$bin"
-            cmp target/release/huawei-band-linux "$bin"
-          done
-          desktop-file-validate "$stage"/*.desktop "$stage/deb/usr/share/applications/"*.desktop
+        run: bash .github/scripts/verify-linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-x86_64
-          path: dist/*
+          path: |
+            dist/*.deb
+            dist/*.tar.gz
+            dist/SHA256SUMS
           if-no-files-found: error
+
+  # Preserve the required branch protection check, even when a dependency fails.
+  linux:
+    needs: [security, iphone, desktop]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every security, test and package job
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'length == 3 and all(.[]; .result == "success")' <<< "$RESULTS"

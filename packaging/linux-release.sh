@@ -22,7 +22,7 @@ Version: $version
 Architecture: amd64
 Maintainer: maliv2 <259173856+maliv2@users.noreply.github.com>
 Depends: bluez, libsecret-tools, libgtk-4-1 (>= 4.10), libadwaita-1-0 (>= 1.5), libdbus-1-3, libssl3t64, libc6 (>= 2.39), libgcc-s1
-Recommends: curl, gnome-keyring
+Recommends: curl, gnome-keyring, iproute2, qrencode
 Description: Linux desktop companion for Huawei Band 10
 CONTROL
 dpkg-deb --root-owner-group --build "$stage/pkg" "dist/${name}_${version}_amd64.deb"

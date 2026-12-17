@@ -451,6 +451,20 @@ fn normalize_find_phone_command(raw: &str) -> String {
     trimmed.to_owned()
 }
 
+fn find_phone_process(command: &str) -> std::process::Command {
+    // A pasted URL is one literal argument, including query parameters.
+    if let Some(url) = command.strip_prefix("xdg-open ")
+        && (url.trim_start().starts_with("http://") || url.trim_start().starts_with("https://"))
+    {
+        let mut process = std::process::Command::new("xdg-open");
+        process.arg(url.trim());
+        return process;
+    }
+    let mut process = std::process::Command::new("sh");
+    process.args(["-c", command]);
+    process
+}
+
 fn handle_find_phone(ui: &Rc<Ui>, start: bool) {
     if !start {
         if let Some(dialog) = ui.find_phone_dialog.borrow_mut().take() {
@@ -464,38 +478,30 @@ fn handle_find_phone(ui: &Rc<Ui>, start: bool) {
     }
     let custom_cmd = normalize_find_phone_command(&ui.settings.borrow().find_phone_command);
     if !custom_cmd.is_empty() {
-        ui.status.set_text(&tr_format!(
-            "Band triggered custom command: {custom_cmd}",
-            "Bileklik özel komutu çalıştırdı: {custom_cmd}"
-        ));
-        let cmd_for_run = custom_cmd.clone();
+        let message = tr!(
+            "Band triggered a custom command.",
+            "Bileklik özel komutu çalıştırdı."
+        );
+        ui.status.set_text(message);
         let status = ui.status.clone();
         glib::spawn_future_local(async move {
-            let cmd_notify = cmd_for_run.clone();
             let result = gio::spawn_blocking(move || -> Result<()> {
                 band::notifications::send_desktop_alert(
                     tr!("Band shortcut triggered", "Bileklik kısayolu çalıştırıldı"),
-                    &cmd_notify,
+                    message,
                 );
-                let mut child = std::process::Command::new("sh")
-                    .arg("-c")
-                    .arg(&cmd_for_run)
-                    .stderr(std::process::Stdio::piped())
+                let mut child = find_phone_process(&custom_cmd)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
                     .spawn()?;
                 std::thread::sleep(Duration::from_millis(600));
-                if let Some(exit) = child.try_wait()?
-                    && !exit.success()
-                {
-                    let mut err_text = String::new();
-                    if let Some(mut stderr) = child.stderr.take() {
-                        use std::io::Read;
-                        let _ = stderr.read_to_string(&mut err_text);
-                    }
-                    let msg = err_text.trim();
-                    if msg.is_empty() {
-                        anyhow::bail!("exit status {exit}");
-                    }
-                    anyhow::bail!("{msg}");
+                if let Some(exit) = child.try_wait()? {
+                    anyhow::ensure!(exit.success(), "exit status {exit}");
+                } else {
+                    std::thread::spawn(move || {
+                        let _ = child.wait();
+                    });
                 }
                 Ok(())
             })
@@ -5716,6 +5722,21 @@ mod tests {
 
         let band_error = heart_outcome_text(band::HeartOutcome::BandError { code: 0x0001_e84a });
         assert!(band_error.contains("0x0001E84A"));
+    }
+
+    #[test]
+    fn find_phone_passes_web_links_as_one_literal_argument() {
+        let url = "https://example.com/a?x=1&y=$HOME;echo";
+        for input in [url.to_owned(), format!("xdg-open {url}")] {
+            let cmd = find_phone_process(&normalize_find_phone_command(&input));
+            assert_eq!(cmd.get_program(), "xdg-open");
+            assert_eq!(cmd.get_args().collect::<Vec<_>>(), [url]);
+        }
+        let shell = find_phone_process("playerctl play-pause");
+        assert_eq!(
+            shell.get_args().collect::<Vec<_>>(),
+            ["-c", "playerctl play-pause"]
+        );
     }
 
     #[test]

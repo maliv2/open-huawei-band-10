@@ -133,6 +133,11 @@ struct ArchiveView: View {
           ? label("Keep your password safe. It cannot be recovered.", "Şifreni sakla. Unutursan kurtarılamaz.")
           : label("The file contains unencrypted health data.", "Dosya şifresiz sağlık verisi içerir."))
       }
+      Section {
+        Text(label("Maximum file size for imports and exports is 128 MiB.",
+          "İçe ve dışa aktarmada dosya boyutu en fazla 128 MiB olabilir."))
+          .font(.footnote).foregroundStyle(.secondary)
+      }
       if busy { ProgressView() }
       if !message.isEmpty { Text(message) }
     }
@@ -168,7 +173,7 @@ struct ArchiveView: View {
           guard let url else { throw BandError.packet }
           let access = url.startAccessingSecurityScopedResource()
           defer { if access { url.stopAccessingSecurityScopedResource() } }
-          let bytes = try Data(contentsOf: url)
+          let bytes = try HealthFile.read(url)
           if try type.encryptedPayload(bytes) != nil { return ([], bytes) }
           return (try type.decode(bytes), nil)
         }.value
@@ -192,6 +197,7 @@ struct ArchiveView: View {
       defer { busy = false }
       do {
         let data = try await Task.detached { try type.encode(rows, password: secret) }.value
+        guard data.count <= HealthFile.transferLimit else { throw BandError.packet }
         document = HealthDocument(data)
         password = ""
         confirmation = ""

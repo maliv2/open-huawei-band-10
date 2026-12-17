@@ -6,7 +6,7 @@ url='https://github.com/maliv2/open-huawei-band-10'
 arch=('x86_64' 'aarch64')
 license=('AGPL-3.0-or-later')
 depends=('bluez' 'dbus' 'gtk4' 'libadwaita' 'libsecret' 'openssl')
-optdepends=('curl: Automatic weather via Open-Meteo')
+optdepends=('curl: Automatic weather via Open-Meteo' 'iproute2: iPhone Wi-Fi sync' 'qrencode: iPhone pairing QR code')
 makedepends=('cargo' 'pkgconf')
 # Rust's linker cannot consume GCC LTO objects from the bundled SQLCipher.
 options=('!lto')

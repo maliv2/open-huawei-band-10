@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 panel=mali.band-panel
 bash ./update-panel.sh
-for attempt in {1..20}; do
+for _ in {1..20}; do
   if omarchy plugin list | awk -v id="$panel" '$1 == id { found = 1 } END { exit !found }'; then break; fi
   sleep 0.25
 done

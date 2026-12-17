@@ -33,6 +33,18 @@ apple_health_export/
 /exports/
 /huawei-band-linux/
 /dist/
+/.antigravity-local/
+*.tsv
+__pycache__/
+*.py[cod]
+*.ipa
+*.ipa.part
+*.mobileprovision
+*.p12
+*.pcap*
+*.btsnoop
+xcuserdata/
+*.xcuserstate
 
 # Static Omarchy plugin metadata and translations
 !/omarchy/mali.band-panel/manifest.json

@@ -129,13 +129,13 @@ fn metadata(xml: &[u8]) -> Result<String> {
         match reader.read_event()? {
             Event::Start(e) if depth == 0 => {
                 ensure!(
-                    !seen && matches!(e.name().as_ref(), b"HwTheme" | b"HnTheme"),
+                    !seen && matches!(e.name().as_ref(), "HwTheme" | "HnTheme"),
                     error
                 );
                 seen = true;
                 depth = 1;
             }
-            Event::Start(e) if depth == 1 && matches!(e.name().as_ref(), b"title" | b"screen") => {
+            Event::Start(e) if depth == 1 && matches!(e.name().as_ref(), "title" | "screen") => {
                 let raw = reader.read_text(e.name())?;
                 let value = raw.trim();
                 let value = value
@@ -143,7 +143,7 @@ fn metadata(xml: &[u8]) -> Result<String> {
                     .and_then(|s| s.strip_suffix("]]>"))
                     .unwrap_or(value)
                     .trim();
-                if e.name().as_ref() == b"screen" {
+                if e.name().as_ref() == "screen" {
                     ensure!(screen.is_none(), error);
                     screen = Some(value.to_ascii_uppercase());
                 } else {

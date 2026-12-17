@@ -1,8 +1,12 @@
 # Open Band 10 · iPhone ve Band 10
 
-**Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
+**Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Mali, Beta 55’i iPhone ve Band 10 ile doğruladı.
 
 ## Beta 55
+
+Sağlık verilerini JSON veya CSV olarak aktarırken 128 MiB sınırı geçerlidir. Şifre korumasını açmadığında dosya açık metin içerir. GitHub Actions içindeki `iphone-unsigned` çıktısının SHA-256 değerini doğrula ve IPA’yı kurmadan önce imzala.
+
+Health imports and exports support JSON and CSV files up to 128 MiB. Files contain plaintext unless you enable password protection. Verify the SHA-256 checksum of the `iphone-unsigned` Actions artifact and sign the IPA before installing.
 
 **Sağlık** ekranında uyku ve dinlenme özetlerine dokunarak haftalık eğilimleri açabilirsin. Grafiğe dokunarak bir ölçümü seçebilir, üzerinden dikey kaydırarak sayfada gezebilirsin. **Antrenmanlar** listesinden bir kaydı açınca o sırada ölçülen verilerin grafikleri görünür. iPhone konum kaydettiyse rota, hız ve kayıt süresi de aynı kayıtta görünür. Duraklama ve bağlantı kesintilerinde rota çizgisi ve mesafe hesabı kesilir.
 
