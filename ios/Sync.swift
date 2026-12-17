@@ -624,13 +624,13 @@ extension DirectBand {
       self.weatherPacketDetails = ""
       // Cache the separate command discovery for this authenticated session only.
       let ids: Set<UInt8>
+      let firstForecast = self.weatherCommands == nil
       if let supported = self.weatherCommands {
         ids = supported
       } else {
-        ids = try await job.commands(15, [1, 2, 6, 8, 10, 11])
+        ids = try await job.commands(15, [1, 2, 5, 6, 8, 9, 10, 11])
         try job.ensureActive()
         guard ids.contains(1), ids.contains(2) else { throw BandError.unsupported }
-        self.weatherCommands = ids
       }
       // W02.2, W03.1 and W05.1 all use one pass. The trace records a
       // one-byte 01 field, not its value. Use zero as the query placeholder.
@@ -642,6 +642,17 @@ extension DirectBand {
         return fields
       }
       self.progress = city.name + " · " + label("Sending", "Gönderiliyor")
+      if firstForecast {
+        // C01/P01/P02 initialize once. Use the previous Celsius and WeatherStart
+        // values. The observed headers establish order, not the byte values.
+        for (command, value) in [(UInt8(5), UInt8(0)), (9, 3)] where ids.contains(command) {
+          if (try? await exchange(command, [1, 1, value])) == nil {
+            try job.ensureActive()
+            self.weatherPacketDetails += String(format: "0F/%02X · —\n", command)
+          }
+        }
+        self.weatherCommands = ids
+      }
       let fields = try await exchange(2, query)
       guard let basic = Wire.integer(fields[1]) else { throw BandError.packet }
       var ext = 0

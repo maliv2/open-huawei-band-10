@@ -704,8 +704,8 @@ do {
   target.respond = { service, cmd, data in
     if service == 1 && cmd == 3 {
       let candidates = try Wire.fields(Wire.fields(data)[129]!)
-      check(candidates[3] == [1, 2, 6, 8, 10, 11])
-      return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 1, 1, 1, 1])))]
+      check(candidates[3] == [1, 2, 5, 6, 8, 9, 10, 11])
+      return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 1, 1, 1, 1, 1, 1])))]
     }
     guard service == 15 else { throw BandError.packet }
     if [2, 6, 10].contains(cmd) {
@@ -714,6 +714,8 @@ do {
       check(try Wire.frames([service, cmd] + envelope, limit: 244)[0].count == 50)
     }
     switch cmd {
+    case 5: check(data == [1, 1, 0])
+    case 9: check(data == [1, 1, 3])
     case 2: return [(2, [1, 1, 255])]
     case 6: return [(6, [1, 2, 0, 7])]
     case 10: return [(10, [1, 4, 0, 0, 0, 3])]
@@ -728,11 +730,21 @@ do {
     target.sent = []
     await target.weather(f, city: city)?.value
     check(target.progress.contains("Forecast sent"))
-    check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 6, 1, 10, 8, 11])
-    check(target.sent.count == (i == 0 ? 7 : 6))
+    let setup: Bytes = i == 0 ? [5, 9] : []
+    check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == setup + [2, 6, 1, 10, 8, 11])
+    check(target.sent.count == (i == 0 ? 9 : 6))
     check(target.weatherPacketDetails.contains("1A+1B+1E 1/1"))
   }
   let success = target.respond
+  target.weatherCommands = nil
+  target.sent = []
+  target.respond = { service, cmd, data in
+    if service == 15 && cmd == 9 { return [(cmd, Wire.tlv(127, Wire.big(UInt32(100005))))] }
+    return try success(service, cmd, data)
+  }
+  await target.weather(f, city: city)?.value
+  check(target.sent.map { $0.1 } == [3, 5, 9, 2, 6, 1, 10, 8, 11])
+  check(target.progress.contains("Forecast sent") && target.weatherPacketDetails.contains("0F/09 · —"))
   target.respond = { service, cmd, data in
     if cmd == 8 { return [(cmd, Wire.tlv(127, Wire.big(UInt32(100005))))] }
     return try success(service, cmd, data)

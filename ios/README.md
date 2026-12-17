@@ -2,6 +2,12 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
 
+## Beta 50
+
+Hava raporları için bağlantının ilk tahmininde bileklik destekliyorsa önce Celsius seçilir (`0F/05`), ardından hava hizmeti başlatılır (`0F/09`). Aynı bağlantıda sonraki yenilemeler yalnızca tek tahmin turunu gönderir. İlk iki komuttan birinin yanında `—` varsa başarılı yanıt alınamadı. Saatlik ve günlük sıcaklıkların, Ay yüzdesinin ve döngü gününün bileklikte görünmesi cihaz testi bekliyor.
+
+On the first forecast per connection, supported bands receive Celsius selection (`0F/05`) and weather startup (`0F/09`). Later refreshes use a single forecast pass. A dash beside either setup command means no successful reply was received. Hourly and daily temperatures, illumination and lunar day still need verification on the band.
+
 ## Beta 49
 
 **Bileklik → Hava durumu → Hava durumu ayrıntıları** açık başlar. Ay doğuşu ve batışının altında evre, aydınlanma yüzdesi ve döngü günü görünür. Bunlar tahmin zamanından hesaplanır. Gelgit bölümünde deniz verisinin indirilememesi ile yakında kullanılabilir tahmin bulunmaması ayrı gösterilir.
