@@ -420,12 +420,6 @@ struct BandSetting: Identifiable {
           failed.append(issue)
         }
       }
-      if total > 0 {
-        try job.ensureActive()
-        do { try await AutomaticBackup.write(self.archive.rows) } catch {
-          failed.append(label("Automatic backup", "Otomatik yedek"))
-        }
-      }
       if self.wristSupported == nil {
         try job.ensureActive()
         self.progress = label("Checking band features", "Bileklik özellikleri denetleniyor")

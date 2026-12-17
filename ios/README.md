@@ -2,13 +2,13 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
 
-## Beta 54
+## Beta 55
 
-**Sağlık** seçilen günün ölçümlerini nabız, SpO₂ ve uykudan başlayarak tek ekranda gösterir. **Antrenmanlar** listesinden bir kaydı açınca o sırada ölçülen verilerin grafikleri görünür. iPhone konum kaydettiyse rota, hız ve kayıt süresi de aynı kayıtta görünür. Duraklama ve bağlantı kesintilerinde rota çizgisi ve mesafe hesabı kesilir.
+**Sağlık** ekranında uyku ve dinlenme özetlerine dokunarak haftalık eğilimleri açabilirsin. Grafiğe dokunarak bir ölçümü seçebilir, üzerinden dikey kaydırarak sayfada gezebilirsin. **Antrenmanlar** listesinden bir kaydı açınca o sırada ölçülen verilerin grafikleri görünür. iPhone konum kaydettiyse rota, hız ve kayıt süresi de aynı kayıtta görünür. Duraklama ve bağlantı kesintilerinde rota çizgisi ve mesafe hesabı kesilir.
 
 Yeni eşleştirmede profil bu iPhone’un Anahtar Zinciri’nde bilekliğe özel saklanır. Önceki sürümlerde saklanmamış bilgileri **Bileklik → Profil ve hedefler** ekranından bir kez girip gönder. Yeniden eşleştirme gerekmez. **Kadranlar** tema adlarını bileklikten okur. **Hava durumu → Yenile** tahmini bağlı bilekliğe otomatik gönderir.
 
-**Health** lists daily metrics starting with heart rate, SpO₂ and sleep. Tap a workout to inspect recorded measurements and, when available, its iPhone route, speed and recorded time. Route segments and distance calculations stop at recording gaps.
+**Health** groups sleep and rest summaries. Tap a summary for weekly trends. Tap a workout to inspect recorded measurements and, when available, its iPhone route, speed and recorded time. Route segments and distance calculations stop at recording gaps.
 
 New pairings save the profile per band in this iPhone’s Keychain. For older pairings, enter and send the profile once under **Band → Profile and goals**. Watch face names come from the band. **Weather → Refresh** sends the forecast to the connected band automatically.
 
@@ -140,13 +140,13 @@ Uygulama açıldığında veya ön plana geldiğinde son bağlantının kimliği
 
 **Bugün** son yedi gün içinden geçmiş bir günün ölçümünü gösterdiğinde tarihini de belirtir. Dinlenme nabzı ayrı kayıttan alınır. Uyku grafiği bilinmeyen evreleri atlar ve gece yarısını aşan kesintisiz uykuyu birleştirir. Canlı ölçümde geçerli atım sayısı görünür. İlk veri gelmezse uygulama bir kez daha dener. Son kayıt gösterilirse zamanına dikkat et. Apple Music bağlantı kurulunca medya izniyle otomatik izlenir. PC aktarımı Bileklik → Linux PC bölümündedir.
 
-Bağlantı onaylandığında tam eşitleme otomatik başlar. Bugün, Sağlık, Antrenmanlar ve Bileklik ekranlarında aşağı çekerek tüm verileri eşitleyebilirsin. Grafikte ölçüme dokunarak saatini gör. Arşivde kurtarma anahtarı klavyesini **Bitti** ile kapat.
+Bağlantı onaylandığında tam eşitleme otomatik başlar. Bugün, Sağlık, Antrenmanlar ve Bileklik ekranlarında aşağı çekerek tüm verileri eşitleyebilirsin. Grafikte ölçüme dokunarak saatini gör.
 
 Alarmlar ve Kadranlar açılınca kayıtlar otomatik okunur. Her işlem yalnız kendi ekranında durum bildirir. Çizgi simgesi daha önce ayarlanmamış bir anahtarı doğrudan kapatmaya da izin verir. Bileklik açıkça reddettiğinde önceki seçim korunur. Gönderildi mesajı cihazdaki değerin geri okunduğu anlamına gelmez.
 
 Bileklik sekmesinde cihaz kartına dokunarak bağlantı ayarlarına ulaş. Anahtarlar bu telefonun son gönderdiği ayarı gösterir. Bilinmeyen ayarlar ayrıca işaretlenir. Destek bildirildiğinde bilek seçimi görünür. Dil ve birimler için durum kodu yoksa gönderildi bilgisi verilir.
 
-Tam eşitleme her kategoriyi ayrı işler. Başarılı kayıtlar korunur. Telefon arşivi uygulama alanında iOS dosya koruması ile tutulur. CSV ve JSON şifresizdir. Apple Sağlık XML içe aktarımı yalnızca desteklenen Huawei kaynaklarını işler. İçe aktarılan veriler ayrı gösterilir. Şifreli yedek için 32 baytlık kurtarma anahtarını ayrı sakla. Otomatik yedek klasörü seçilirse anahtar iOS Anahtarlığı’na kaydedilir ve tam eşitlemeden sonra günlük dosya güncellenir. Sağlık yedeği GPS ve eşleşme anahtarlarını içermez. Linux yedek biçimi farklıdır.
+Tam eşitleme her kategoriyi ayrı işler. Başarılı kayıtlar korunur. Telefon arşivi uygulama alanında iOS dosya koruması ile tutulur. Arşiv yalnızca uygulamanın JSON ve CSV dosyalarını içe ve dışa aktarır. Var olan ölçümler korunur. Şifreleme varsayılan olarak kapalıdır. Şifreyle korumak için şifreni iki kez gir ve güvenli bir yerde sakla. Şifreli dosyayı açarken uygulama şifreni ister. Eski .backup dosyalarını önce önceki sürümde geri yükleyip JSON olarak dışa aktar. Otomatik yedekleme durdu. GPS ve eşleşme anahtarları dışa aktarılmaz.
 
 **Bileklik yedeği** yalnızca aynı bileklik için bu iPhone’da tutulur. Alarm listesi, etkin kadran ve bu uygulamadan onay alınmış bazı ayarları kapsar. Mevcut alarmlar silinmez. Kadran yüklemesinde yalnızca güvenilir 194 × 368 .hwt paketlerini kullan. Yerel stres hesabı tahmindir. Şehir araması Open-Meteo’yu kullanır.
 
@@ -177,7 +177,7 @@ Her iki uygulamayı da güncelle. Eski QR kodları geçersizdir. TCP 53317 kulla
 
 ## Kurulum
 
-iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta54-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
+iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta55-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
 
 ## Dışarıda kullanım
 
@@ -190,7 +190,7 @@ iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile
 
 ## Direct iPhone setup
 
-This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta54-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
+This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta55-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
 
 1. Sync previous data and disconnect the previous host. A new pairing may replace the Linux pairing. No Linux secret is transferred. Do not factory reset the band.
 2. In **Direct connection**, choose notification permissions, tap **Find Band 10**, select your device and confirm on the band. If the band reports pairing failure or a grey icon, choose **Complete account-free setup** and proceed only if you accept the listed Huawei statements. This synchronizes time and declares offline use without switching accounts. Verify the phone icon on the band separately from the connection status reply.
@@ -216,15 +216,15 @@ The new bundle ID is `com.mali.openhuaweiband10`. Keep the old app and export an
 
 Alarms and Watch faces fetch their lists on opening. Feedback stays with the corresponding action. The minus menu lets you turn off an unknown setting directly. Explicit refusals retain the last selection. A sent message does not imply that the current state has been read back.
 
-A confirmed connection triggers full sync. Pull down on Today, Health, Workouts or Band to refresh all categories. Tap the device card for connection controls. Switches show the last setting sent from this phone, with unknown values marked. Wrist selection requires reported support. Done dismisses the recovery keyboard.
+A confirmed connection triggers full sync. Pull down on Today, Health, Workouts or Band to refresh all categories. Tap the device card for connection controls. Switches show the last setting sent from this phone, with unknown values marked. Wrist selection requires reported support.
 
 Opening or foregrounding the app tries the last authenticated band with a saved Keychain entry. Disconnect pauses automatic connection for this session. The reconnect preference is available while disconnected. Initial pairing is manual.
 
-Tap the heart or stress icon in Today to measure. Tap the rest of the card for history. Drag across a chart to inspect readings. Only adjacent sleep stages are connected. Sync skips emotions. Workout zones use the last settings successfully sent from this phone to the selected band, with a labeled fallback to defaults. The app cannot read current zone thresholds back from the band.
+Tap the heart or stress icon in Today to measure. Tap the rest of the card for history. Tap a reading on the chart to inspect readings. Only adjacent sleep stages are connected. Sync skips emotions. Workout zones use the last settings successfully sent from this phone to the selected band, with a labeled fallback to defaults. The app cannot read current zone thresholds back from the band.
 
 Today dates earlier readings from the last seven days. Resting pulse uses a separate measurement. Sleep excludes unknown stages and joins continuous sleep across midnight. Live measurement shows valid beats and retries once if no data arrives. A dated fallback is a saved reading. Apple Music detection starts automatically with media permission after connection. PC transfer is available under Band → Linux PC.
 
-Today includes connection, daily metrics and settings. Health shows daily metrics and trends. Workouts includes band summaries and matching local routes. Band includes watch faces, manual notifications, alarms, display, profile, weather and a local settings snapshot. Archive supports selected Huawei records from Apple Health XML, unencrypted CSV/JSON and encrypted iPhone backups. Preserve the 32-byte recovery key separately. Selecting an automatic backup folder stores this key in Keychain and updates a daily encrypted file after full sync. Health backups exclude pairing keys and routes and use a different format from Linux.
+Today includes connection, daily metrics and settings. Health shows daily metrics and trends. Workouts includes band summaries and matching local routes. Band includes watch faces, manual notifications, alarms, display, profile, weather and a local settings snapshot. Archive imports and exports the app’s JSON and CSV files. Existing readings take priority. Password protection defaults to off. Enter and confirm a password to encrypt the file and keep it safe for import. Before upgrading, restore any legacy .backup files in the old version and export JSON. Automatic backups have stopped. Exports exclude pairing keys and routes.
 
 Full sync and weather refresh run on confirmation and every 15 minutes while connected. Missed cycles coalesce into one when iOS resumes the app and the band is available.
 

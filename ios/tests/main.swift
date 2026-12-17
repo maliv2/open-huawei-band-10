@@ -996,7 +996,7 @@ do {
 }
 
 do {
-  check(Set(Metric.healthOrder) == Set(Metric.allCases).subtracting([.workout, .stages]))
+  check(Set(Metric.healthOrder) == Set(Metric.allCases).subtracting([.workout, .stages, .emotion, .wakes, .hrvMin, .hrvMax, .hrvChange, .latency]))
   check(Set(Metric.healthOrder).count == Metric.healthOrder.count)
   let walk = Sample(kind: .workout, start: 600, end: 5100, value: 2)
   check(walk.workoutSeconds == 75 * 60)
@@ -1029,3 +1029,25 @@ do {
   check(next.fixes.map(\.time) == [5100, 5110])
 }
 print("Profile persistence, named faces, health order and workout boundaries passed")
+
+do {
+  check(Set(Metric.charts).isDisjoint(with: Metric.summaries))
+  let samples = [Sample(kind: .workout, start: 100, end: 200, value: 3, details: [18: 90]),
+    Sample(kind: .pulse, start: 300, end: 300, value: 70, imported: true)]
+  for format in [HealthFile.csv, .json] {
+    check(try format.decode(format.encode(samples)) == samples)
+    let file = try format.encode(samples, password: "örnek🔒")
+    check(try format.decode(file, password: "örnek🔒") == samples)
+    check((try? format.decode(file, password: "wrong")) == nil)
+    check((try? format.decode(file)) == nil)
+    var damaged = file
+    let offset = file.count - 10
+    damaged[offset] = damaged[offset] == 65 ? 66 : 65
+    check((try? format.decode(damaged, password: "örnek🔒")) == nil)
+    check((try? format.encode(samples, password: "")) == nil)
+  }
+  let header = "metric,start_unix,end_unix,value,imported\r\n"
+  check(try HealthFile.csv.decode(Data((header + "pulse,300,300,70,true\r\n").utf8)) == [samples[1]])
+  check((try? HealthFile.csv.decode(Data((header + "pulse,300,200,70,true").utf8))) == nil)
+  print("Health file round trips and summaries passed")
+}

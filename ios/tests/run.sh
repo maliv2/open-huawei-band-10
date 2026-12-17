@@ -34,6 +34,7 @@ let package = Package(name: "ProtocolTest", dependencies: [
     .package(url: "https://github.com/apple/swift-crypto.git", exact: "3.12.3")
 ], targets: [
     .executableTarget(name: "ProtocolTest", dependencies: [
+        .product(name: "_CryptoExtras", package: "swift-crypto"),
         .product(name: "Crypto", package: "swift-crypto")
     ], path: "Sources")
 ])

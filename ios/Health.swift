@@ -4,20 +4,21 @@ import Foundation
   import FoundationXML
 #endif
 #if canImport(CryptoKit)
+  import CommonCrypto
   import CryptoKit
 #else
   import Crypto
+  import _CryptoExtras
 #endif
 
 enum Metric: String, Codable, CaseIterable {
   case steps, energy, distance, pulse, oxygen, sleep, stages, stress, score, hrv, breathing,
     efficiency, wakes, workout
   case emotion, resting, sleepHeart, sleepOxygen, latency, hrvMin, hrvMax, hrvChange
-  static let healthOrder: [Metric] = [
-    .pulse, .oxygen, .sleep, .steps, .energy, .distance, .stress, .resting, .hrv, .emotion,
-    .score, .sleepHeart, .sleepOxygen, .breathing, .efficiency, .wakes, .latency,
-    .hrvMin, .hrvMax, .hrvChange,
-  ]
+  static let overnight: [Metric] = [.score, .sleepHeart, .sleepOxygen, .hrv, .breathing, .efficiency]
+  static let summaries: [Metric] = overnight + [.resting]
+  static let charts: [Metric] = [.sleep, .pulse, .oxygen, .stress, .steps, .energy, .distance]
+  static let healthOrder = charts + summaries
   var cumulative: Bool { [.steps, .energy, .distance].contains(self) }
 }
 
@@ -1099,5 +1100,109 @@ extension Sample {
   static func load(for id: String) throws -> BandProfile? {
     guard let data = try PrivateItem.read(account(id)) else { return nil }
     return try JSONDecoder().decode(Self.self, from: data)
+  }
+}
+
+enum HealthFile: String {
+  case json, csv
+  private static let columns = "metric,start_unix,end_unix,value,imported"
+  private static let marker = "openband10_encrypted_v1"
+
+  private func key(_ password: String, salt: Data) throws -> SymmetricKey {
+    guard !password.isEmpty, salt.count == 16 else { throw BandError.authentication }
+    let bytes = Array(password.precomposedStringWithCanonicalMapping.utf8)
+    #if canImport(CommonCrypto)
+      var output = [UInt8](repeating: 0, count: 32)
+      let status = CCKeyDerivationPBKDF(
+        CCPBKDFAlgorithm(kCCPBKDF2), bytes.map { Int8(bitPattern: $0) }, bytes.count,
+        Array(salt), salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), 600_000, &output, 32)
+      guard status == kCCSuccess else { throw BandError.authentication }
+      return SymmetricKey(data: output)
+    #else
+      return try KDF.Insecure.PBKDF2.deriveKey(from: bytes, salt: salt, using: .sha256,
+        outputByteCount: 32, rounds: 600_000)
+    #endif
+  }
+
+  func encode(_ rows: [Sample], password: String? = nil) throws -> Data {
+    let plain: Data
+    switch self {
+    case .json: plain = try JSONEncoder().encode(rows)
+    case .csv:
+      var text = Self.columns + ",details_base64,estimated\n"
+      for row in rows {
+        let details = row.details.isEmpty ? "" : try JSONEncoder().encode(row.details).base64EncodedString()
+        text += "\(row.kind.rawValue),\(row.start),\(row.end),\(row.value),\(row.imported),\(details),\(row.estimated?.description ?? "")\n"
+      }
+      plain = Data(text.utf8)
+    }
+    guard let password else { return plain }
+    let salt = SymmetricKey(size: .bits128).withUnsafeBytes { Data($0) }
+    let box = try AES.GCM.seal(plain, using: key(password, salt: salt), authenticating: Data(rawValue.utf8))
+    guard let sealed = box.combined else { throw BandError.authentication }
+    let payload = (salt + sealed).base64EncodedString()
+    if self == .json { return try JSONEncoder().encode([Self.marker: payload]) }
+    return Data((Self.marker + "\n" + payload + "\n").utf8)
+  }
+
+  func encryptedPayload(_ data: Data) throws -> Data? {
+    let payload: String
+    switch self {
+    case .json:
+      guard data.first(where: { ![9, 10, 13, 32].contains($0) }) == 123 else { return nil }
+      guard let value = try JSONDecoder().decode([String: String].self, from: data)[Self.marker]
+      else { throw BandError.packet }
+      payload = value
+    case .csv:
+      guard data.starts(with: Self.marker.utf8) else { return nil }
+      let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
+      guard lines.count == 2, lines[0] == Self.marker else { throw BandError.packet }
+      payload = String(lines[1])
+    }
+    guard let bytes = Data(base64Encoded: payload), bytes.count >= 44 else { throw BandError.packet }
+    return bytes
+  }
+
+  func decode(_ data: Data, password: String? = nil) throws -> [Sample] {
+    let plain: Data
+    if let payload = try encryptedPayload(data) {
+      guard let password else { throw BandError.authentication }
+      plain = try AES.GCM.open(AES.GCM.SealedBox(combined: payload.dropFirst(16)),
+        using: key(password, salt: payload.prefix(16)), authenticating: Data(rawValue.utf8))
+    } else {
+      plain = data
+    }
+    let rows: [Sample]
+    switch self {
+    case .json: rows = try JSONDecoder().decode([Sample].self, from: plain)
+    case .csv:
+      let lines = String(decoding: plain, as: UTF8.self).split(whereSeparator: \.isNewline)
+      guard let header = lines.first else { throw BandError.packet }
+      let legacy = header == Self.columns
+      guard legacy || header == Self.columns + ",details_base64,estimated" else { throw BandError.packet }
+      rows = try lines.dropFirst().map { line in
+        let fields = line.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        guard fields.count == (legacy ? 5 : 7), let kind = Metric(rawValue: fields[0]),
+          let start = Int(fields[1]), let end = Int(fields[2]), let value = Int(fields[3]),
+          let imported = Bool(fields[4]) else { throw BandError.packet }
+        var row = Sample(kind: kind, start: start, end: end, value: value, imported: imported)
+        if !legacy {
+          if !fields[5].isEmpty {
+            guard let bytes = Data(base64Encoded: fields[5]) else { throw BandError.packet }
+            row.details = try JSONDecoder().decode([Int: Int].self, from: bytes)
+          }
+          if !fields[6].isEmpty {
+            guard let estimated = Bool(fields[6]) else { throw BandError.packet }
+            row.estimated = estimated
+          }
+        }
+        return row
+      }
+    }
+    guard rows.allSatisfy({ row in
+      (0...253402300799).contains(row.start) && (row.start...253402300799).contains(row.end)
+        && Int32(exactly: row.value) != nil && row.details.values.allSatisfy { Int32(exactly: $0) != nil }
+    }) else { throw BandError.packet }
+    return rows
   }
 }

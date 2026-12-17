@@ -392,7 +392,7 @@ struct SleepChart: View {
         }
       }
     }
-    ForEach([Metric.score, .sleepHeart, .sleepOxygen, .hrv, .breathing, .efficiency, .wakes]) {
+    ForEach(Metric.overnight) {
       kind in
       if let sample = summaries.last(where: { $0.kind == kind }) {
         LabeledContent(kind.title, value: kind.display(sample.value))
@@ -421,14 +421,28 @@ struct History: View {
             Toggle(label("Apple Health import", "Apple Sağlık kayıtları"), isOn: $imported)
           }
         }
-        ForEach(Metric.healthOrder.filter { available.contains($0) }) { metric in
+        let summaries = Metric.summaries.filter { available.contains($0) }
+        if !summaries.isEmpty {
+          Section(label("Sleep and rest", "Uyku ve dinlenme")) {
+            ForEach(summaries) { metric in
+              NavigationLink {
+                Trends(archive: archive, metric: metric, imported: imported, date: date)
+              } label: {
+                LabeledContent {
+                  Text(metric.summary(rows)).font(.headline.monospacedDigit())
+                } label: {
+                  Label(metric.title, systemImage: metric.icon).foregroundStyle(metric.color)
+                }
+              }.id(metric)
+            }
+          }
+        }
+        ForEach(Metric.charts.filter { available.contains($0) }) { metric in
           Section {
             DailyMetric(metric: metric, rows: rows)
-            if metric != .emotion {
-              NavigationLink(label("Trends", "Eğilimler")) {
-                Trends(archive: archive, metric: metric, imported: imported, date: date)
-              }.font(.subheadline)
-            }
+            NavigationLink(label("Trends", "Eğilimler")) {
+              Trends(archive: archive, metric: metric, imported: imported, date: date)
+            }.font(.subheadline)
           } header: {
             HStack {
               Label(metric.title, systemImage: metric.icon)
@@ -440,16 +454,10 @@ struct History: View {
         if !missing.isEmpty {
           Section(label("No readings on this date", "Bu tarihte kayıt yok")) {
             ForEach(missing) { metric in
-              Group {
-                if metric == .emotion {
-                  Label(metric.title, systemImage: metric.icon)
-                } else {
-                  NavigationLink {
-                    Trends(archive: archive, metric: metric, imported: imported, date: date)
-                  } label: {
-                    Label(metric.title, systemImage: metric.icon)
-                  }
-                }
+              NavigationLink {
+                Trends(archive: archive, metric: metric, imported: imported, date: date)
+              } label: {
+                Label(metric.title, systemImage: metric.icon)
               }.foregroundStyle(.secondary).id(metric)
             }
           }
@@ -475,10 +483,6 @@ private struct DailyMetric: View {
         BarMark(x: .value("Time", row.date, unit: .hour), y: .value(metric.title, value))
           .foregroundStyle(metric.color.gradient).cornerRadius(3)
       }.frame(height: 155)
-    } else if metric == .emotion {
-      ForEach(data) { row in
-        LabeledContent(metric.display(row.value)) { Text(row.date, style: .time) }
-      }
     } else if data.count > 1 {
       ReadingChart(rows: data, metric: metric)
       ReadingSummary(rows: data)
@@ -1576,7 +1580,7 @@ private struct StageTimeline: View {
           .overlay {
             GeometryReader { geo in
               Color.clear.contentShape(Rectangle()).simultaneousGesture(
-                DragGesture(minimumDistance: 0).onChanged { touch in
+                SpatialTapGesture().onEnded { touch in
                   let part = min(1, max(0, touch.location.x / max(1, geo.size.width)))
                   focus = first.date.addingTimeInterval(Double(span - 1) * Double(part))
                 })
@@ -1657,7 +1661,7 @@ private struct ReadingChart: View {
         .chartOverlay { proxy in
           GeometryReader { geo in
             Color.clear.contentShape(Rectangle()).simultaneousGesture(
-              DragGesture(minimumDistance: 0).onChanged { touch in
+              SpatialTapGesture().onEnded { touch in
                 if let date = proxy.value(
                   atX: touch.location.x - geo[proxy.plotAreaFrame].minX, as: Date.self)
                 {

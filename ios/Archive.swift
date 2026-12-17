@@ -1,4 +1,3 @@
-import CryptoKit
 import Security
 import SwiftUI
 import UniformTypeIdentifiers
@@ -62,7 +61,7 @@ private actor Store {
 }
 
 struct HealthDocument: FileDocument {
-  static var readableContentTypes: [UTType] { [.data] }
+  static var readableContentTypes: [UTType] { [.json, .commaSeparatedText] }
   let data: Data
   init(_ data: Data) { self.data = data }
   init(configuration: ReadConfiguration) throws {
@@ -78,146 +77,124 @@ struct ArchiveView: View {
   @State private var document: HealthDocument?
   @State private var exporting = false
   @State private var importing = false
-  @State private var restoring = false
-  @State private var choosingFolder = false
-  @AppStorage("automaticFolder") private var folder: Data?
-  @State private var filename = ""
+  @State private var format = HealthFile.json
+  @State private var encrypt = false
+  @State private var password = ""
+  @State private var confirmation = ""
+  @State private var pending: (HealthFile, Data)?
+  @State private var unlock = ""
   @State private var message = ""
-  @FocusState private var enteringKey: Bool
-  @State private var key = ""
   @State private var busy = false
+
   var body: some View {
     Form {
-      Section {
-        LabeledContent(label("Records", "Kayıtlar"), value: String(archive.rows.count))
-        if let first = archive.rows.first, let last = archive.rows.last {
-          Text(first.date.formatted() + " – " + last.date.formatted()).font(.footnote)
+      Section(label("Import", "İçe aktar")) {
+        if let pending {
+          SecureField(label("File password", "Dosya şifresi"), text: $unlock)
+          Button(label("Unlock and import", "Şifreyi çöz ve içe aktar")) {
+            read(pending.0, data: pending.1, secret: unlock)
+          }.disabled(unlock.isEmpty)
+          Button(label("Cancel", "Vazgeç"), role: .cancel) {
+            self.pending = nil
+            unlock = ""
+            message = ""
+          }
+        } else {
+          Button {
+            message = ""
+            importing = true
+          } label: {
+            Label(label("Choose JSON or CSV", "JSON veya CSV seç"), systemImage: "square.and.arrow.down")
+          }
         }
-        Button(label("Import Apple Health XML", "Apple Sağlık XML içe aktar")) {
-          choosingFolder = false
-          restoring = false
-          importing = true
-        }
-      } footer: {
-        Text(
-          label(
-            "Only supported Huawei records from export.xml. Imported data is shown separately.",
-            "export.xml içindeki desteklenen Huawei kayıtları alınır. İçe aktarılan veriler ayrı gösterilir."
-          ))
       }
       Section {
-        Button(label("Generate recovery key", "Kurtarma anahtarı üret")) {
-          key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0).base64EncodedString() }
-        }
-        SecureField(label("Recovery key", "Kurtarma anahtarı"), text: $key)
-          .focused($enteringKey).submitLabel(.done).onSubmit { enteringKey = false }
-          .textInputAutocapitalization(.never).autocorrectionDisabled()
-        if let bytes = Data(base64Encoded: key), bytes.count == 32 {
-          Button(label("Copy key for 60 seconds", "Anahtarı 60 saniyeliğine kopyala")) {
-            UIPasteboard.general.setItems(
-              [[UTType.utf8PlainText.identifier: key]],
-              options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
-          }
-          Button(label("Choose automatic backup folder", "Otomatik yedek klasörü seç")) {
-            choosingFolder = true
-            importing = true
-          }
-          Button(label("Encrypted backup", "Şifreli yedek")) { export("band.backup", bytes) }
-          Button(label("Restore and merge", "Geri yükle ve birleştir")) {
-            choosingFolder = false
-            restoring = true
-            importing = true
+        Picker(label("Format", "Biçim"), selection: $format) {
+          Text("JSON").tag(HealthFile.json)
+          Text("CSV").tag(HealthFile.csv)
+        }.pickerStyle(.segmented)
+        Toggle(label("Protect with password", "Şifreyle koru"), isOn: $encrypt)
+          .onChange(of: encrypt) { _ in password = ""; confirmation = "" }
+        if encrypt {
+          SecureField(label("Password", "Şifre"), text: $password).textContentType(.newPassword)
+          SecureField(label("Confirm password", "Şifreyi doğrula"), text: $confirmation)
+            .textContentType(.newPassword)
+          if !confirmation.isEmpty && password != confirmation {
+            Text(label("Passwords do not match", "Şifreler eşleşmiyor")).foregroundStyle(.red)
           }
         }
-        if folder != nil {
-          Button(label("Disable automatic backup", "Otomatik yedeği kapat")) {
-            folder = nil
-            SecItemDelete(PrivateItem.query("auto") as CFDictionary)
-          }
-        }
+        Button(action: export) {
+          Label(label("Export", "Dışa aktar"), systemImage: "square.and.arrow.up")
+        }.disabled(archive.rows.isEmpty || (encrypt && (password.isEmpty || password != confirmation)))
       } header: {
-        Text(label("iPhone backup", "iPhone yedeği"))
+        Text(label("Export", "Dışa aktar"))
       } footer: {
-        Text(
-          label(
-            "Choosing a folder stores this key in Keychain and writes a daily encrypted copy after a full sync. Save the key separately. Recovery needs it. Includes health and workouts, excludes GPS and pairing. Existing readings take priority.",
-            "Klasör seçilince anahtar Anahtarlık’ta saklanır ve tam eşitlemeden sonra günlük şifreli kopya yazılır. Anahtarı ayrı sakla. Geri yüklemede gerekir. Sağlık ve antrenmanlar dahil, GPS ve eşleşme hariç. Mevcut ölçümler korunur."
-          ))
+        Text(encrypt
+          ? label("Keep your password safe. It cannot be recovered.", "Şifreni sakla. Unutursan kurtarılamaz.")
+          : label("The file contains unencrypted health data.", "Dosya şifresiz sağlık verisi içerir."))
       }
-      Section {
-        Button(label("Export CSV", "CSV dışa aktar")) { export("health.csv", nil) }
-        Button(label("Export JSON", "JSON dışa aktar")) { export("health.json", nil) }
-      } footer: {
-        Text(
-          label(
-            "These exports contain unencrypted health data.",
-            "Bu dosyalar şifresiz sağlık verisi içerir."))
-      }
-      if !message.isEmpty { Text(message) }
       if busy { ProgressView() }
-    }.disabled(busy).navigationTitle(label("Archive", "Arşiv"))
-      .scrollDismissesKeyboard(.immediately)
-      .toolbar {
-        ToolbarItemGroup(placement: .keyboard) {
-          Spacer()
-          Button(label("Done", "Bitti")) { enteringKey = false }
-        }
+      if !message.isEmpty { Text(message) }
+    }
+    .disabled(busy)
+    .navigationTitle(label("Archive", "Arşiv"))
+    .scrollDismissesKeyboard(.immediately)
+    .fileExporter(isPresented: $exporting, document: document,
+      contentType: format == .json ? .json : .commaSeparatedText,
+      defaultFilename: (encrypt ? "health-encrypted." : "health.") + format.rawValue
+    ) { result in
+      document = nil
+      if case .failure = result { message = label("Export failed", "Dışa aktarılamadı") }
+    }
+    .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .commaSeparatedText]) { result in
+      guard case .success(let url) = result,
+        let type = HealthFile(rawValue: url.pathExtension.lowercased()) else {
+        message = label("Cannot open file", "Dosya açılamadı")
+        return
       }
-      .fileExporter(
-        isPresented: $exporting, document: document, contentType: .data, defaultFilename: filename
-      ) { result in
-        document = nil
-        if case .failure = result { message = label("Export failed", "Dışa aktarılamadı") }
-      }
-      .fileImporter(
-        isPresented: $importing,
-        allowedContentTypes: choosingFolder ? [.folder] : restoring ? [.data] : [.xml]
-      ) { result in
-        guard case .success(let url) = result else { return }
-        let restore = restoring
-        let secret = Data(base64Encoded: key) ?? Data()
-        if choosingFolder {
-          do {
-            try AutomaticBackup.enable(url, key: secret)
-            message = label("Automatic backup enabled", "Otomatik yedek açıldı")
-          } catch { message = label("Cannot use folder", "Klasör kullanılamadı") }
-          return
-        }
-        busy = true
-        Task {
-          defer { busy = false }
-          do {
-            let rows = try await Task.detached {
-              let access = url.startAccessingSecurityScopedResource()
-              defer { if access { url.stopAccessingSecurityScopedResource() } }
-              if restore { return try Backup.open(Data(contentsOf: url), key: secret) }
-              guard let parser = XMLParser(contentsOf: url) else { throw BandError.packet }
-              return try HuaweiXML.read(parser)
-            }.value
-            try await archive.merge(rows, overwrite: !restore)
-            message = label("Read", "Okunan") + " · \(rows.count)"
-          } catch { message = label("Check file or key", "Dosyayı veya anahtarı kontrol et") }
-        }
-      }
+      read(type, url: url)
+    }
   }
 
-  private func export(_ name: String, _ secret: Data?) {
-    let rows = archive.rows
+  private func read(_ type: HealthFile, url: URL? = nil, data: Data? = nil, secret: String? = nil) {
     busy = true
+    message = ""
+    unlock = ""
     Task {
       defer { busy = false }
       do {
-        let data = try await Task.detached {
-          if let secret { return try Backup.seal(rows, key: secret) }
-          if name.hasSuffix("json") { return try JSONEncoder().encode(rows) }
-          var csv = "metric,start_unix,end_unix,value,imported\n"
-          for row in rows {
-            csv += "\(row.kind.rawValue),\(row.start),\(row.end),\(row.value),\(row.imported)\n"
-          }
-          return Data(csv.utf8)
+        let result = try await Task.detached { () throws -> ([Sample], Data?) in
+          if let data { return (try type.decode(data, password: secret), nil) }
+          guard let url else { throw BandError.packet }
+          let access = url.startAccessingSecurityScopedResource()
+          defer { if access { url.stopAccessingSecurityScopedResource() } }
+          let bytes = try Data(contentsOf: url)
+          if try type.encryptedPayload(bytes) != nil { return ([], bytes) }
+          return (try type.decode(bytes), nil)
         }.value
-        filename = name
+        if let bytes = result.1 { pending = (type, bytes); return }
+        try await archive.merge(result.0, overwrite: false)
+        pending = nil
+        message = label("Records read", "Okunan kayıt") + " · \(result.0.count)"
+      } catch {
+        message = label("Check the file or password", "Dosyayı veya şifreyi kontrol et")
+      }
+    }
+  }
+
+  private func export() {
+    let rows = archive.rows
+    let type = format
+    let secret = encrypt ? password : nil
+    busy = true
+    message = ""
+    Task {
+      defer { busy = false }
+      do {
+        let data = try await Task.detached { try type.encode(rows, password: secret) }.value
         document = HealthDocument(data)
+        password = ""
+        confirmation = ""
         exporting = true
       } catch { message = label("Export failed", "Dışa aktarılamadı") }
     }
@@ -250,35 +227,5 @@ enum PrivateItem {
       kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "BandRoute.Archive",
       kSecAttrAccount as String: account,
     ]
-  }
-}
-
-enum AutomaticBackup {
-  static let name = "automaticFolder"
-  static func enable(_ folder: URL, key: Data) throws {
-    guard key.count == 32, folder.startAccessingSecurityScopedResource() else {
-      throw BandError.keychain
-    }
-    defer { folder.stopAccessingSecurityScopedResource() }
-    let bookmark = try folder.bookmarkData(
-      options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
-    try PrivateItem.save(key, account: "auto")
-    UserDefaults.standard.set(bookmark, forKey: name)
-  }
-  static func write(_ rows: [Sample]) async throws {
-    guard let bookmark = UserDefaults.standard.data(forKey: name), !rows.isEmpty else { return }
-    try await Task.detached {
-      var stale = false
-      let folder = try URL(
-        resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
-      guard !stale, folder.startAccessingSecurityScopedResource() else { throw BandError.keychain }
-      defer { folder.stopAccessingSecurityScopedResource() }
-      guard let key = try PrivateItem.read("auto") else { throw BandError.keychain }
-      let day = Date().ISO8601Format().prefix(10)
-      let hash = SHA256.hash(data: key).prefix(6).map { String(format: "%02x", $0) }.joined()
-      let url = folder.appending(path: "BandRoute-\(day)-\(hash).backup")
-      let data = try Backup.seal(rows, key: key)
-      try data.write(to: url, options: .atomic)
-    }.value
   }
 }
