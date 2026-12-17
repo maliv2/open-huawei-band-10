@@ -1,6 +1,6 @@
 # Open Huawei Band 10
 
-[English](README.md) · **Türkçe**　|　[Linux için indir](https://github.com/maliv2/open-huawei-band-10/releases/latest) · [Kaynaktan derle](#kaynaktan-derleme)
+[English](README.md) · **Türkçe**　|　[Linux ve iPhone için indir](https://github.com/maliv2/open-huawei-band-10/releases/latest) · [Kaynaktan derle](#kaynaktan-derleme)
 
 Huawei Band 10’unu Bluetooth üzerinden Linux’a bağla. Uykunu ve antrenmanlarını incele, bilgisayarda çalan müziği bileğinden yönet. Sağlık geçmişin bilgisayarında kalır. Huawei hesabı gerekmez.
 
@@ -133,7 +133,7 @@ Arch paketi için proje dizininde `cd packaging && makepkg -si` çalıştır. De
 <details>
 <summary>İndirilen dosyaları doğrulama ve masaüstü desteği</summary>
 
-Her iki Linux paketini ve `SHA256SUMS` dosyasını aynı dizine indirip `sha256sum -c SHA256SUMS` çalıştır. Ubuntu’da `sudo apt install ./huawei-band-linux_*_amd64.deb` ile kurabilirsin. Taşınabilir arşiv için uyumlu sistem kütüphaneleri gerekir.
+İstediğin paketleri ve `SHA256SUMS` dosyasını aynı sürümden aynı dizine indirip `sha256sum -c --ignore-missing SHA256SUMS` çalıştır. İndirdiğin her dosyanın doğrulandığını kontrol et. [iPhone IPA dosyasını](ios/README.md) kurmadan önce imzala. Ubuntu’da `sudo apt install ./huawei-band-linux_*_amd64.deb` ile kurabilirsin. Taşınabilir arşiv için uyumlu sistem kütüphaneleri gerekir.
 
 Tepsi simgesi GNOME’da AppIndicator, KDE Plasma’da StatusNotifierItem desteği gerektirir. Müzik kontrolü MPRIS, sistem sesi PipeWire (`wpctl`) kullanır. Parça değiştirme desteği oynatıcıya bağlıdır.
 
@@ -177,7 +177,7 @@ cargo test --locked companion::tests::swift_rust_loopback -- --exact --ignored
 
 [CI](.github/workflows/ci.yml) her PR’da ve `dev` ile `main` dallarına gönderimlerde çalışır. Gizli bilgi ve Rust güvenlik taramalarını, iki dilde testleri, Omarchy ve çevrimdışı protokol testlerini, Rust–Swift yerel bağlantı testini ve Xcode ile iPhone derlemesini kapsar. Zorunlu `linux` kontrolü bütün işlerin geçmesini bekler.
 
-Başarılı Actions çalışmasından `linux-x86_64` (Ubuntu paketi ve tar arşivi) ile `iphone-unsigned` (IPA) çıktılarını indir. Her birini ayrı dizine çıkar ve her dizinde `sha256sum -c SHA256SUMS` çalıştır. IPA’yı kurmadan önce kendin imzala. Cargo.toml ile eşleşen sürüm etiketi [Linux yayımlama iş akışını](.github/workflows/release.yml) başlatır. Veri güvenliği ve özel bildirim için [güvenlik belgesine](SECURITY.md) bak.
+Başarılı Actions çalışmasından `linux-x86_64` (Ubuntu paketi ve tar arşivi) ile `iphone-unsigned` (IPA) çıktılarını indir. Her birini ayrı dizine çıkar ve her dizinde `sha256sum -c SHA256SUMS` çalıştır. IPA’yı kurmadan önce kendin imzala. `main` dalında CI başarılı olunca [yayımlama iş akışı](.github/workflows/release.yml) her yeni Cargo sürümünü etiketler ve iki Linux paketi, imzasız iPhone IPA dosyası ve ortak SHA-256 listesini yayımlar. Mevcut sürümler korunur. Veri güvenliği ve özel bildirim için [güvenlik belgesine](SECURITY.md) bak.
 
 Varsayılan testler örnek veriler kullanır. Donanım kontrolü için uygulamayı kapat ve tek bir eşleşmiş bileklikle `cargo test --locked paired_band_status -- --ignored --nocapture` çalıştır. Donanım testlerini tek tek çalıştır. Bazıları ayarları değiştirir veya uyarı başlatır. Hata bildirimlerinden sağlık verilerini, cihaz kimliklerini ve anahtarları çıkar.
 

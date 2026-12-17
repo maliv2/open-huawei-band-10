@@ -2,6 +2,8 @@
 import ipaddress
 import os
 import re
+import plistlib
+import zipfile
 import socket
 import subprocess
 import time
@@ -28,6 +30,29 @@ def local_address():
     if ipaddress.ip_address(ip) not in LAN:
         raise OSError("Outside the home subnet")
     return ip
+
+
+def latest_package():
+    packages = []
+    for path in TARGET.glob("BandRoute-*-unsigned.ipa"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        if match := re.fullmatch(r"BandRoute-v([0-9]+[.][0-9]+[.][0-9]+)-unsigned[.]ipa", path.name):
+            packages.append(((1, *map(int, match[1].split("."))), match[1], path))
+        elif match := re.fullmatch(r"BandRoute-Beta([0-9]+)-unsigned[.]ipa", path.name):
+            packages.append(((0, int(match[1])), None, path))
+    order, version, path = max(packages)
+    if version is None:
+        return path, None, str(order[1])
+    with zipfile.ZipFile(path) as ipa:
+        entry = ipa.getinfo("Payload/OpenBand10.app/Info.plist")
+        if entry.file_size > 1024 * 1024:
+            raise ValueError("plist")
+        info = plistlib.loads(ipa.read(entry))
+        build = str(info["CFBundleVersion"])
+        if info["CFBundleShortVersionString"] != version or not re.fullmatch("[0-9]+", build):
+            raise ValueError("version")
+        return path, version, build
 
 
 class Share(BaseHTTPRequestHandler):
@@ -90,12 +115,9 @@ class Share(BaseHTTPRequestHandler):
         if urlsplit(self.path).path != "/BandRoute.ipa":
             return self.send_error(404)
         try:
-            files = [(int(m[1]), p) for p in TARGET.glob("BandRoute-Beta*-unsigned.ipa")
-                     if (m := re.fullmatch(r"BandRoute-Beta(\d+)-unsigned\.ipa", p.name))
-                     and not p.is_symlink() and p.is_file()]
-            version, path = max(files)
+            path, version, build = latest_package()
             stream = path.open("rb")
-        except (ValueError, OSError):
+        except (KeyError, ValueError, OSError, zipfile.BadZipFile, plistlib.InvalidFileException):
             return self.send_error(503)
         with stream:
             size = os.fstat(stream.fileno()).st_size
@@ -118,9 +140,11 @@ class Share(BaseHTTPRequestHandler):
                 self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Disposition", 'attachment; filename="BandRoute.ipa"')
+            self.send_header("Content-Disposition", f'attachment; filename="{path.name}"')
             self.send_header("Cache-Control", "no-store, max-age=0")
-            self.send_header("X-BandRoute-Build", str(version))
+            self.send_header("X-BandRoute-Build", build)
+            if version:
+                self.send_header("X-BandRoute-Version", version)
             remaining = last - first + 1
             self.send_header("Content-Length", str(remaining))
             self.end_headers()

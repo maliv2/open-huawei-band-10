@@ -2,6 +2,7 @@
 import plistlib
 import re
 import sys
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -16,10 +17,13 @@ with zipfile.ZipFile(ipa) as archive:
     ):
         raise SystemExit("Unexpected IPA contents")
     info = plistlib.loads(archive.read(prefix + "Info.plist"))
-    version = info["CFBundleVersion"]
-    expected = re.search(r'CFBundleVersion="(\d+)"', Path("ios/build-linux.sh").read_text())[1]
+    version = tomllib.loads(Path("Cargo.toml").read_text())["package"]["version"]
+    project = Path("ios/BandRoute.xcodeproj/project.pbxproj").read_text()
     if not (
-        version == expected and ipa.name == f"BandRoute-Beta{version}-unsigned.ipa"
+        info["CFBundleShortVersionString"] == version
+        and set(re.findall(r"MARKETING_VERSION = ([^;]+);", project)) == {version}
+        and set(re.findall(r"CURRENT_PROJECT_VERSION = (\d+);", project)) == {info["CFBundleVersion"]}
+        and ipa.name == f"BandRoute-v{version}-unsigned.ipa"
         and info["CFBundleIdentifier"] == "com.mali.openhuaweiband10"
         and info["MinimumOSVersion"] == "16.0" and info["CFBundleExecutable"] == product
         and info["CFBundleSupportedPlatforms"] == ["iPhoneOS"]

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')
+if ! grep -Fxq "pkgver=$version" packaging/PKGBUILD; then
+    echo "PKGBUILD must match Cargo.toml version $version" >&2
+    exit 1
+fi
 if [[ ${GITHUB_REF_TYPE:-} == tag && ${GITHUB_REF_NAME:-} != "v$version" ]]; then
     echo "Release tag must match Cargo.toml version v$version" >&2
     exit 1

@@ -18,13 +18,18 @@ swiftc -swift-version 5 -Xfrontend -enable-cross-import-overlays \
     "$tool"/clang/*/lib/darwin/libclang_rt.ios.a -O ios/*.swift -o "$app/$product"
 python3 - "$app" <<'PY'
 from pathlib import Path
-import plistlib, sys, zipfile
+import plistlib, re, sys, tomllib, zipfile
 
 app = Path(sys.argv[1])
+version = tomllib.loads(Path("Cargo.toml").read_text())["package"]["version"]
+project = Path("ios/BandRoute.xcodeproj/project.pbxproj").read_text()
+builds = re.findall(r"CURRENT_PROJECT_VERSION = (\d+);", project)
+if len(set(builds)) != 1 or set(re.findall(r"MARKETING_VERSION = ([^;]+);", project)) != {version}:
+    raise RuntimeError("Inconsistent Xcode and Cargo versions")
 info = plistlib.loads(Path("ios/Info.plist").read_bytes())
 info.update(CFBundleIdentifier="com.mali.openhuaweiband10",
             CFBundleExecutable=app.stem,
-            CFBundleVersion="55", CFBundleShortVersionString="1.0",
+            CFBundleVersion=builds[0], CFBundleShortVersionString=version,
             MinimumOSVersion="16.0", UIDeviceFamily=[1],
             CFBundleSupportedPlatforms=["iPhoneOS"], LSRequiresIPhoneOS=True)
 info["CFBundleIcons"] = {"CFBundlePrimaryIcon":{"CFBundleIconFiles":["AppIcon60x60"]}}
@@ -33,7 +38,7 @@ resources = [assets/"BandDevice.imageset/BandDevice.png", *sorted((assets/"AppIc
 for path in resources:
     (app/path.name).write_bytes(path.read_bytes())
 (app / "Info.plist").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
-destination = Path(f"target/BandRoute-Beta{info['CFBundleVersion']}-unsigned.ipa")
+destination = Path(f"target/BandRoute-v{version}-unsigned.ipa")
 temporary = destination.with_suffix(".ipa.part")
 with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as ipa:
     for name in (info["CFBundleExecutable"], "Info.plist", *(path.name for path in resources)):

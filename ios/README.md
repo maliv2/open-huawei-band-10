@@ -2,7 +2,7 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Mali, Beta 55’i iPhone ve Band 10 ile doğruladı.
 
-## Beta 55
+## v0.4.0
 
 Sağlık verilerini JSON veya CSV olarak aktarırken 128 MiB sınırı geçerlidir. Şifre korumasını açmadığında dosya açık metin içerir. GitHub Actions içindeki `iphone-unsigned` çıktısının SHA-256 değerini doğrula ve IPA’yı kurmadan önce imzala.
 
@@ -177,11 +177,11 @@ Her iki uygulamayı da güncelle. Eski QR kodları geçersizdir. TCP 53317 kulla
 
 ## Ev ağından yükleme
 
-`ios/share.sh` bu bilgisayarda NetworkManager ile etkin ev profilini seçer ve kullanıcı oturumunda `band-route-ipa.service` hizmetini etkinleştirir. Yalnızca `192.168.1.0/24` ağındaki cihazlara `http://<bilgisayar>.local:53317/BandRoute.ipa` yolundan en yüksek numaralı tamamlanmış imzasız IPA sunulur. HTTP bağlantısını aynı ağdaki diğer cihazlar da kullanabilir. LocalSend aynı portu isterse `systemctl --user stop band-route-ipa` ile paylaşımı durdurup daha sonra `systemctl --user start band-route-ipa` ile açabilirsin. Sunucu imzalama yapmaz. Yerel HTTP desteği yükleyici uygulamaya bağlıdır.
+`ios/share.sh` bu bilgisayarda NetworkManager ile etkin ev profilini seçer ve kullanıcı oturumunda `band-route-ipa.service` hizmetini etkinleştirir. Yalnızca `192.168.1.0/24` ağındaki cihazlara `http://<bilgisayar>.local:53317/BandRoute.ipa` yolundan en güncel tamamlanmış sürüm sunulur. Sürüm numaralı dosya yoksa eski Beta paketleri kullanılabilir. HTTP bağlantısını aynı ağdaki diğer cihazlar da kullanabilir. LocalSend aynı portu isterse `systemctl --user stop band-route-ipa` ile paylaşımı durdurup daha sonra `systemctl --user start band-route-ipa` ile açabilirsin. Sunucu imzalama yapmaz. Yerel HTTP desteği yükleyici uygulamaya bağlıdır.
 
 ## Kurulum
 
-iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta55-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
+iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-v0.4.0-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verir. [Yayımlanan sürümde](https://github.com/maliv2/open-huawei-band-10/releases/latest) Xcode ile derlenen imzasız IPA bulunur.
 
 ## Dışarıda kullanım
 
@@ -194,7 +194,7 @@ iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile
 
 ## Direct iPhone setup
 
-This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta55-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
+This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-v0.4.0-unsigned.ipa` for your device. The cross-linker warns about iOS support. The [public release](https://github.com/maliv2/open-huawei-band-10/releases/latest) provides an unsigned IPA built with Xcode.
 
 1. Sync previous data and disconnect the previous host. A new pairing may replace the Linux pairing. No Linux secret is transferred. Do not factory reset the band.
 2. In **Direct connection**, choose notification permissions, tap **Find Band 10**, select your device and confirm on the band. If the band reports pairing failure or a grey icon, choose **Complete account-free setup** and proceed only if you accept the listed Huawei statements. This synchronizes time and declares offline use without switching accounts. Verify the phone icon on the band separately from the connection status reply.
@@ -238,7 +238,7 @@ Weather defaults to Automatic. Coordinates rounded to two decimal places are use
 
 GPS recording starts automatically on an encrypted request from the confirmed band, possibly while still on its GPS screen. The iPhone sends locations to the band and keeps routes locally. GPS off or disconnect stops capture. Pause and finish use the same signal. A new request starts a separate route. The first minute is buffered and shorter recordings are discarded. Background starts are subject to iOS location permissions and execution limits.
 
-The optional home download service uses `ios/share.sh` on the configured Linux host. It serves the newest completed unsigned IPA at `/BandRoute.ipa` on port 53317 over local HTTP. LocalSend uses the same port. Signing is separate.
+The optional home download service uses `ios/share.sh` on the configured Linux host. It serves the latest completed versioned IPA, falling back to legacy Beta packages, at `/BandRoute.ipa` on port 53317 over local HTTP. LocalSend uses the same port. Signing is separate.
 
 ## Protocol checks
 

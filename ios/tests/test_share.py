@@ -1,4 +1,6 @@
 """Exercise the home relay with synthetic frames and files. No network sockets."""
+import plistlib
+import zipfile
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,6 +23,21 @@ class RelayTests(TestCase):
                      (27).to_bytes(4, "big"), (16 * 1024 * 1024 + 1).to_bytes(4, "big")]:
             with self.assertRaises(ValueError):
                 share.Share.forward_frame(BytesIO(data), mock.Mock())
+
+    def test_versioned_ipa_precedes_beta_and_uses_numeric_order(self):
+        with TemporaryDirectory() as tmp, mock.patch.object(share, "TARGET", Path(tmp)):
+            target = Path(tmp)
+            (target / "BandRoute-Beta99-unsigned.ipa").write_bytes(b"legacy")
+            (target / "BandRoute-v0.9.0-unsigned.ipa").write_bytes(b"older")
+            (target / "BandRoute-v1.0.0-unsigned.ipa.part").write_bytes(b"partial")
+            package = target / "BandRoute-v0.10.0-unsigned.ipa"
+            with zipfile.ZipFile(package, "w") as ipa:
+                info = {"CFBundleVersion": "56", "CFBundleShortVersionString": "0.10.0"}
+                ipa.writestr("Payload/OpenBand10.app/Info.plist", plistlib.dumps(info))
+            self.assertEqual(share.latest_package(), (package, "0.10.0", "56"))
+            package.rename(target / "BandRoute-v0.11.0-unsigned.ipa")
+            with self.assertRaises(ValueError):
+                share.latest_package()
 
     def test_serves_only_completed_regular_packages_on_lan(self):
         with TemporaryDirectory() as tmp, mock.patch.object(share, "TARGET", Path(tmp)):

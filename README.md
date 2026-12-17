@@ -1,6 +1,6 @@
 # Open Huawei Band 10
 
-**English** · [Türkçe](README.tr.md)　|　[Download for Linux](https://github.com/maliv2/open-huawei-band-10/releases/latest) · [Build from source](#build-from-source)
+**English** · [Türkçe](README.tr.md)　|　[Download for Linux and iPhone](https://github.com/maliv2/open-huawei-band-10/releases/latest) · [Build from source](#build-from-source)
 
 Sync your Huawei Band 10 over Bluetooth, explore your sleep and workouts, and control music from your wrist. Your health history stays on your Linux computer. No Huawei account is required.
 
@@ -133,7 +133,7 @@ For an Arch package, run `cd packaging && makepkg -si` from the checkout. On Deb
 <details>
 <summary>Release verification and desktop integration</summary>
 
-Download both Linux packages and `SHA256SUMS` into one directory and run `sha256sum -c SHA256SUMS`. On Ubuntu, run `sudo apt install ./huawei-band-linux_*_amd64.deb`. The tarball needs compatible system libraries.
+Download the packages you need and `SHA256SUMS` from the same release into one directory and run `sha256sum -c --ignore-missing SHA256SUMS`. Check that each downloaded file reports OK. Sign the [iPhone IPA](ios/README.md) before installation. On Ubuntu, run `sudo apt install ./huawei-band-linux_*_amd64.deb`. The tarball needs compatible system libraries.
 
 GNOME needs AppIndicator support for the tray. KDE Plasma uses StatusNotifierItem. Music controls use MPRIS and PipeWire (`wpctl`). Track skipping depends on the player.
 
@@ -177,7 +177,7 @@ cargo test --locked companion::tests::swift_rust_loopback -- --exact --ignored
 
 [CI](.github/workflows/ci.yml) runs on pull requests and pushes to `dev` and `main`. It checks credentials and Rust advisories, tests both languages, runs the Omarchy and offline protocol suites, exercises Rust–Swift sync over loopback and builds the iPhone app with Xcode. The required `linux` check waits for all jobs.
 
-Download `linux-x86_64` (Ubuntu package and tarball) and `iphone-unsigned` (IPA) from a successful Actions run. Extract each artifact separately and run `sha256sum -c SHA256SUMS` in each directory. Sign the IPA yourself before installation. A tag matching Cargo.toml triggers the [Linux release workflow](.github/workflows/release.yml). See [Security](SECURITY.md) for data handling and private reporting.
+Download `linux-x86_64` (Ubuntu package and tarball) and `iphone-unsigned` (IPA) from a successful Actions run. Extract each artifact separately and run `sha256sum -c SHA256SUMS` in each directory. Sign the IPA yourself before installation. After CI passes on `main`, the [release workflow](.github/workflows/release.yml) tags each new Cargo version and publishes both Linux packages, the unsigned iPhone IPA and a shared SHA-256 manifest. Existing releases stay unchanged. See [Security](SECURITY.md) for data handling and private reporting.
 
 Default tests use synthetic data. For a hardware check, close the app and run `cargo test --locked paired_band_status -- --ignored --nocapture` with one paired band. Run hardware tests individually. Some change settings or trigger alerts. Remove health data, identifiers and keys from issue reports.
 

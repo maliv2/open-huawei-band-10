@@ -12,9 +12,9 @@ if codesign -dv "$app" 2>/dev/null; then
   echo "Expected an unsigned app" >&2
   exit 1
 fi
-version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
 mkdir -p dist
-ipa="BandRoute-Beta$version-unsigned.ipa"
+ipa="BandRoute-v$version-unsigned.ipa"
 root="$PWD"
 (cd "$stage" && zip -q -r "$root/dist/$ipa" Payload/OpenBand10.app)
 python3 .github/scripts/verify-ios.py "dist/$ipa"

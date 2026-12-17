@@ -59,7 +59,7 @@ Her kurulum kendi arşivini tutar. Bilekliğe doğrudan bağlanan cihaz Bluetoot
 
 ### Başlangıç durumu
 
-- [x] Linux'ta hesapsız kurulum, HiChain, sağlık arşivi ve antrenmanlar çalışıyor. Mevcut kararlı sürüm `v0.3.0`.
+- [x] Linux'ta hesapsız kurulum, HiChain, sağlık arşivi ve antrenmanlar çalışıyor. [Güncel sürüm](https://github.com/maliv2/open-huawei-band-10/releases/latest).
 - [x] iPhone'da doğrudan bağlantı, pil okuma ve müzik kontrolü cihazda denendi.
 - [x] Beta 3 ile hesapsız kurulum sonrası mavi telefon simgesi Mali tarafından doğrulandı.
 - [ ] Bilekliğin kendi GPS arama simgesini ve ilk konumda hazır titreşimini doğrula.
