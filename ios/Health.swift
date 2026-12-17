@@ -605,8 +605,10 @@ struct Forecast: Codable {
     if basic & 16 != 0 { now += Wire.tlv(8, Bytes(city.utf8)) }
     if basic & 32 != 0 { now += [9, 1, temp(current.temperature_2m)] }
     if basic & 64 != 0 { now += [10, 1, 0] }
-    if extended & 1 != 0 { now += Wire.tlv(12, Wire.big(updatedAt ?? current.time)) }
-    // The capture contains 0D:4 but does not establish its meaning or value.
+    if extended & 1 != 0 {
+      now += Wire.tlv(12, Wire.big(updatedAt ?? current.time))
+      now += Wire.tlv(13, [0, 0, 0, 0])
+    }
     if has(47), let uv { now += [15, 1, uv] }
     guard !now.isEmpty else { throw BandError.unsupported }
     return now
@@ -663,8 +665,8 @@ struct Forecast: Codable {
 
 // Hourly total sea level, relative to global mean sea level. This includes
 // atmospheric effects and is not a nautical tide table.
-struct MarineReport: Decodable {
-  struct Hourly: Decodable {
+struct MarineReport: Codable {
+  struct Hourly: Codable {
     let time: [Int]
     let sea_level_height_msl: [Double?]
   }
@@ -678,7 +680,7 @@ struct MarineReport: Decodable {
   let longitude: Double
   let hourly: Hourly
 
-  func turns(near city: City, after now: Int) -> [Turn] {
+  func turns(near city: City, after now: Int, days: Int = 1) -> [Turn] {
     let rad = Double.pi / 180
     let a = pow(sin((latitude - city.latitude) * rad / 2), 2)
       + cos(latitude * rad) * cos(city.latitude * rad)
@@ -688,8 +690,9 @@ struct MarineReport: Decodable {
     let t = hourly.time
     let levels = hourly.sea_level_height_msl
     guard t.count == levels.count, t.count >= 5 else { return [] }
+    let span = max(1, days) * 86400
     var result = [Turn]()
-    for i in 2..<(t.count - 2) where t[i] >= now && t[i] < now + 86400 {
+    for i in 2..<(t.count - 2) where t[i] >= now && t[i] < now + span {
       // Require two consecutive hours on both sides. Pick the first
       // sample of a flat peak and ignore one-centimetre rounding noise.
       let window = (i-2)...(i+2)
@@ -709,6 +712,26 @@ struct MarineReport: Decodable {
       }
     }
     return result
+  }
+
+  // Verified 0F/0B coastal tide TLV:
+  // 81 -> 82 -> 03 (UTF-8 stationName) + 84 -> N x 85 { 06:4 BE Unix, 07:1 (1=low,2=high), 08:2 BE Int16 cm }.
+  func tidePacket(station: String, near city: City, from start: Int, days: Int = 7) -> Bytes {
+    let points = turns(near: city, after: start, days: days).prefix(40)
+    guard !points.isEmpty else { return [0x81, 0] }
+    let name = Bytes(station.utf8.prefix(120))
+    guard !name.isEmpty else { return [0x81, 0] }
+    var entries = Bytes()
+    for point in points {
+      guard let stamp = UInt32(exactly: point.time) else { continue }
+      let cm = Int16(clamping: Int((point.metres * 100).rounded()))
+      let height = Wire.big(UInt16(bitPattern: cm))
+      let item = Wire.tlv(6, Wire.big(stamp)) + [7, 1, point.high ? 2 : 1] + Wire.tlv(8, height)
+      entries += Wire.tlv(0x85, item)
+    }
+    guard !entries.isEmpty else { return [0x81, 0] }
+    let group = Wire.tlv(3, name) + Wire.tlv(0x84, entries)
+    return Wire.tlv(0x81, Wire.tlv(0x82, group))
   }
 }
 
@@ -768,19 +791,22 @@ enum Lunar {
       let a = sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(hour)
       return asin(min(1, max(-1, a))) / rad - 0.125
     }
-    var rise: UInt32?
-    var set: UInt32?
-    var previous = altitude(day)
-    for i in 1...96 {
-      let t = day + 900 * i
-      let a = altitude(t)
-      if (previous < 0) != (a < 0) {
-        let stamp = UInt32(exactly: t - 900 + Int((-previous / (a - previous) * 900).rounded()))
-        if a >= 0 && rise == nil { rise = stamp }
-        if a < 0 && set == nil { set = stamp }
+    func firstCrossing(from start: Int, rising: Bool) -> UInt32? {
+      var previous = altitude(start)
+      for i in 1...96 {
+        let t = start + 900 * i
+        let a = altitude(t)
+        if (previous < 0) != (a < 0) && (a >= 0) == rising {
+          return UInt32(exactly: t - 900 + Int((-previous / (a - previous) * 900).rounded()))
+        }
+        previous = a
       }
-      previous = a
+      return nil
     }
+    // Huawei Health pairs each day's moonrise with the following moonset
+    // (0 < set - rise < 24h), even when moonset falls on the next local date.
+    let rise = firstCrossing(from: day, rising: true)
+    let set = firstCrossing(from: rise.map(Int.init) ?? day, rising: false)
     return (rise, set)
   }
 }

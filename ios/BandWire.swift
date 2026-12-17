@@ -369,8 +369,9 @@ enum GPSControl {
   }
 }
 
-// Reconnection only. The two 8-byte values have no verified semantics.
-// Keep them zero-filled in this beta, without reading location on connect.
+// Reconnection GPS setup (18/04, 18/06, 18/07).
+// Verified against Huawei Health iOS: 18/07 carries 01:4 BE Unix time,
+// 02:8 LE IEEE-754 double latitude, and 03:8 LE IEEE-754 double longitude.
 struct GPSSetup {
   private var commands: Set<UInt8> = []
   private var awaitingStart = false
@@ -390,7 +391,25 @@ struct GPSSetup {
     (cmd == 4 && awaitingStart) || (cmd == 7 && pendingUpdates > 0)
   }
 
-  mutating func receive(_ cmd: UInt8, _ fields: Fields, now: Date = Date()) -> [(UInt8, Bytes)] {
+  mutating func update(now: Date = Date(), location: (Double, Double)) -> Bytes? {
+    guard accepted, commands.contains(7) else { return nil }
+    pendingUpdates += 1
+    return Self.locationPayload(now: now, location: location)
+  }
+
+  static func locationPayload(now: Date = Date(), location: (Double, Double)? = nil) -> Bytes {
+    let stamp = Wire.tlv(1, Wire.big(UInt32(clamping: Int(now.timeIntervalSince1970))))
+    func littleDouble(_ value: Double) -> Bytes {
+      withUnsafeBytes(of: value.bitPattern.littleEndian) { Array($0) }
+    }
+    let lat = location.map { $0.0.isFinite && (-90...90).contains($0.0) ? $0.0 : 0 } ?? 0
+    let lon = location.map { $0.1.isFinite && (-180...180).contains($0.1) ? $0.1 : 0 } ?? 0
+    return stamp + Wire.tlv(2, littleDouble(lat)) + Wire.tlv(3, littleDouble(lon))
+  }
+
+  mutating func receive(
+    _ cmd: UInt8, _ fields: Fields, now: Date = Date(), location: (Double, Double)? = nil
+  ) -> [(UInt8, Bytes)] {
     var writes = [(UInt8, Bytes)]()
     switch cmd {
     case 4 where awaitingStart:
@@ -407,9 +426,7 @@ struct GPSSetup {
     default: return []
     }
     guard accepted, commands.contains(7) else { return writes }
-    let stamp = Wire.tlv(1, Wire.big(UInt32(now.timeIntervalSince1970)))
-    let empty = Bytes(repeating: 0, count: 8)
-    let update = stamp + Wire.tlv(2, empty) + Wire.tlv(3, empty)
+    let update = Self.locationPayload(now: now, location: location)
     let count = cmd == 4 && requested ? 2 : 1
     pendingUpdates += count
     return writes + Array(repeating: (7, update), count: count)

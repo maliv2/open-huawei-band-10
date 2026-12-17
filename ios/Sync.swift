@@ -618,7 +618,7 @@ extension DirectBand {
   }
 
   @discardableResult func weather(
-    _ forecast: Forecast, city: City, updatedAt: UInt32? = nil
+    _ forecast: Forecast, city: City, marine: MarineReport? = nil, updatedAt: UInt32? = nil
   ) -> Task<Void, Never>? {
     run(context: .weather) { job in
       self.weatherPacketDetails = ""
@@ -677,8 +677,9 @@ extension DirectBand {
         basic: basic, extended: ext, sky: sky ?? 0, capabilities: self.deviceCapabilities, location: city)
       _ = try await exchange(8, future)
       if ids.contains(11) {
-        // The only observed tide list was empty. Do not invent coastal TLVs.
-        if (try? await exchange(11, [0x81, 0])) == nil {
+        let tideStart = Int(forecast.daily.time.first ?? forecast.current.time)
+        let tides = marine?.tidePacket(station: city.name, near: city, from: tideStart) ?? [0x81, 0]
+        if (try? await exchange(11, tides)) == nil {
           try job.ensureActive()
           self.weatherPacketDetails += "0F/0B · —\n"
         }

@@ -677,7 +677,7 @@ do {
   let n = try Wire.fields(full.0)
   check(n[15] == [5] && n[3] == nil)
   check(try Wire.fields(n[129]!)[3] == [2, 3])
-  check(try Wire.entries(full.0).map { $0.0 } == [129, 133, 8, 9, 10, 12, 15])
+  check(try Wire.entries(full.0).map { $0.0 } == [129, 133, 8, 9, 10, 12, 13, 15])
   check(f.air?.european_aqi == 42 && f.current.relative_humidity_2m == 75)
   let future = try Wire.fields(full.1)
   let hours = try Wire.entries(future[129]!)
@@ -812,7 +812,37 @@ do {
   for (tag, daily) in try Wire.entries(outer[144]!) {
     check(tag == 145 && daily.count == 42)
     check(try Wire.entries(daily).map { $0.0 } == [18, 19, 20, 21, 22, 23, 26, 27, 30])
+    let df = try Wire.fields(daily)
+    let mr = Wire.integer(df[26])!, ms = Wire.integer(df[27])!
+    check(ms > mr && ms - mr < 86400)
   }
+
+  // Verified 0F/0B coastal tide TLV encoding (high/low, signed cm, inland fallback).
+  let tide = sea.tidePacket(station: "Brighton", near: city, from: 0, days: 2)
+  let tOuter = try Wire.fields(tide)
+  let tGroup = try Wire.fields(tOuter[0x81]!)
+  let tStation = try Wire.fields(tGroup[0x82]!)
+  check(tStation[3] == Bytes("Brighton".utf8))
+  let tEntries = try Wire.entries(tStation[0x84]!)
+  check(tEntries.count == 2)
+  let firstTide = try Wire.fields(tEntries[0].1)
+  let secondTide = try Wire.fields(tEntries[1].1)
+  check(firstTide[6] == Wire.big(UInt32(7200)) && firstTide[7] == [2] && firstTide[8] == [0x00, 0xC8])
+  check(secondTide[6] == Wire.big(UInt32(21600)) && secondTide[7] == [1] && secondTide[8] == [0xFF, 0x9C])
+  check(sea.tidePacket(station: "Inland", near: .nearby(latitude: 52, longitude: 0), from: 0) == [0x81, 0])
+
+  // Verified 18/07 little-endian double latitude and longitude encoding.
+  let locPayload = GPSSetup.locationPayload(now: Date(timeIntervalSince1970: 1797480000), location: (48.65, -2.02))
+  let lf = try Wire.fields(locPayload)
+  check(lf[1] == Wire.big(UInt32(1797480000)) && lf[2]?.count == 8 && lf[3]?.count == 8)
+  let latBits = lf[2]!.withUnsafeBytes { $0.load(as: UInt64.self) }
+  let lonBits = lf[3]!.withUnsafeBytes { $0.load(as: UInt64.self) }
+  check(abs(Double(bitPattern: UInt64(littleEndian: latBits)) - 48.65) < 1e-9)
+  check(abs(Double(bitPattern: UInt64(littleEndian: lonBits)) - (-2.02)) < 1e-9)
+  var locSetup = GPSSetup()
+  _ = locSetup.start([4, 6, 7])
+  _ = locSetup.receive(4, try Wire.fields(Wire.ok), location: (38.48, 28.14))
+  check(locSetup.update(location: (48.65, -2.02)) != nil && locSetup.pendingUpdates == 2)
 }
 print("Weather refresh, capabilities, air quality, UV, solar and lunar fields passed")
 
@@ -821,7 +851,8 @@ do {
   let f = try JSONDecoder().decode(Forecast.self,from:Data(old.utf8))
   check(f.valid && f.uv == nil && f.air == nil && f.daily.sunrise == nil)
   let now = try f.packets(city:"Test",basic:32,extended:1,updatedAt:3750).0
-  check(try Wire.fields(now)[12] == Wire.big(UInt32(3750)))
+  let nowFields = try Wire.fields(now)
+  check(nowFields[12] == Wire.big(UInt32(3750)) && nowFields[13] == [0, 0, 0, 0])
   var gps = BandCapture.idle
   for _ in 1...3 {
     check(gps.update(enabled:true,confirmed:true))

@@ -180,3 +180,88 @@ SE ile sıfırlama sonrası C01.1 gözlemi — kurulumda TX 0F/05 ve 0F/09 (50 B
 W03.1 — Bilekten yenileme isteğiyle son onay arasında 3237 ms geçti. 0F/02,06,01,0A,08,0B tek tur, 01/08/0B başarı kodları 000186A0. 05 ve 09 tekrarlanmadı. Mali bileklikte gelgit dışındaki tüm bilgileri doğruladı. Önceki P01.1 ve P02.1 kayıtlarında iki olağan bağlantının ikisinde de 05 ve 09 birer kez onaylandı. Bu başlıklar değerleri göstermiyor.
 
 Beta 50 denemesi — Desteklenen 05 ve 09 komutlarını ilk hava gönderimi öncesinde bir kez uygula. Eski Celsius 00 ve WeatherStart 03 değerlerini kullan. Bilekten yenileme ve elle gönderim aynı tek turda kalır. Önce 05/09 yanıtlarını, ardından ikinci yenilemede tekrarlanmadıklarını ve bileklikte görüntülenen sıcaklıkları, Ay yüzdesini ve günü kontrol et. Sorun sürerse 0F/01 içindeki 0D:4 ve tahmin zamanlarını ayrıca incele. Gelgit için dolu örnek hâlâ yok.
+
+Çeşme kıyı simülasyonu, W03.1 — Mali gelgit, Ay, Güneş ve tahmin bilgilerinin birlikte göründüğünü doğruladı. 0F/04 isteği ile son onay arasında 4334 ms. TX 02/06/01/0A/08/0B ilk çerçeveleri 50/50/94/50/244/244 B. 01/08/0B yanıtları 000186A0. İç kesimde 0B tek çerçeve 49 B idi. 244 B yalnız ilk çerçeve boyu, gelgit alanlarının şeması bu ölçümden çıkarılamaz.
+
+İkinci Çeşme yenilemesi — 0F/04 ile son onay arası 4025 ms. 01, 08 ve 0B için 000186A0. W03 kaydındaki WEATHER satırlarında frames çerçeve sayısı, body çerçeve başlıkları ve CRC çıkarıldıktan sonraki toplam bayttır. Servis ve komut dahildir. Devam parçalarında yalnız uzunluk, tür ve sıra bilgisi okunur.
+
+| Komut | Çerçeve | Ölçülen gövde | Aynı GCM düzeni varsayımıyla açık veri |
+|---|---:|---:|---:|
+| 0F/01 | 1 | 88 B | 47 B |
+| 0F/08 | 4 | 736 B | 694 B |
+| 0F/0B | 5 | 1063 B | 1021 B |
+
+Çeşme test ekranı 13.37'de iki alçak su (02.28 −0,01 m ve 15.13 −0,04 m) ile iki yüksek su (08.28 +0,04 m ve 21.54 +0,03 m) gösterdi. Saat ve yükseklikler fotoğraftan okundu. Bu kayıt alanların sırasını, ölçeğini, işaret kodlamasını, gün sayısını veya grafik için ara örnek gönderilip gönderilmediğini doğrulamıyor. Sonraki hedef dolu 0F/0B için yalnız alan türleri, uzunluklar ve tekrar sayılarını doğrulamak. Eşleşmeyi koru.
+
+### 17 Aralık 2026 · Dolu 0F/0B yapısı
+
+Çeşme testinde bilekte gelgit yeniden görüldü. TX 0F/08 sonrasında 1021 baytlık adayın yalnız TLV başlıkları sayıldı. 0F/0B gövdesi 1063 B, beş çerçeve, yanıt 000186A0. Alanlar onaltılık, uzunluklar ondalık bayt.
+
+```
+81(1018)
+  82(507) → 03(7), 84(495) → 33 × 85(13) {06(4), 07(1), 08(2)}
+  82(505) → 03(5), 84(495) → 33 × 85(13) {06(4), 07(1), 08(2)}
+```
+
+Her 85 başlığıyla 15 B. 33 × 15 = 495. İki grup başlıklarıyla 510 + 508 = 1018. Dış başlıkla 1021 B. Sentetik denetim test_tide_shape.js. İki grubun neyi temsil ettiği bilinmiyor. 06 zaman, 07 yüksek/alçak su türü ve 08 işaretli yükseklik adayları. Birim ve kodlama doğrulanmadı. 13.40 Ebb tide gözlemi 08.28 yüksek su ile 15.13 alçak su arasındaki çekilmeyle uyumlu. Bilekliğin bu durumu kendisinin hesaplayıp hesaplamadığı bilinmiyor. Sonraki denemede alanları ekran saatleri ve seviyelerle cihaz üzerinde karşılaştırıp yalnız eşleşme sayılarını kaydet. Gerçek adları, konumları ve ham değerleri dışarı aktarma.
+
+### Çeşme · Dört gelgit noktasının karşılaştırması
+
+Yeni RX 0F/04, TX 0F/0B (5 çerçeve, gövde 1063 B), RX 000186A0 görüldü. Bileklik yenileme yapılmadığında da gelgit grafiğini gösteriyor. Grafiğin görünmesi tek başına yeni veri alındığını veya hangi süreyle tutulduğunu göstermez.
+
+İlk 82 grubunda 06 dört bayt büyük uçlu Unix saniyesi olarak UTC+3 ile dakikaya indirildiğinde 4/4 saat eşleşti. 07 için 01 alçak, 02 yüksek su 4/4. 08 için büyük uçlu işaretli 16 bit santimetre 4/4, iki negatif değer dahil. Eşleşme dakika çözünürlüğünde. İkinci 82 grubunda aynı dört saatten hiçbiri eşleşmedi. 03 alanının anlamı ve ikinci grubun ekranda nasıl seçildiği açık. Karşılaştırma yalnız bu gün ve şema için geçerli. Kaynak değerleri yerine eşleşme sayıları kaydedildi. Sentetik sınama test_tide_match.js.
+
+Mali'nin ekran sırası — yer, simge ve açıklama, sıcaklık, bugünün en yüksek ve düşük sıcaklığı, UV ve yenileme zamanı. Ardından saatlik tahminler ve bugün dahil yedi günlük görünüm, Güneş ve Ay doğuş/batışı, Ay evresi, aydınlanma yüzdesi, döngü günü ve tek gelgit grafiği geliyor. Sağa/sola kaydırınca ikinci grafik açılmıyor. Sekiz günlük paket ile yedi günlük görünümü ayrı değerlendir.
+
+Alsancak 13.48 — Fotoğrafta konum ve yenileme doğrulandı. Dört gelgit saati ve seviyesi Çeşme ile aynı. Yeni RX 0F/04 sonrasında 0F/01 gövdesi 89 B, 08 gövdesi 736 B, 0B gövdesi 555 B (üç çerçeve), üç başarı yanıtı. Tek 82 grubu, 03 uzunluğu 7 B, 33 kayıt, 10 ayrı yerel gün. Hesaplanan açık boy 513 B. Çeşme ile fark 508 B, ikinci grubun başlık dahil boyuna eşit. Konum değişimi sırasında ayrı ölçülen iki grupta da aynı 10 gün var. Tek gruplu gönderim kabul edildi. Fotoğraftaki değerlerin bu pakette bulunması ve 03 alanının anlamı ayrıca sınanmalı.
+
+Alsancak tekrar ölçümü — RX 0F/04 ardından 0F/0B üç çerçeve, 555 B gövde, 000186A0. Tek gruplu 513 B şemada fotoğraftaki saat, tür ve işaretli santimetre eşleşmeleri sırasıyla 4/4, 4/4 ve 4/4. Önceki grafikle aynı dört nokta yeni pakette de var. Bilekliğin hangi kopyayı çizdiği ve kalan 29 kaydın aynı olup olmadığı bilinmiyor. Bir sonraki kontrol için farklı saat ve seviyeler veren daha uzak bir kıyı tercih et.
+
+Saint-Malo 13.53 — Bileklikte şehir doğrulandı. 0F/01 gövde 91 B, 08 gövde 736 B, 0B gövde 588 B (üç çerçeve), üç başarı yanıtı. Tek 82 grubu, 03 uzunluğu 10 B, 35 kayıt ve UTC+3 ile 10 gün. 17 Aralık için UTC+1 ve UTC+3 ile dörder kayıt, tamamında mutlak yükseklik en az bir metre. Sayılar saat dilimini ayırt etmiyor. Görselde 03.48 +2,59 m, 09.55 −2,60 m, 16.00 +2,85 m, 22.11 −3,09 m. Sentetik test iki saat dilimini ayrı sınar.
+
+Saint-Malo tekrar ölçümü — Yeni 0F/04 sonrasında tek grup, 0F/0B üç çerçeve, 588 B gövde ve 000186A0. 546 B açık şema. Paket zamanları UTC+3 ile ekrandaki dört dakikaya uydu. UTC+1 ve UTC ile sıfır eşleşme. SE test sırasında UTC+3 idi. Alçak 01 ve yüksek 02 türü 4/4, işaretli büyük uçlu santimetre 4/4, −309 cm dahil. Bu gözlem saat dilimi dönüşümünü hangi cihazın yaptığına karar vermez. 03 içeriği ve ikinci grubun anlamı hâlâ açık.
+
+### 17 Aralık · Ay ekranı
+
+Fotoğrafta ilk dördün, %52, döngü günü 9. Güneş doğuş/batış 08.18 / 17.48. Ay batış 00.44 solda, doğuş 13.04 sağda. İlk ölçümde 0F/01 içindeki 0D sıfır. 0F/08 içinde sekiz 1E de 1–8 aralığında, üç farklı değer ve yalnız iki adet +1 geçişi. Bu örnekte 1E doğrudan yüzde ya da artan döngü günü olamaz. İkinci 0F/04 ilk gönderim bitmeden geldi, 0B hâlâ Saint-Malo boyutunda. İlk veriyi fotoğraftaki konuma bağlama. İkinci ölçümde dört saatin de eşleşmesini ara.
+
+İkinci Ay ölçümü — Bir 0F/04, 01/08/0B için başarı. 01 ve 0B gövdeleri 91 ve 588 B, Saint-Malo denemesiyle aynı uzunlukta. Şehir adı okunmadı. 0D yine sıfır. İlk günlük kayıt bugüne ait ve 1E=04. Saatlik 24 kayıt gönderimin yapıldığı saatten sonraki saatte başlıyor ve birer saat aralıklı. Open Band 10 startHour hava kaynağının güncel saatini aşağı yuvarlıyor. Fotoğraftaki dört saat UTC+3 ve dakika kesme ile eşleşmedi. Konum ve ekrandaki güncel saatler teyit edilmeden bu ölçümle alan sırası veya evre kodu değiştirilmemeli.
+
+Mali ikinci yenileme sonrasında bileklikte Saint-Malo yazdığını doğruladı. Önceki dört saat ve ilk dördün fotoğrafı ikinci gönderim için referans alınmamalı. 1E=04 kodunu ilk dördünle eşleştirmek için kanıt yok. Konum simülasyonunun durması hava kartının hemen değişeceğini garanti etmiyor.
+
+Mali ilk iki fotoğrafın Saint-Malo seçiliyken çekildiğini teyit etti. Fotoğraftaki Güneş aralığı 570 dakika. [Timeanddate Saint-Malo](https://www.timeanddate.com/astronomy/%406454049) 17 Aralık 2026 için 497 dakika veriyor. Sabit saat dilimi farkı bu süreyi değiştiremez. Şehir etiketi ve astronomi ekranı farklı zamanlarda güncellenmiş olabilir. Sonraki ölçüm aynı yenilemede Güneş ve Ay çiftlerini bağımsız kontrol eder. İlk dördün ile 04 eşlemesi açık kalıyor.
+
+### 17 Aralık · Saat değişiminden sonraki Saint-Malo kontrolü
+
+Mali yenileme sonrasında aynı şehir adını doğruladı. 14.05 turunda tek 0F/04, 01/08/0B gövdeleri 91/736/588 B ve üç 000186A0 yanıtı kaydedildi. 0D yine sıfır. 24 saatlik dizi 13.59 turunda sonraki saatte, 14.05 turunda içinde bulunulan saatte başladı. İki turda da ilk saat Türkiye saatiyle 14. Bu gözlem her zaman bir saat ileri kaydırmayı desteklemiyor. Günlük kayıtlar 24 saat aralıklı. İlk kayıt tam saat başında, ilk saatlik kayıttan farklı.
+
+16 ve 17 alanları UTC+1 ile [Saint-Malo](https://www.timeanddate.com/astronomy/%406454049) için 08.55 ve 17.12 değerlerinin beşer dakika içinde. Gün uzunluğu da 497 dakikaya beş dakika içinde uyuyor. Fotoğraftaki 08.18 ve 17.48 ise [Salihli için 17 Aralık tablosuyla](https://www.dayeku.com/en/time/turkey/salihli/) aynı. Fotoğraftaki şehir adı Saint-Malo olarak teyit edildi. Bu farkın kaynağı belirlenmedi. Konum önbelleği ve bilekliğin ayrı hesap yapması olasılıkları açık.
+
+1A, 1B'den önce. UTC+1 ile 13.04 doğuş ve 00.48 batış çiftinden yalnız biri on dakika içinde uydu. Saatleri gün bilgisini atarak karşılaştırmak gece yarısını aşan bir çifti yanlış yorumlatabilir. test_moon_checks.js önceki günün batışını, aynı gün içindeki batışı ve ertesi güne taşan batışı ayrı sınar. Tarih yoksa veya iki kez geçiyorsa bu tarihe özgü karşılaştırmayı reddeder.
+
+Beta 48 ile 49 arasındaki Health.swift farkında forecastPacket değişmedi. Sync.swift içinde kurulum, sorgular, komutların önbelleğe alınması ve tekrarlar değişti. currentPacket içinden bazı isteğe bağlı alanlar çıkarıldı. Bu karşılaştırma tek başına saatlik ve günlük tahminlerin kaybolma nedenini kanıtlamaz.
+
+### Saint-Malo · 14.07 ve 14.08 kontrolleri
+
+İki turda da 0F/01, 08 ve 0B için 000186A0 alındı. Tekrarlanan fotoğraflarda 08.18, 17.48, 00.44, 13.04, ilk dördün, %52 ve 9. gün değişmedi. Aynı zaman aralığında 08'in ilk günlük 1A değeri 17 Aralık 13.04, 1B değeri 18 Aralık 02.00 referansına ±10 dakika içinde uyuyor (Fransa yerel saati). 1B, 17 Aralık 00.48 ile uyuşmuyor. Kaynak [Saint-Malo Ay tablosu](https://www.timeanddate.com/astronomy/%406454049). Bu yüzden fotoğraftaki 00.44 değerini bu paketin ilk satırındaki 1B ile açıklayamayız.
+
+Son turda 8/8 günlük 12 zamanı 06.00 UTC, yani Saint-Malo 07.00 ve Türkiye 09.00. Bu saatlerden hangisi esas alınıyor tek bölgeyle belirlenemez. 24 saat tam saat başlarında Türkiye saatiyle 14.00'ten itibaren sıralı. 8/8 Ay doğuşu satır tarihinde, 8/8 batış takip eden takvim gününde, her çift dakika hassasiyetinde ve 0 < batış − doğuş < 24 saat. 7/7 geçişte batış sonraki doğuştan önce. Ay batışını her tarihte bir gün ileri kaydırma kuralı çıkarma. Aynı gün doğuştan sonra batış, eksik olay ve saat değişimi ayrıca ele alınmalı.
+
+Çevrimdışı kontrol için ios/mapping içinde `node compare_forecast.js` çalıştır. Swift'in mevcut forecastPacket, Wire.tlv ve Lunar işlevleri sentetik saatler ve örnek şehir merkeziyle kullanılır. İki örnek de 694 B üretir. 8/8 doğuş aynı tarihte, 0/8 batış doğuştan sonra. Yalnız bellekteki kopyaya takip eden günün batışları yazılınca sıralama 8/8, geçişler 7/7 olur. İlk batış referanstan yaklaşık 11 dakika sonra, ölçümdeki ±10 dakika aralığının dışında. Bu fark gerçek Huawei Health zamanına göre ölçülmedi. 1E de ilk gün 04 ile eşleşmedi. Uygulama değiştirilmedi. Bu bulgular saatlik ve günlük ekranların kaybı ya da yüzde ve döngü gününün kaynağı hakkında nedensellik göstermiyor.
+
+### Bileklikte hava kartını açma ve yeniden bağlantı
+
+Mali'nin cihazı hava kartı açıldığında kendiliğinden yeniliyor. Ayrı yenile düğmesi yok. Kartı açarak yenileme öncesi değeri okumaya çalışma. Bağlantının etkisini ölçerken önce kayıt hazır olmalı. Bağlantı sonrası kartı açmadan bekle, ardından kartı bir kez açıp ayrı 0F/04 isteğini kontrol et.
+
+Önceki P01 ve P02 kayıtlarında TX 0F/05 ile TX 0F/02 arasında sırasıyla 10,446 ve 10,663 saniye var. Bu aralıkta RX 0F/04 görülmedi. P02 gönderimi IDLE satırlarında kaldığından aşama etiketine göre kesmek gönderimi kaçırır. Her iki turda iki 18/07 onayı da 0F/02 öncesinde. Bu sıra tek başına hangi komutun astronomi ekranını güncellediğini göstermiyor.
+
+14.11 turunda Bluetooth'un kapanıp açıldığı an kaydedilmedi. Kartı açınca bir RX 0F/04 ve tek 02/06/01/0A/08/0B turu görüldü. 01/08/0B onayları başarılı. Önceki ölçümle ortak 83 tahmin kontrolü aynı sonucu verdi. Bu, paketlerin bayt bayt eşit olduğunu veya ilk bağlantı anında ne gönderildiğini göstermez.
+
+### 17 Aralık · Kesinleşen `18/07`, `0F/01`, `0F/08`, `0F/0B` ve Beta 51
+
+- **SE bellek ve pasif bağlantı kaydı (`com.aspiegel.health`, `SHDevice.SHDWeatherDeviceMgr`, `HWAesGcm`):**
+  - **`18/07` (26 B plaintext):** `01:4` (BE Unix sn), `02:8` (**LE IEEE-754 `Double` enlem**), `03:8` (**LE IEEE-754 `Double` boylam**). Saint-Malo hava kartında bileklikteki Güneş/Ay saatlerinin (`08:18`, `17:48`, `13:04`, `00:44`), %52 aydınlanmanın ve 9. günün Salihli'ye uyması, bağlantı anında `18/07`'ye gerçek konumun gönderilmesiyle açıklandı (`check_sky.py` 4/4 eşleşti).
+  - **`0F/01` (`getTodayWeatherTLV:::`):** `81(7){02:1,03:2}, 85(6){06:1,07:1}, 08:N, 09:1, 0A:1, 0C:4, 0D:4, 0F:1`. `0D` alanı basınç/nem/hissedilen dolu olsa bile her zaman `0x00000000` (4 B) gönderilir.
+  - **`0F/08` (`getForecastWeatherTLV:::`):** `1E` ay evresi kodu 1..8 tablosuyla birebir doğrulandı (`WaxingGibbous = 0x04`, `Full = 0x05`, `WaningGibbous = 0x06`). Her günde `moonSet > moonRise` (`0 < moonSet - moonRise < 24h`, ertesi takvim gününe taşsa bile).
+  - **`0F/0B` (`getTideInfoTLV:` / `getTideStationNameData:`):** `81 → 82 → 03 (UTF-8 stationName) + 84 → N × 85 { 06:4 BE Unix sn, 07:1 (01=low, 02=high), 08:2 BE signed Int16 cm }`; en fazla `maxTideStation = 5` grup; kıyı dışında `[0x81, 0x00]`.
+- **Beta 51 (`ios/`):** `18/07` LE `Double` `(lat, lon)` (bağlantıda ve hava yenilemesinde), `0F/01` `0D=0`, `0F/08` doğuştan sonraki Ay batışı (`rise < set`) ve `0F/0B` dolu kıyı gelgit paketi (Open-Meteo Marine 7 gün) eklendi. `./ios/tests/run.sh`, `compare_forecast.js` (`riseBeforeSet: 8/8`, `setNextDay: 8/8`), Beta 51 IPA derlemesi ve LAN sunucusu (`X-BandRoute-Build: 51`, SHA-256 birebir) geçti.

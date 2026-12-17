@@ -868,7 +868,10 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       case .ignore: break
       }
     case (0x18, 4), (0x18, 6), (0x18, 7):
-      for (command, payload) in gpsSetup.receive(cmd, f) {
+      let coords = (SavedWeather.current?.city ?? SavedWeather.chosen).map {
+        ($0.latitude, $0.longitude)
+      }
+      for (command, payload) in gpsSetup.receive(cmd, f, location: coords) {
         try send(0x18, command, payload)
       }
     case (0x18, 2), (0x18, 8):
@@ -1096,7 +1099,10 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       }
       guard !Task.isCancelled, self.preferenceID == source, item.fresh else { return }
       self.weatherRequested = false
-      await self.weather(item.forecast, city: item.city, updatedAt: update)?.value
+      if let loc = self.gpsSetup.update(location: (item.city.latitude, item.city.longitude)) {
+        try? self.send(0x18, 7, loc)
+      }
+      await self.weather(item.forecast, city: item.city, marine: item.marine, updatedAt: update)?.value
     }
   }
 
@@ -1519,6 +1525,7 @@ struct SavedWeather: Codable {
   let city: City
   let forecast: Forecast
   var locationTime: Date?
+  var marine: MarineReport?
   var fresh: Bool {
     forecast.valid && abs(Date().timeIntervalSince1970 - Double(forecast.current.time)) <= 7200
   }
@@ -1560,14 +1567,13 @@ enum WeatherAPI {
       params: ["name": name, "language": label("en", "tr"), "count": "8"]
     ).results ?? []
   }
-  // Fetch only while viewing Weather. A marine timeout must not delay a wrist refresh.
   static func marine(_ city: City) async throws -> MarineReport {
     try await request(
       MarineReport.self, host: "marine-api.open-meteo.com", path: "/v1/marine",
       params: [
         "latitude": String(city.latitude), "longitude": String(city.longitude),
         "hourly": "sea_level_height_msl", "cell_selection": "sea", "timeformat": "unixtime",
-        "timezone": "auto", "past_days": "1", "forecast_days": "3",
+        "timezone": "auto", "past_days": "1", "forecast_days": "7",
       ])
   }
 
@@ -1585,10 +1591,11 @@ enum WeatherAPI {
     let air = coords.merging(["current": "pm2_5,european_aqi"]) { _, v in v }
     async let extra = try? request(
       AirReport.self, host: "air-quality-api.open-meteo.com", path: "/v1/air-quality", params: air)
+    async let coastal = try? marine(city)
     var forecast = try await request(
       Forecast.self, host: "api.open-meteo.com", path: "/v1/forecast", params: weather)
     guard forecast.valid else { throw BandError.packet }
     forecast.air = await extra?.current
-    return SavedWeather(city: city, forecast: forecast)
+    return SavedWeather(city: city, forecast: forecast, marine: await coastal)
   }
 }
