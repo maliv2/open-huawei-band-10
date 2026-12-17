@@ -235,7 +235,7 @@ struct BandSetup {
     self.mode = mode
     steps =
       mode == .activate
-      ? [.product, .clock, .services, .commands] : [.battery, .commands]
+      ? [.product, .clock, .services, .commands] : [.clock, .battery, .commands]
   }
 
   func supports(_ bit: Int) -> Bool {
@@ -339,7 +339,7 @@ struct BandSetup {
         if supports(182) { steps.append(.reverse) }
       }
       if supports(109) { steps.append(.wear) }
-      if mode == .offline { steps.append(.gpsSupport) }
+      if mode != .activate { steps.append(.gpsSupport) }
       steps.append(.connected)
     case .accountSupport:
       guard try !flags(0x1a, 2).contains(0) else { throw BandError.unsupported }

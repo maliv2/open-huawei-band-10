@@ -622,7 +622,9 @@ struct Forecast: Codable {
     let detailed = sky & 3 != 3 && capabilities.indices.contains(24) && capabilities[24] & 1 != 0
     var hours = Bytes()
     var days = Bytes()
-    for i in hourly.time.indices.filter({ hourly.time[$0] >= startHour }).prefix(24) {
+    let futureHours = hourly.time.indices.filter { hourly.time[$0] > current.time }
+    let hourIndices = (futureHours.count >= 24 ? futureHours : hourly.time.indices.filter { hourly.time[$0] >= startHour }).prefix(24)
+    for i in hourIndices {
       var h = Wire.tlv(3, Wire.big(hourly.time[i]))
       if extended & 4 != 0 { h += [4, 1, icon(hourly.weather_code[i])] }
       if basic & 40 != 0 { h += [5, 1, temp(hourly.temperature_2m[i])] }
@@ -634,10 +636,11 @@ struct Forecast: Codable {
       }
       hours += Wire.tlv(130, h)
     }
-    let seconds = ((Int(current.time) + (utc_offset_seconds ?? 0)) % 86400 + 86400) % 86400
+    func minuteStamp(_ t: UInt32) -> UInt32 { (t / 60) * 60 }
     for i in daily.time.indices.prefix(8) {
       let day = Int(daily.time[i])
-      guard let stamp = UInt32(exactly: day + seconds) else { throw BandError.packet }
+      // Huawei Health anchors all eight daily forecast rows to 07:00 local time.
+      guard let stamp = UInt32(exactly: day + 7 * 3600) else { throw BandError.packet }
       var d = Wire.tlv(18, Wire.big(stamp))
       if extended & 4 != 0 { d += [19, 1, icon(daily.weather_code[i])] }
       if basic & 8 != 0 {
@@ -645,15 +648,15 @@ struct Forecast: Codable {
       }
       if sky & 1 != 0 {
         if let a = daily.sunrise, a.indices.contains(i), let t = a[i], t > 0 {
-          d += Wire.tlv(22, Wire.big(t))
+          d += Wire.tlv(22, Wire.big(minuteStamp(t)))
         }
         if let a = daily.sunset, a.indices.contains(i), let t = a[i], t > 0 {
-          d += Wire.tlv(23, Wire.big(t))
+          d += Wire.tlv(23, Wire.big(minuteStamp(t)))
         }
         if let location {
           let (rise, set) = Lunar.events(day, location)
-          if let rise { d += Wire.tlv(26, Wire.big(rise)) }
-          if let set { d += Wire.tlv(27, Wire.big(set)) }
+          if let rise { d += Wire.tlv(26, Wire.big(minuteStamp(rise))) }
+          if let set { d += Wire.tlv(27, Wire.big(minuteStamp(set))) }
         }
       }
       if sky & 2 != 0 { d += [30, 1, Lunar.phase(day + 43200)] }

@@ -245,7 +245,7 @@ func setupSequence(_ mode: BandSetup.Mode, rejectOffline: Bool = false, rejectGP
     }
     try flow.advance(reply)
   }
-  check(flow.gpsCommands == (mode == .offline && !rejectGPS ? [4, 6, 7] : []))
+  check(flow.gpsCommands == (mode != .activate && !rejectGPS ? [4, 6, 7] : []))
   check(flow.accepted == (mode == .activate))
   return ids
 }
@@ -255,9 +255,9 @@ check(
     0x135,
   ])
 check(
-  try setupSequence(.offline) == [0x108, 0x103, 0x137, 0x103, 0x1a05, 0x131, 0x13f, 0x13d, 0x103, 0x135])
+  try setupSequence(.offline) == [0x105, 0x108, 0x103, 0x137, 0x103, 0x1a05, 0x131, 0x13f, 0x13d, 0x103, 0x135])
 check(try setupSequence(.offline, rejectGPS: true).last == 0x135)
-check(try setupSequence(.session) == [0x108, 0x103, 0x137, 0x131, 0x13f, 0x13d, 0x135])
+check(try setupSequence(.session) == [0x105, 0x108, 0x103, 0x137, 0x131, 0x13f, 0x13d, 0x103, 0x135])
 do {
   _ = try setupSequence(.activate, rejectOffline: true)
   fatalError()
@@ -692,8 +692,8 @@ do {
   check(try Wire.fields(hours[1].1)[7] == nil)
   let d = try Wire.fields(Wire.fields(future[144]!)[145]!)
   check(
-    d[18] == Wire.big(day + 1800) && d[22] == Wire.big(day + 20000)
-      && d[23] == Wire.big(day + 63000))
+    d[18] == Wire.big(day + 7 * 3600) && d[22] == Wire.big(((day + 20000) / 60) * 60)
+      && d[23] == Wire.big(((day + 63000) / 60) * 60))
   check(d[30] == [Lunar.phase(Int(day) + 43200)] && d[26] != nil && d[27] != nil)
   let reduced = try f.packets(city: city.name, basic: 32, extended: 0)
   check(try Wire.fields(reduced.0) == [9: [1]])

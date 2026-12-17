@@ -753,7 +753,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     guard let (service, cmd, payload) = setup.packet() else {
       notePairing("✓")
       confirmed = true
-      if !needsSetup, let config = gpsSetup.start(setup.gpsCommands) {
+      if let config = gpsSetup.start(setup.gpsCommands) {
         try send(0x18, 4, config)
       }
       detectMusic()
