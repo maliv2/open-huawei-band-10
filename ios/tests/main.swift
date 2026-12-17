@@ -245,14 +245,14 @@ func setupSequence(_ mode: BandSetup.Mode, rejectOffline: Bool = false, rejectGP
     }
     try flow.advance(reply)
   }
-  check(flow.gpsCommands == (mode != .activate && !rejectGPS ? [4, 6, 7] : []))
+  check(flow.gpsCommands == (!rejectGPS ? [4, 6, 7] : []))
   check(flow.accepted == (mode == .activate))
   return ids
 }
 check(
   try setupSequence(.activate) == [
     0x107, 0x105, 0x102, 0x103, 0x131, 0x137, 0x13f, 0x103, 0x1a05, 0x103, 0x130, 0x108, 0x13d,
-    0x135,
+    0x103, 0x135,
   ])
 check(
   try setupSequence(.offline) == [0x105, 0x108, 0x103, 0x137, 0x103, 0x1a05, 0x131, 0x13f, 0x13d, 0x103, 0x135])
@@ -642,14 +642,14 @@ print("Display status, rejection, wrist selection and no-signal messages passed"
 
 do {
   let request = Wire.tlv(127, Wire.big(UInt32(0x186aa)))
-  for payload in [request, try Cipher.wrap(request, key: replyKey)] {
+  for payload in [request, try Cipher.wrap(request, key: replyKey), [1, 1, 1], [1, 1, 2]] {
     guard
       case .fields(let fields) = try BandReply.decode([15, 4] + payload, key: replyKey, setup: nil)
     else { preconditionFailure() }
     check(WeatherEvent.parse(fields) == .refresh)
   }
   check(WeatherEvent.parse([:]) == .acknowledge)
-  check(WeatherEvent.ack == [1, 4, 0, 1, 134, 160])
+  check(WeatherEvent.ack == Wire.ok)
   check(WeatherEvent.parse(try Wire.fields(WeatherEvent.ack)) == .ignore)
   check(try BandReply.decode([24, 2, 1, 1, 1], key: replyKey, setup: nil) == .ignored)
   check(!BandSetting.all.contains { $0.id == "1/12" || $0.id == "1/27" })
@@ -669,11 +669,35 @@ do {
     daily: .init(
       time: [day], sunrise: [day + 20000], sunset: [day + 63000], temperature_2m_min: [-3],
       temperature_2m_max: [5], weather_code: [1]))
-  var bits = Bytes(repeating: 0, count: 25)
-  bits[5] = 128
-  bits[24] = 1
+  // Verify complete CN (0F/06 bit 2) and global weather icon mapping from mkz.java / mld.java.
+  for (wmo, cn, global) in [
+    (0, UInt8(0), UInt8(0)), (1, 1, 1), (2, 1, 1), (3, 2, 2), (45, 18, 18), (48, 18, 18),
+    (51, 7, 7), (53, 7, 7), (55, 7, 7), (56, 19, 19), (57, 19, 19), (61, 7, 7), (63, 8, 8),
+    (65, 9, 8), (66, 19, 19), (67, 19, 19), (71, 14, 13), (73, 15, 15), (75, 16, 15),
+    (77, 14, 13), (80, 3, 3), (81, 8, 8), (82, 10, 8), (85, 13, 13), (86, 13, 13),
+    (95, 4, 4), (96, 5, 4), (99, 5, 4), (999, 99, 99),
+  ] {
+    check(f.icon(wmo, cn: true) == cn && f.icon(wmo, cn: false) == global)
+  }
+  // Verify currentPacket clamps daily [low, high] around current temp, clamps UV <= 15,
+  // and gates tag 02 on basic bit 0 even when extended == 0.
+  let extreme = Forecast(
+    air: nil, utc_offset_seconds: 0,
+    current: .init(time: day + 1800, temperature_2m: 12, weather_code: 65),
+    hourly: .init(time: [day], temperature_2m: [12], weather_code: [65], uv_index: [18.0]),
+    daily: .init(
+      time: [day], sunrise: nil, sunset: nil, temperature_2m_min: [15], temperature_2m_max: [10],
+      weather_code: [65]))
+  var band10Caps = Bytes(repeating: 0, count: 25)
+  band10Caps[5] = 128
+  let extremeNow = try Wire.fields(
+    extreme.currentPacket(
+      city: city.name, basic: 0x39, extended: 0, capabilities: band10Caps, updatedAt: nil))
+  check(try Wire.fields(extremeNow[129]!)[2] == [8])
+  check(try Wire.fields(extremeNow[133]!)[6] == [12] && Wire.fields(extremeNow[133]!)[7] == [12])
+  check(extremeNow[15] == [15])
   let full = try f.packets(
-    city: city.name, basic: 255, extended: 7, sky: 3, capabilities: bits, location: city)
+    city: city.name, basic: 255, extended: 15, sky: 3, capabilities: band10Caps, location: city)
   let n = try Wire.fields(full.0)
   check(n[15] == [5] && n[3] == nil)
   check(try Wire.fields(n[129]!)[3] == [2, 3])
@@ -684,8 +708,10 @@ do {
   check(hours.count == 2)
   let h = try Wire.fields(hours[0].1)
   check(h[6] == nil && h[7] == nil && h[3] == Wire.big(day))
+  var bit192Caps = band10Caps
+  bit192Caps[24] = 1
   let extendedPacket = try f.forecastPacket(
-    basic: 255, extended: 7, sky: 0, capabilities: bits, location: city)
+    basic: 255, extended: 15, sky: 3, capabilities: bit192Caps, location: city)
   let extendedHours = try Wire.entries(Wire.fields(extendedPacket)[129]!)
   let extendedHour = try Wire.fields(extendedHours[0].1)
   check(extendedHour[6] == [23] && extendedHour[7] == [5])
@@ -700,24 +726,27 @@ do {
   let limited = try Wire.fields(Wire.fields(Wire.fields(reduced.1)[144]!)[145]!)
   check(limited.count == 1)
   let target = DirectBand()
-  target.deviceCapabilities = bits
+  target.deviceCapabilities = band10Caps
+  _ = target.gpsSetup.start([4, 6, 7])
+  _ = target.gpsSetup.receive(4, try Wire.fields(Wire.ok))
   target.respond = { service, cmd, data in
     if service == 1 && cmd == 3 {
       let candidates = try Wire.fields(Wire.fields(data)[129]!)
       check(candidates[3] == [1, 2, 5, 6, 8, 9, 10, 11])
       return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 1, 1, 1, 1, 1, 1])))]
     }
+    if service == 0x18 && cmd == 7 { return [] }
     guard service == 15 else { throw BandError.packet }
     if [2, 6, 10].contains(cmd) {
-      check(data == [1, 1, 0])
+      check(data == [1, 0])
       let envelope = try Cipher.wrap(data, key: replyKey)
-      check(try Wire.frames([service, cmd] + envelope, limit: 244)[0].count == 50)
+      check(try Wire.frames([service, cmd] + envelope, limit: 244)[0].count == 49)
     }
     switch cmd {
     case 5: check(data == [1, 1, 0])
     case 9: check(data == [1, 1, 3])
     case 2: return [(2, [1, 1, 255])]
-    case 6: return [(6, [1, 2, 0, 7])]
+    case 6: return [(6, [1, 2, 0, 15])]
     case 10: return [(10, [1, 4, 0, 0, 0, 3])]
     case 1: check(data == full.0)
     case 8: check(data == full.1)
@@ -730,9 +759,13 @@ do {
     target.sent = []
     await target.weather(f, city: city)?.value
     check(target.progress.contains("Forecast sent"))
-    let setup: Bytes = i == 0 ? [5, 9] : []
-    check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == setup + [2, 6, 1, 10, 8, 11])
-    check(target.sent.count == (i == 0 ? 9 : 6))
+    let setup: Bytes = i == 0 ? [9, 5] : []
+    check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == setup + [2, 6, 10, 1, 8, 11])
+    // Verify 18/07 coordinates follow immediately after 0F/01.
+    let sentPairs = target.sent.map { "\($0.0)/\($0.1)" }
+    let idx01 = sentPairs.firstIndex(of: "15/1")!
+    check(sentPairs[idx01 + 1] == "24/7")
+    check(target.sent.count == (i == 0 ? 10 : 7))
     check(target.weatherPacketDetails.contains("1A+1B+1E 1/1"))
   }
   let success = target.respond
@@ -743,7 +776,7 @@ do {
     return try success(service, cmd, data)
   }
   await target.weather(f, city: city)?.value
-  check(target.sent.map { $0.1 } == [3, 5, 9, 2, 6, 1, 10, 8, 11])
+  check(target.sent.map { $0.1 } == [3, 9, 5, 2, 6, 10, 1, 7, 8, 11])
   check(target.progress.contains("Forecast sent") && target.weatherPacketDetails.contains("0F/09 · —"))
   target.respond = { service, cmd, data in
     if cmd == 8 { return [(cmd, Wire.tlv(127, Wire.big(UInt32(100005))))] }
@@ -751,9 +784,10 @@ do {
   }
   target.sent = []
   await target.weather(f, city: city)?.value
-  check(target.progress.contains("Declined") && target.sent.map { $0.1 } == [2, 6, 1, 10, 8])
+  check(target.progress.contains("Declined") && target.sent.map { $0.1 } == [2, 6, 10, 1, 7, 8])
   target.sent = []
   target.weatherCommands = nil
+  target.gpsSetup = GPSSetup()
   target.respond = { service, cmd, _ in
     if service == 1 && cmd == 3 {
       return [(3, Wire.tlv(129, [2, 1, 15] + Wire.tlv(4, [1, 1, 0, 0, 0, 0])))]
@@ -764,7 +798,7 @@ do {
   }
   await target.weather(f, city: city)?.value
   check(target.progress.contains("Current weather sent"))
-  check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [2, 1])
+  check(target.sent.filter { $0.0 == 15 }.map { $0.1 } == [9, 2, 1])
 }
 do {
   // USNO primary phases for December 2026, and day nine in UTC+3.
@@ -804,8 +838,10 @@ do {
     daily: .init(time: days, sunrise: days.map { $0 + 20000 }, sunset: days.map { $0 + 60000 },
       temperature_2m_min: Array(repeating: 5, count: 8), temperature_2m_max: Array(repeating: 12, count: 8),
       weather_code: Array(repeating: 1, count: 8)))
+  var band10Caps = Bytes(repeating: 0, count: 25)
+  band10Caps[5] = 0x80
   let packet = try forecast.forecastPacket(
-    basic: 255, extended: 7, sky: 3, capabilities: Bytes(repeating: 255, count: 25), location: city)
+    basic: 255, extended: 15, sky: 3, capabilities: band10Caps, location: city)
   check(packet.count == 694)
   let outer = try Wire.fields(packet)
   check(outer[129]?.count == 336 && outer[144]?.count == 352)
@@ -817,10 +853,11 @@ do {
     check(ms > mr && ms - mr < 86400)
   }
 
-  // Verified 0F/0B coastal tide TLV encoding (high/low, signed cm, inland fallback).
+  // Verified 0F/0B coastal tide TLV encoding: 0x84 (tides) BEFORE 0x03 (<= 60B UTF-8 station name).
   let tide = sea.tidePacket(station: "Brighton", near: city, from: 0, days: 2)
   let tOuter = try Wire.fields(tide)
   let tGroup = try Wire.fields(tOuter[0x81]!)
+  check(try Wire.entries(tGroup[0x82]!).map { $0.0 } == [0x84, 3])
   let tStation = try Wire.fields(tGroup[0x82]!)
   check(tStation[3] == Bytes("Brighton".utf8))
   let tEntries = try Wire.entries(tStation[0x84]!)
@@ -829,6 +866,10 @@ do {
   let secondTide = try Wire.fields(tEntries[1].1)
   check(firstTide[6] == Wire.big(UInt32(7200)) && firstTide[7] == [2] && firstTide[8] == [0x00, 0xC8])
   check(secondTide[6] == Wire.big(UInt32(21600)) && secondTide[7] == [1] && secondTide[8] == [0xFF, 0x9C])
+  let longName = String(repeating: "ğ", count: 40)
+  let clippedTide = sea.tidePacket(station: longName, near: city, from: 0, days: 2)
+  let clippedStation = try Wire.fields(try Wire.fields(try Wire.fields(clippedTide)[0x81]!)[0x82]!)
+  check(clippedStation[3]!.count == 60 && String(bytes: clippedStation[3]!, encoding: .utf8) != nil)
   check(sea.tidePacket(station: "Inland", near: .nearby(latitude: 52, longitude: 0), from: 0) == [0x81, 0])
 
   // Verified 18/07 little-endian double latitude and longitude encoding.

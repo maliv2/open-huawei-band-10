@@ -19,6 +19,7 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   var operation: BandSync?
   var preferenceID: String?
   var deviceCapabilities = Bytes()
+  var gpsSetup = GPSSetup()
   var weatherPacketDetails = ""
   var weatherCommands: Set<UInt8>?
   var wristSupported: Bool?

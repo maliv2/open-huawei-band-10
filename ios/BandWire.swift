@@ -339,7 +339,7 @@ struct BandSetup {
         if supports(182) { steps.append(.reverse) }
       }
       if supports(109) { steps.append(.wear) }
-      if mode != .activate { steps.append(.gpsSupport) }
+      steps.append(.gpsSupport)
       steps.append(.connected)
     case .accountSupport:
       guard try !flags(0x1a, 2).contains(0) else { throw BandError.unsupported }
@@ -731,8 +731,9 @@ enum WeatherEvent: Equatable {
   case refresh, acknowledge, ignore
   static func parse(_ fields: Fields) -> WeatherEvent {
     if Wire.integer(fields[127]) == 0x186aa { return .refresh }
+    if fields[1] == [1] || fields[1] == [2] { return .refresh }
     if Wire.integer(fields[1]) == 100000 || Wire.integer(fields[127]) == 100000 { return .ignore }
     return .acknowledge
   }
-  static var ack: Bytes { Wire.tlv(1, Wire.big(UInt32(100000))) }
+  static var ack: Bytes { Wire.ok }
 }

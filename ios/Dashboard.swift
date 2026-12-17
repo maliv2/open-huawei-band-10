@@ -1078,7 +1078,9 @@ struct WeatherScreen: View {
         Button(label("Send to band", "Bilekliğe gönder")) {
           typing = false
           if item.fresh && f.hourly.uv_index != nil {
-            band.weather(f, city: item.city)
+            band.weather(
+              f, city: item.city, marine: item.marine,
+              updatedAt: UInt32(Date().timeIntervalSince1970))
           } else {
             band.refreshWeather(send: true)
           }

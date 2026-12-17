@@ -632,9 +632,8 @@ extension DirectBand {
         try job.ensureActive()
         guard ids.contains(1), ids.contains(2) else { throw BandError.unsupported }
       }
-      // W02.2, W03.1 and W05.1 all use one pass. The trace records a
-      // one-byte 01 field, not its value. Use zero as the query placeholder.
-      let query: Bytes = [1, 1, 0]
+      // Verified against Huawei Health: 0F/02, 0F/06, 0F/0A queries send empty tag 01 ([1, 0]).
+      let query: Bytes = [1, 0]
       @MainActor func exchange(_ command: UInt8, _ data: Bytes) async throws -> Fields {
         let fields = try await job.ask(15, command, data)
         try job.ensureActive()
@@ -643,9 +642,10 @@ extension DirectBand {
       }
       self.progress = city.name + " · " + label("Sending", "Gönderiliyor")
       if firstForecast {
-        // C01/P01/P02 initialize once. Use the previous Celsius and WeatherStart
-        // values. The observed headers establish order, not the byte values.
-        for (command, value) in [(UInt8(5), UInt8(0)), (9, 3)] where ids.contains(command) {
+        // Huawei Health enables weather push (0F/09 = 3) unconditionally on connect,
+        // followed by temperature unit (0F/05 = 0 Celsius) when supported.
+        let initSteps: [(UInt8, UInt8)] = ids.contains(5) ? [(9, 3), (5, 0)] : [(9, 3)]
+        for (command, value) in initSteps {
           if (try? await exchange(command, [1, 1, value])) == nil {
             try job.ensureActive()
             self.weatherPacketDetails += String(format: "0F/%02X · —\n", command)
@@ -659,26 +659,30 @@ extension DirectBand {
       if ids.contains(6) {
         ext = try await Wire.integer(exchange(6, query)[1]) ?? 0
       }
-      let current = try forecast.currentPacket(
-        city: city.name, basic: basic, extended: ext, capabilities: self.deviceCapabilities,
-        updatedAt: updatedAt)
-      _ = try await exchange(1, current)
-      guard ids.contains(8) else {
-        return city.name + " · " + label("Current weather sent", "Güncel hava gönderildi")
-      }
-
       var sky: Int?
       if ids.contains(10) {
         let flags = try? await exchange(10, query)
         try job.ensureActive()
         sky = Wire.integer(flags?[1])
       }
+      let current = try forecast.currentPacket(
+        city: city.name, basic: basic, extended: ext, capabilities: self.deviceCapabilities,
+        updatedAt: updatedAt)
+      _ = try await exchange(1, current)
+      // Huawei Health sends 18/07 coordinates right after 0F/01 so the band updates moon/location context.
+      if let loc = self.gpsSetup.update(location: (city.latitude, city.longitude)) {
+        try? self.send(0x18, 7, loc)
+      }
+      guard ids.contains(8) else {
+        return city.name + " · " + label("Current weather sent", "Güncel hava gönderildi")
+      }
       let future = try forecast.forecastPacket(
         basic: basic, extended: ext, sky: sky ?? 0, capabilities: self.deviceCapabilities, location: city)
       _ = try await exchange(8, future)
       if ids.contains(11) {
-        let tideStart = Int(forecast.daily.time.first ?? forecast.current.time)
-        let tides = marine?.tidePacket(station: city.name, near: city, from: tideStart) ?? [0x81, 0]
+        // Start yesterday so the band's tide curve spans before and after the current hour.
+        let tideStart = Int(forecast.daily.time.first ?? forecast.current.time) - 86400
+        let tides = marine?.tidePacket(station: city.name, near: city, from: tideStart, days: 8) ?? [0x81, 0]
         if (try? await exchange(11, tides)) == nil {
           try job.ensureActive()
           self.weatherPacketDetails += "0F/0B · —\n"

@@ -531,15 +531,25 @@ struct Forecast: Codable {
       && n == daily.weather_code.count && m == hourly.temperature_2m.count
       && m == hourly.weather_code.count
   }
-  func icon(_ code: Int) -> UInt8 {
+  // Verified against Huawei Health's CN weather icon table (0F/06 bit 2) and global fallback.
+  func icon(_ code: Int, cn: Bool = true) -> UInt8 {
     switch code {
     case 0: return 0
     case 1, 2: return 1
     case 3: return 2
     case 45, 48: return 18
-    case 51...67, 80...82: return 8
-    case 71...77, 85, 86: return 15
-    case 95...99: return 4
+    case 51, 53, 55, 61: return 7
+    case 56, 57, 66, 67: return 19
+    case 63, 81: return 8
+    case 65: return cn ? 9 : 8
+    case 71, 77: return cn ? 14 : 13
+    case 73: return 15
+    case 75: return cn ? 16 : 15
+    case 80: return 3
+    case 82: return cn ? 10 : 8
+    case 85, 86: return 13
+    case 95: return 4
+    case 96, 99: return cn ? 5 : 4
     default: return 99
     }
   }
@@ -559,7 +569,7 @@ struct Forecast: Codable {
   }
   var uv: UInt8? {
     for i in hourly.time.indices.filter({ hourly.time[$0] >= startHour }).prefix(24) {
-      if let n = byte(value(hourly.uv_index, i), max: 20) { return n }
+      if let n = byte(value(hourly.uv_index, i), max: 15) { return n }
     }
     return nil
   }
@@ -580,8 +590,9 @@ struct Forecast: Codable {
     func has(_ bit: Int) -> Bool {
       capabilities.indices.contains(bit / 8) && (capabilities[bit / 8] & (1 << (bit % 8))) != 0
     }
+    let useCnIcons = extended & 4 != 0
     var now = Bytes()
-    var conditions: Bytes = extended & 4 != 0 ? [2, 1, icon(current.weather_code)] : []
+    var conditions: Bytes = basic & 1 != 0 ? [2, 1, icon(current.weather_code, cn: useCnIcons)] : []
     let kmh = current.wind_speed_10m.flatMap {
       $0.isFinite && $0 >= 0 ? Int(min(500, $0.rounded())) : nil
     }
@@ -597,8 +608,10 @@ struct Forecast: Codable {
     }
     if !conditions.isEmpty { now += Wire.tlv(129, conditions) }
     if basic & 8 != 0 {
-      now += Wire.tlv(
-        133, [6, 1, temp(daily.temperature_2m_min[0]), 7, 1, temp(daily.temperature_2m_max[0])])
+      let cur = current.temperature_2m.rounded()
+      let low = min(daily.temperature_2m_min[0].rounded(), cur)
+      let high = max(daily.temperature_2m_max[0].rounded(), cur)
+      now += Wire.tlv(133, [6, 1, temp(low), 7, 1, temp(high)])
     }
     // The iOS Band 10 packet carries wind inside 81 only. Air quality,
     // humidity and apparent temperature stay available on the phone.
@@ -618,21 +631,24 @@ struct Forecast: Codable {
     basic: Int, extended: Int, sky: Int, capabilities: Bytes, location: City?
   ) throws -> Bytes {
     guard valid else { throw BandError.packet }
-    // Band 10's iOS 0F/08 sun/moon forecast has only 03/04/05 per hour.
-    let detailed = sky & 3 != 3 && capabilities.indices.contains(24) && capabilities[24] & 1 != 0
+    // Extended capability bit 192 (byte 24, bit 0) gates hourly rain/UV extras.
+    // Band 10 reports bit 192 = false, so 0F/08 sends only 03/04/05 per hour.
+    let detailed = capabilities.indices.contains(24) && capabilities[24] & 1 != 0
+    let useCnIcons = extended & 4 != 0
+    let includeIcons = basic & 1 != 0 || useCnIcons
     var hours = Bytes()
     var days = Bytes()
     let futureHours = hourly.time.indices.filter { hourly.time[$0] > current.time }
     let hourIndices = (futureHours.count >= 24 ? futureHours : hourly.time.indices.filter { hourly.time[$0] >= startHour }).prefix(24)
     for i in hourIndices {
       var h = Wire.tlv(3, Wire.big(hourly.time[i]))
-      if extended & 4 != 0 { h += [4, 1, icon(hourly.weather_code[i])] }
+      if includeIcons { h += [4, 1, icon(hourly.weather_code[i], cn: useCnIcons)] }
       if basic & 40 != 0 { h += [5, 1, temp(hourly.temperature_2m[i])] }
       if detailed {
         if let rain = byte(value(hourly.precipitation_probability, i), max: 100) {
           h += [6, 1, rain]
         }
-        if let uv = byte(value(hourly.uv_index, i), max: 20) { h += [7, 1, uv] }
+        if let uv = byte(value(hourly.uv_index, i), max: 15) { h += [7, 1, uv] }
       }
       hours += Wire.tlv(130, h)
     }
@@ -642,7 +658,7 @@ struct Forecast: Codable {
       // Huawei Health anchors all eight daily forecast rows to 07:00 local time.
       guard let stamp = UInt32(exactly: day + 7 * 3600) else { throw BandError.packet }
       var d = Wire.tlv(18, Wire.big(stamp))
-      if extended & 4 != 0 { d += [19, 1, icon(daily.weather_code[i])] }
+      if includeIcons { d += [19, 1, icon(daily.weather_code[i], cn: useCnIcons)] }
       if basic & 8 != 0 {
         d += [20, 1, temp(daily.temperature_2m_max[i]), 21, 1, temp(daily.temperature_2m_min[i])]
       }
@@ -718,11 +734,16 @@ struct MarineReport: Codable {
   }
 
   // Verified 0F/0B coastal tide TLV:
-  // 81 -> 82 -> 03 (UTF-8 stationName) + 84 -> N x 85 { 06:4 BE Unix, 07:1 (1=low,2=high), 08:2 BE Int16 cm }.
-  func tidePacket(station: String, near city: City, from start: Int, days: Int = 7) -> Bytes {
+  // 81 -> 82 -> 84 -> N x 85 { 06:4 BE Unix, 07:1 (1=low,2=high), 08:2 BE Int16 cm } + 03 (<= 60B UTF-8 stationName).
+  func tidePacket(station: String, near city: City, from start: Int, days: Int = 8) -> Bytes {
     let points = turns(near: city, after: start, days: days).prefix(40)
     guard !points.isEmpty else { return [0x81, 0] }
-    let name = Bytes(station.utf8.prefix(120))
+    var name = Bytes()
+    for scalar in station.unicodeScalars {
+      let bytes = scalar.utf8
+      guard name.count + bytes.count <= 60 else { break }
+      name.append(contentsOf: bytes)
+    }
     guard !name.isEmpty else { return [0x81, 0] }
     var entries = Bytes()
     for point in points {
@@ -733,7 +754,7 @@ struct MarineReport: Codable {
       entries += Wire.tlv(0x85, item)
     }
     guard !entries.isEmpty else { return [0x81, 0] }
-    let group = Wire.tlv(3, name) + Wire.tlv(0x84, entries)
+    let group = Wire.tlv(0x84, entries) + Wire.tlv(3, name)
     return Wire.tlv(0x81, Wire.tlv(0x82, group))
   }
 }

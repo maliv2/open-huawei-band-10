@@ -163,7 +163,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private var identity: BandIdentity?
   private var exchange: HiChain?
   private var key = Bytes()
-  private var gpsSetup = GPSSetup()
+  var gpsSetup = GPSSetup()
   private var closingGPS = false
   private var gpsRequested = false
   private var gpsDeadline: Timer?
@@ -863,9 +863,13 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       if !reply.isEmpty { try send(1, 0x10, reply) }
     case (15, 4) where confirmed:
       switch WeatherEvent.parse(f) {
-      case .refresh: requestBandWeather(fromBand: true)
-      case .acknowledge: try send(15, 4, WeatherEvent.ack, clear: true)
-      case .ignore: break
+      case .refresh:
+        try send(15, 4, WeatherEvent.ack)
+        requestBandWeather(fromBand: true)
+      case .acknowledge:
+        try send(15, 4, WeatherEvent.ack)
+      case .ignore:
+        break
       }
     case (0x18, 4), (0x18, 6), (0x18, 7):
       let coords = (SavedWeather.current?.city ?? SavedWeather.chosen).map {
@@ -1099,9 +1103,6 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       }
       guard !Task.isCancelled, self.preferenceID == source, item.fresh else { return }
       self.weatherRequested = false
-      if let loc = self.gpsSetup.update(location: (item.city.latitude, item.city.longitude)) {
-        try? self.send(0x18, 7, loc)
-      }
       await self.weather(item.forecast, city: item.city, marine: item.marine, updatedAt: update)?.value
     }
   }
