@@ -2,6 +2,16 @@
 
 **Deneysel sürüm.** Önce doğrudan iPhone bağlantısını dene. Dışarıda bilgisayar veya internet gerekmez. Bu sürüm fiziksel iPhone ve Band 10 ile doğrulanmadı.
 
+## Beta 54
+
+**Sağlık** seçilen günün ölçümlerini nabız, SpO₂ ve uykudan başlayarak tek ekranda gösterir. **Antrenmanlar** listesinden bir kaydı açınca o sırada ölçülen verilerin grafikleri görünür. iPhone konum kaydettiyse rota, hız ve kayıt süresi de aynı kayıtta görünür. Duraklama ve bağlantı kesintilerinde rota çizgisi ve mesafe hesabı kesilir.
+
+Yeni eşleştirmede profil bu iPhone’un Anahtar Zinciri’nde bilekliğe özel saklanır. Önceki sürümlerde saklanmamış bilgileri **Bileklik → Profil ve hedefler** ekranından bir kez girip gönder. Yeniden eşleştirme gerekmez. **Kadranlar** tema adlarını bileklikten okur. **Hava durumu → Yenile** tahmini bağlı bilekliğe otomatik gönderir.
+
+**Health** lists daily metrics starting with heart rate, SpO₂ and sleep. Tap a workout to inspect recorded measurements and, when available, its iPhone route, speed and recorded time. Route segments and distance calculations stop at recording gaps.
+
+New pairings save the profile per band in this iPhone’s Keychain. For older pairings, enter and send the profile once under **Band → Profile and goals**. Watch face names come from the band. **Weather → Refresh** sends the forecast to the connected band automatically.
+
 ## Beta 50
 
 Hava raporları için bağlantının ilk tahmininde bileklik destekliyorsa önce Celsius seçilir (`0F/05`), ardından hava hizmeti başlatılır (`0F/09`). Aynı bağlantıda sonraki yenilemeler yalnızca tek tahmin turunu gönderir. İlk iki komuttan birinin yanında `—` varsa başarılı yanıt alınamadı. Saatlik ve günlük sıcaklıkların, Ay yüzdesinin ve döngü gününün bileklikte görünmesi cihaz testi bekliyor.
@@ -22,11 +32,11 @@ Manual, wrist and scheduled refreshes use one pass. On fully supported devices t
 
 **Bileklik → Hava durumu → Ay ve gelgit** bölümünde tahmin saatindeki yaklaşık ay ışığı yüzdesi ve döngü günü görünür. Yeni ayın gerçekleştiği yerel takvim günü 1. gün sayılır. Hava ekranı açıkken aynı hava konumuyla Open-Meteo Marine sorgulanır. En fazla 20 km uzaktaki model noktasının saatlik deniz seviyesinden gelecek 24 saat için yüksek ve alçak su saatleri tahmin edilir. Yükseklikler küresel ortalamaya göredir. Hava etkilerini de içerir ve seyir için uygun değildir.
 
-**Bilekliğe özet bildirimi gönder** tek bir bildirim gönderir. Bu işlem otomatik değildir. Bilekliğin kendi hava kartında ay yüzdesi ve gününün çıkması cihazda doğrulanmalıdır. **Bileklik tahmin ayrıntıları** son gönderimdeki alanları ve tam ay bilgisi olan gün sayısını gösterir. Dolu gelgit paketinin biçimi bilinmediğinden yerleşik gelgit kartına veri yazılmaz.
+Bilekliğin kendi hava kartında ay yüzdesi ve gününün çıkması cihazda doğrulanmalıdır. **Bileklik tahmin ayrıntıları** son gönderimdeki alanları ve tam ay bilgisi olan gün sayısını gösterir. Dolu gelgit paketinin biçimi bilinmediğinden yerleşik gelgit kartına veri yazılmaz.
 
 **Band → Weather → Moon and tides** shows estimated illumination at the report time and counts the local calendar date of the new moon as day one. While viewing Weather, Open-Meteo Marine receives the same weather location. The app estimates the next 24 hours of highs and lows from hourly sea levels within 20 km. Heights relative to global mean sea level include weather effects. Do not use for navigation.
 
-**Send summary as a notification** sends one optional notification. Check the native moon card separately. **Band forecast details** shows field IDs and the number of complete lunar records. The native tide card still lacks a verified nonempty packet layout.
+Check the native moon card separately. **Band forecast details** shows field IDs and the number of complete lunar records. The native tide card still lacks a verified nonempty packet layout.
 
 [Open-Meteo Marine](https://open-meteo.com/en/docs/marine-weather-api) · [USNO phase reference](https://aa.usno.navy.mil/calculated/moon/phases?year=2026)
 
@@ -50,11 +60,11 @@ Protocol references (Gadgetbridge, see NOTICE) · [Weather](https://codeberg.org
 
 ## Beta 46
 
-**Antrenmanlar → GPS → Her Zaman izni iste** ile arka planda GPS başlatma izni isteyebilirsin. İlk kullanımda önce Kullanırken izni ver. iOS ikinci istemi göstermezse **iOS Ayarlarını aç → Konum** üzerinden Her Zaman ve Tam Konum’u seç. GPS ekranında **Her Zaman · Tam** göründüğünü doğrula. İzin vermek rota kaydını başlatmaz. Bileklik GPS’i kapattığında veya bağlantı kesildiğinde kayıt durur.
+**Bugün → Ayarlar → Antrenman kaydı → Her Zaman izni iste** ile arka planda GPS başlatma izni isteyebilirsin. İlk kullanımda önce Kullanırken izni ver. iOS ikinci istemi göstermezse **iOS Ayarlarını aç → Konum** üzerinden Her Zaman ve Tam Konum’u seç. Antrenman kaydı alanında **Her Zaman · Tam** göründüğünü doğrula. İzin vermek rota kaydını başlatmaz. Bileklik GPS’i kapattığında veya bağlantı kesildiğinde kayıt durur.
 
 Gerçek cihaz testi için Open Band 10’u zorla kapatmadan başka bir uygulamaya geç, ekranı kilitle ve bileklikten açık hava yürüyüşü hazırlığını aç. Telefonu açmadan önce GPS simgesini kontrol et. GPS bağlantı ayrıntılarında `GPS BG START` konum isteğini, `BG FIRST UPDATE` iOS’tan ilk konum bildirimini, `BG FIRST FIX` ilk kullanılabilir konumu gösterir. `FG` ön planı belirtir. Çıkışta `STOP` satırını kontrol et. Tanılama koordinat içermez.
 
-Use **Workouts → GPS → Request Always access** to allow a background GPS start. Grant While Using the App first. If no upgrade prompt appears, use **Open iOS Settings → Location** and select Always and Precise Location. Verify **Always · Precise** in the GPS section. Granting permission does not start route recording. Recording ends when the band stops GPS or disconnects.
+Use **Today → Settings → Workout recording → Request Always access** to allow a background GPS start. Grant While Using the App first. If no upgrade prompt appears, use **Open iOS Settings → Location** and select Always and Precise Location. Verify **Always · Precise** under Workout recording. Granting permission does not start route recording. Recording ends when the band stops GPS or disconnects.
 
 Switch to another app without force-quitting Open Band 10, lock the phone, then open Outdoor walk on the band. Check the GPS icon before unlocking. GPS connection details show the location request (`GPS BG START`), first callback (`BG FIRST UPDATE`), first usable position (`BG FIRST FIX`) and end of recording (`STOP`). `FG` indicates foreground events. Diagnostics omit coordinates.
 
@@ -122,7 +132,7 @@ Eşleştirmeden sonra Bugün ekranından profilini kontrol et. Hatırlatma, bile
 
 ## Beta 33
 
-**Geçiş** · Yeni kimlik `com.mali.openhuaweiband10`. iOS ayrı bir uygulama kurabilir. Eski uygulamayı silme. Önce şifreli sağlık yedeği al. GPS kayıtları ve eşleşme anahtarları bu yedeğe dahil değildir. **Bugün** bölümündeki dişli uygulama dilini, temayı ve adım hedefini değiştirir. **Sağlık** bölümünde tarih, ölçüm ve kaynak seçilir. **Antrenmanlar** bölümünde bileklik geçmişi ile iPhone rotaları bulunur. **Bileklik** bağlantıyı, ayarları, alarmları, kadranları ve hava durumunu yönetir. **Arşiv** içe aktarma ve yedekleme içindir.
+**Geçiş** · Yeni kimlik `com.mali.openhuaweiband10`. iOS ayrı bir uygulama kurabilir. Eski uygulamayı silme. Önce şifreli sağlık yedeği al. GPS kayıtları ve eşleşme anahtarları bu yedeğe dahil değildir. **Bugün** bölümündeki dişli uygulama dilini, temayı ve adım hedefini değiştirir. **Sağlık** bölümünde tarih ve kaynak seçilir. **Antrenmanlar** bölümünde bileklik geçmişi ile iPhone rotaları bulunur. **Bileklik** bağlantıyı, ayarları, alarmları, kadranları ve hava durumunu yönetir. **Arşiv** içe aktarma ve yedekleme içindir.
 
 Uygulama açıldığında veya ön plana geldiğinde son bağlantının kimliği ve Anahtarlık kaydı varsa otomatik bağlanmayı dener. **Bağlantıyı kes** aynı oturumda otomatik bağlantıyı durdurur. **Bileklik** altında bağlantı kesikken otomatik bağlantı tercihini değiştirebilirsin. İlk eşleşme elle yapılır.
 
@@ -130,7 +140,7 @@ Uygulama açıldığında veya ön plana geldiğinde son bağlantının kimliği
 
 **Bugün** son yedi gün içinden geçmiş bir günün ölçümünü gösterdiğinde tarihini de belirtir. Dinlenme nabzı ayrı kayıttan alınır. Uyku grafiği bilinmeyen evreleri atlar ve gece yarısını aşan kesintisiz uykuyu birleştirir. Canlı ölçümde geçerli atım sayısı görünür. İlk veri gelmezse uygulama bir kez daha dener. Son kayıt gösterilirse zamanına dikkat et. Apple Music bağlantı kurulunca medya izniyle otomatik izlenir. PC aktarımı Bileklik → Linux PC bölümündedir.
 
-Bağlantı onaylandığında tam eşitleme otomatik başlar. Bugün, Sağlık ve Bileklik ekranlarında aşağı çekerek yenileyebilirsin. Antrenmanlar ekranında aynı hareket yalnızca antrenmanları yeniler. Sağlık menüsünde tek kategori seçilebilir. Grafikte ölçüme dokunarak saatini gör. Arşivde kurtarma anahtarı klavyesini **Bitti** ile kapat.
+Bağlantı onaylandığında tam eşitleme otomatik başlar. Bugün, Sağlık, Antrenmanlar ve Bileklik ekranlarında aşağı çekerek tüm verileri eşitleyebilirsin. Grafikte ölçüme dokunarak saatini gör. Arşivde kurtarma anahtarı klavyesini **Bitti** ile kapat.
 
 Alarmlar ve Kadranlar açılınca kayıtlar otomatik okunur. Her işlem yalnız kendi ekranında durum bildirir. Çizgi simgesi daha önce ayarlanmamış bir anahtarı doğrudan kapatmaya da izin verir. Bileklik açıkça reddettiğinde önceki seçim korunur. Gönderildi mesajı cihazdaki değerin geri okunduğu anlamına gelmez.
 
@@ -146,7 +156,7 @@ Ekran kilitliyken uygulama iOS’tan arka plan yenilemesi ister. Bluetooth olayl
 
 **Hava durumu** varsayılan olarak Otomatik seçeneğini kullanır. Koordinatlar iki ondalığa yuvarlanır. Yer adı Apple konum hizmetinden, tahmin Open-Meteo’dan alınır. Konum izni varsa arka planda yeni konum bulunamadığında en fazla 12 saat önce alınmış konum kullanılabilir. Tahmin yenilense de konumun yaşı değişmez. Her yenilemede tahmin bir kez gönderilir. Hava durumu rota kaydetmez. Konum izni olmadan Sabit şehir seçilebilir. Önceki şehir seçimi saklanır. Bilekliğin yenileme isteği de etkin konumu kullanır. Arama klavyesi Ara, Bitti veya kaydırma ile kapanır. Güncel hava, saatlik ve günlük tahminler, UV, Güneş ve Ay verileri cihazın destek bildirimine göre gönderilir. Ay doğuş ve batış saatleri yaklaşık hesaplanır. Ağ hatasında iki saatten eski tahmin gönderilmez.
 
-**GPS** bağlantısı onaylanmış bileklik şifreli konum isteği gönderince otomatik başlar. Bu istek antrenman başlamadan GPS ekranında gelebilir. Konumlar bilekliğe gönderilir ve telefonda saklanır. GPS kapatma mesajı veya bağlantı kaybı kaydı durdurur. Kapatma mesajı mola ve bitişi ayırmaz. Sonraki açılış ayrı bir rota oluşturur. İlk dakika bellekte tutulur ve bir dakikadan kısa kayıtlar atılır.
+**GPS** bağlantısı onaylanmış bileklik şifreli konum isteği gönderince otomatik başlar. Bu istek antrenman başlamadan Antrenman kaydı alanında gelebilir. Konumlar bilekliğe gönderilir ve telefonda saklanır. GPS kapatma mesajı veya bağlantı kaybı kaydı durdurur. Kapatma mesajı mola ve bitişi ayırmaz. Sonraki açılış ayrı bir rota oluşturur. İlk dakika bellekte tutulur ve bir dakikadan kısa kayıtlar atılır.
 
 ## Linux PC · Wi-Fi
 
@@ -154,7 +164,7 @@ Bilekliği iPhone’a bağlı bırak. İki cihaz aynı yerel ağdayken Linux’t
 
 1. iPhone’da **Bileklik → Linux PC** bölümüne gir. Kendi bilgisayarındaki yeni QR kodunu üç dakika içinde okut veya oturum kodunu gir. Bilgisayarda QR için `qrencode`, ağ adresi için `ip` kullanılır.
 2. Eşitleme son 30 günün eksik bileklik kayıtlarını iki yönde ekler. Adım, mesafe, enerji, nabız, dinlenme nabzı, SpO₂, stres, uyku ve antrenman özetleri aktarılır. Açık oturumda son gün 15 dakikada bir eşitlenir. Aynı tür ve başlangıç zamanında yerel değer korunur. Silmeler ve düzeltmeler karşı cihaza yayılmaz. Tek bileklik kullanımı hedeflenir.
-3. QR bölümü yalnızca bağlantıyı yönetir. Linux’ta **Bugün** sekmesindeki nabız veya stres kartına tıkla. Aynı karta tekrar tıklayarak iptal edebilirsin. **Eşitle** tüm sağlık verilerini günceller. **Bileklik** sekmesinde tek kategori eşitleme, saat, hava durumu, bulma ve sekiz ayar bulunur. Ayarlar iPhone’daki son seçimleri gösterir. Tüm kayıtlı GPS rotaları PC’ye otomatik aktarılır. Rotalar PC’de antrenmanlarla zamanlarına göre eşleşir. İki Linux veritabanı da diskte şifresizdir.
+3. QR bölümü yalnızca bağlantıyı yönetir. Linux’ta **Bugün** sekmesindeki nabız veya stres kartına tıkla. Aynı karta tekrar tıklayarak iptal edebilirsin. **Eşitle** tüm sağlık verilerini günceller. Linux tek kategori istese de iPhone tüm verileri eşitler. **Bileklik** sekmesinde saat, hava durumu, bulma ve sekiz ayar bulunur. Ayarlar iPhone’daki son seçimleri gösterir. Tüm kayıtlı GPS rotaları PC’ye otomatik aktarılır. Rotalar PC’de antrenmanlarla zamanlarına göre eşleşir. İki Linux veritabanı da diskte şifresizdir.
 4. Open Band 10 ön planda kalsın. Tek seferde bir istek işlenir. 90 saniyeyi aşan istekler düşer. İptal, önceden uygulanmış değişiklikleri geri almaz. Eşleşme iki cihazın anahtarlığında saklanır. Aynı ağda uygulamayı tekrar açınca eşitleme başlar. iOS izin verdiğinde arka planda son günün sağlık kayıtları da eşitlenir. Zamanlama değişebilir. Erişimi kaldırmak için Linux’ta **iPhone’u unut**, iPhone’da **PC’yi unut** seçeneğini kullan. PC adresi değişirse eşleşmeyi iki tarafta da silip yeni kodu okut.
 
 iPhone çevrimdışı olduğunda Linux otomatik olarak doğrudan Bluetooth kullanımına döner. **Bileklik → Bluetooth** üzerinden doğrudan eşleştirme ve eşitleme kullanılabilir. Wi-Fi oturumu Linux eşleşmesini veya anahtarlarını silmez.
@@ -167,24 +177,24 @@ Her iki uygulamayı da güncelle. Eski QR kodları geçersizdir. TCP 53317 kulla
 
 ## Kurulum
 
-iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta44-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
+iOS 16 veya üstü gerekir. Mac’te `BandRoute.xcodeproj` dosyasını Xcode ile açıp **Signing & Capabilities** altında kendi takımını ve benzersiz uygulama kimliğini seç. iPhone’da çalıştır. Linux’ta oluşturulan `BandRoute-Beta54-unsigned.ipa` dosyası da cihaz için imzalanmalıdır. Linux bağlayıcısı iOS desteği konusunda uyarı verdi.
 
 ## Dışarıda kullanım
 
 1. **Bağlantıyı hazırla.** [Huawei tek telefon bağlantısı belirtiyor](https://consumer.huawei.com/en/support/content/en-us15933477/). Önce eski bağlantıdaki verileri eşitle. Linux uygulamasından Ctrl+Q ile çık ve PC’nin otomatik olarak yeniden bağlanmasını önle. Bilekliği sıfırlama. Yeni HiChain eşleşmesi eski cihazın yeniden eşleştirilmesini gerektirebilir. Linux anahtarı telefona kopyalanmaz.
 2. **Doğrudan bağlantı** bölümünde arama bildirimlerini isteğe göre ayarla. **Band 10’u ara** düğmesine bas, kendi cihazını seç. İlk eşleştirme uyarısını oku. Geçiş istiyorsan telefondan ve bileğinden onayla. Pil seviyesinin görünmesi kurulumun tamamlandığını göstermez. Simge griyse veya bileklik eşleştirme hatası verirse **Hesapsız kurulumu tamamla** seçeneğini aç. Ekranda açıklanan üç Huawei beyanını kabul ediyorsan onayla. Uygulama mevcut anahtarı kullanır, saati eşitler ve hesapsız kullanım bildirir. Hesap değiştirme komutu gönderilmez. **Bileklik bağlantı durumunu onayladı** yalnızca son komutun yanıtıdır. Mavi simgeyi bileklikte kontrol et. Uygulama onaydan sonra kayıtlı anahtarla yeni bir HiChain oturumu açar. Kısa süreli bağlantı kesilmesi beklenir. İsteğe bağlı cihaz bilgisi sorgusu (01/07) yanıtsız kalırsa sekiz saniye sonra saat eşitlemesine geçer. Hata halinde ekrandaki komut ve varsa hata kodunu not al. Anahtar iPhone’un yerel anahtarlığında saklanır. Uygulamayı yeniden açtığında aynı cihazı seçebilirsin.
 3. Bileklikten açık hava antrenmanını aç. İlk kullanımda iPhone’da Tam Konum izni gerekir. iOS arka planda konuma erişimi sınırlayabilir.
-4. **Antrenmanlar → GPS → Antrenman rotaları** bölümünde kayıtlı rotaları incele. Tüm rotaları silmek için geçmişteki çöp kutusuna dokunup onayla.
+4. **Antrenmanlar** listesinden ilgili kaydı aç. Tüm rotaları silmek için **Bugün → Ayarlar → Antrenman kaydı** bölümünü kullan.
 5. **Apple Music** için medya erişimi ver, telefonda oynatmayı başlat ve bileklikteki müzik ekranını aç. Oynat, duraklat, önceki ve sonraki parça komutları desteklenir. Ses açma ve kısma komutları iPhone’un medya çıkışına 15 kademeli olarak iletilir. iOS sürümüne ve ses çıkışına göre sonuç değişebilir. Değişiklik doğrulanamazsa Bileklik ekranında uyarı görünür.
 6. **iOS arama bildirimleri** için Bluetooth ayarlarında bilekliğin sistem bildirimlerini paylaşmasına izin ver. Bu izin diğer bildirimleri de kapsayabilir. iOS bildirim paylaşımı açıldığında bilekliğin Apple Bildirim Merkezi servisine (ANCS) abone olması gerekir. Aramanın gösterilmesi ve bilekten reddetme cihaz yazılımına bağlıdır. Uygulama hücresel aramaları kendisi yanıtlamaz veya sonlandırmaz. Bağlantı düğmesi iOS’taki kalıcı paylaşım iznini değiştirmez.
 
 ## Direct iPhone setup
 
-This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta44-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
+This experimental build targets iOS 16+. Open the Xcode project, select a signing team and unique bundle ID and run on your device. Alternatively, with Swift and the Darwin Swift SDK installed, run `ios/build-linux.sh` and sign `target/BandRoute-Beta54-unsigned.ipa` for your device. The cross-linker warns about iOS support. Hardware validation is pending.
 
 1. Sync previous data and disconnect the previous host. A new pairing may replace the Linux pairing. No Linux secret is transferred. Do not factory reset the band.
 2. In **Direct connection**, choose notification permissions, tap **Find Band 10**, select your device and confirm on the band. If the band reports pairing failure or a grey icon, choose **Complete account-free setup** and proceed only if you accept the listed Huawei statements. This synchronizes time and declares offline use without switching accounts. Verify the phone icon on the band separately from the connection status reply.
-3. Open an outdoor workout on the connected band. Grant precise location on the iPhone when prompted. View saved routes under Workouts → GPS. The trash button in route history asks before deleting all routes.
+3. Open an outdoor workout on the connected band. Grant precise location on the iPhone when prompted. Tap the matching workout under **Workouts** to see its route. Delete all routes under **Today → Settings → Workout recording**.
 4. Test play, pause, track changes and volume with Apple Music. Volume uses the system media slider in 15 steps. Support depends on iOS and the output route. Check the Band tab for unconfirmed changes. For calls, allow system notification sharing only if you trust the band. It may receive other notifications. Direct call presentation and actions require ANCS support from the firmware. The app does not answer cellular calls itself.
 
 ## Linux PC over Wi-Fi
@@ -193,7 +203,7 @@ Keep the band connected to the iPhone. On the same local network, open **Band �
 
 1. Open **Band → Linux PC** on iPhone. Scan your own PC’s QR code within three minutes or enter the session code. Linux uses `qrencode` for the QR image and `ip` to find the local address.
 2. Sync fills gaps from the past 30 days on both devices for steps, distance, energy, heart rate, resting heart rate, oxygen, stress, sleep and workout summaries. The last day refreshes every 15 minutes during the session. The local value wins for the same metric and start time. Edits and deletions do not propagate. This version assumes one band.
-3. The QR panel manages the connection. On Linux, click the heart rate or stress tile in **Today** to measure. Click again to cancel. **Sync** updates all health categories. **Band** offers single-category sync, clock, weather, find and eight settings. Settings show the last choices saved on iPhone. All saved GPS routes are copied to Linux automatically. Routes match workouts by time. Both Linux databases are unencrypted on disk.
+3. The QR panel manages the connection. On Linux, click the heart rate or stress tile in **Today** to measure. Click again to cancel. **Sync** updates all health categories. The iPhone also runs a full sync when Linux requests a single category. **Band** includes clock, weather, find and eight settings. Settings show the last choices saved on iPhone. All saved GPS routes are copied to Linux automatically. Routes match workouts by time. Both Linux databases are unencrypted on disk.
 4. Keep Open Band 10 in the foreground. One command runs at a time. Requests expire after 90 seconds. Cancellation cannot undo applied changes. Linux and iPhone save the pairing in their keyrings. Reopening the app on the same network starts a sync. iOS background refresh can exchange the last day of health data when scheduled. Timing varies. To revoke access, use **Forget iPhone** on Linux and **Forget PC** on iPhone. If the PC address changes, forget both entries and scan again.
 
 When the iPhone goes offline, Linux returns to direct Bluetooth automatically. Direct pairing and sync are available under **Band → Bluetooth**. Wi-Fi sessions preserve Linux pairing and keys.
@@ -206,7 +216,7 @@ The new bundle ID is `com.mali.openhuaweiband10`. Keep the old app and export an
 
 Alarms and Watch faces fetch their lists on opening. Feedback stays with the corresponding action. The minus menu lets you turn off an unknown setting directly. Explicit refusals retain the last selection. A sent message does not imply that the current state has been read back.
 
-A confirmed connection triggers full sync. Pull down on Today, Health or Band to refresh all categories, or on Workouts for workouts only. The Health menu retains category selection. Tap the device card for connection controls. Switches show the last setting sent from this phone, with unknown values marked. Wrist selection requires reported support. Done dismisses the recovery keyboard.
+A confirmed connection triggers full sync. Pull down on Today, Health, Workouts or Band to refresh all categories. Tap the device card for connection controls. Switches show the last setting sent from this phone, with unknown values marked. Wrist selection requires reported support. Done dismisses the recovery keyboard.
 
 Opening or foregrounding the app tries the last authenticated band with a saved Keychain entry. Disconnect pauses automatic connection for this session. The reconnect preference is available while disconnected. Initial pairing is manual.
 
@@ -214,7 +224,7 @@ Tap the heart or stress icon in Today to measure. Tap the rest of the card for h
 
 Today dates earlier readings from the last seven days. Resting pulse uses a separate measurement. Sleep excludes unknown stages and joins continuous sleep across midnight. Live measurement shows valid beats and retries once if no data arrives. A dated fallback is a saved reading. Apple Music detection starts automatically with media permission after connection. PC transfer is available under Band → Linux PC.
 
-Today includes connection, daily metrics and settings. Health offers category sync, date selection and trends. Workouts includes band summaries and matching local routes. Band includes watch faces, manual notifications, alarms, display, profile, weather and a local settings snapshot. Archive supports selected Huawei records from Apple Health XML, unencrypted CSV/JSON and encrypted iPhone backups. Preserve the 32-byte recovery key separately. Selecting an automatic backup folder stores this key in Keychain and updates a daily encrypted file after full sync. Health backups exclude pairing keys and routes and use a different format from Linux.
+Today includes connection, daily metrics and settings. Health shows daily metrics and trends. Workouts includes band summaries and matching local routes. Band includes watch faces, manual notifications, alarms, display, profile, weather and a local settings snapshot. Archive supports selected Huawei records from Apple Health XML, unencrypted CSV/JSON and encrypted iPhone backups. Preserve the 32-byte recovery key separately. Selecting an automatic backup folder stores this key in Keychain and updates a daily encrypted file after full sync. Health backups exclude pairing keys and routes and use a different format from Linux.
 
 Full sync and weather refresh run on confirmation and every 15 minutes while connected. Missed cycles coalesce into one when iOS resumes the app and the band is available.
 

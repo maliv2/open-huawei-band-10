@@ -78,3 +78,64 @@ struct RouteBuffer {
     return pending
   }
 }
+
+// The PC needs the original append-only file. Index each recording independently
+// so pauses, reconnects and a clock change between sessions never join two paths.
+struct WorkoutTrack {
+  struct Fix {
+    let time: Int
+    let latitude: Double
+    let longitude: Double
+  }
+  struct Speed: Identifiable {
+    let id: Int
+    var meters = 0.0
+    var seconds = 0
+    var kmh: Double { meters * 3.6 / Double(seconds) }
+  }
+
+  private(set) var fixes = [Fix]()
+  private(set) var gaps = Set<Int>()
+  private(set) var meters = 0.0
+  private(set) var seconds = 0
+  private(set) var speeds = [Speed]()
+
+  init(data: Data, starts: [Int], breaks: Set<Int>, window: Range<Int>,
+       distance: (Fix, Fix) -> Double) {
+    let count = data.count / 12
+    let edges = Set(starts.filter { $0 > 0 && $0 < count } + [0, count]).sorted()
+    for (first, end) in zip(edges, edges.dropFirst()) {
+      if let a = Packets.decode(data, offset: first * 12),
+         let b = Packets.decode(data, offset: (end - 1) * 12),
+         a.time <= b.time, Int(b.time) < window.lowerBound || Int(a.time) >= window.upperBound {
+        continue
+      }
+      var previous: Fix?
+      for i in first..<end {
+        guard let sample = Packets.decode(data, offset: i * 12),
+          window.contains(Int(sample.time)) else {
+          previous = nil
+          continue
+        }
+        let point = Fix(time: Int(sample.time), latitude: sample.lat, longitude: sample.lon)
+        defer { previous = point; fixes.append(point) }
+        guard let last = previous, !breaks.contains(i) else {
+          if !fixes.isEmpty { gaps.insert(fixes.count) }
+          continue
+        }
+        let elapsed = point.time - last.time
+        let length = distance(last, point)
+        guard (1...60).contains(elapsed), length <= Double(elapsed) * 40 else {
+          gaps.insert(fixes.count)
+          continue
+        }
+        seconds += elapsed
+        meters += length
+        let minute = window.lowerBound + (last.time - window.lowerBound) / 60 * 60
+        if speeds.last?.id != minute { speeds.append(Speed(id: minute)) }
+        speeds[speeds.count - 1].meters += length
+        speeds[speeds.count - 1].seconds += elapsed
+      }
+    }
+  }
+}

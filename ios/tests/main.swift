@@ -392,6 +392,13 @@ do {
   check(BandProfile.pairing(height: "180", weight: "75", birth: now, gender: 1, now: now) == nil)
   check(BandProfile.pairing(height: "180", weight: "75", birth: birth, gender: 0, now: now) == nil)
   check(BandProfile.pairing(height: "180", weight: "75", birth: birth, gender: 1, now: now) != nil)
+  try profile.save(for: "first")
+  check(try BandProfile.load(for: "first") == profile)
+  check(try BandProfile.load(for: "other") == nil)
+  var changed = profile
+  changed.weight = 74
+  try changed.save(for: "first")
+  check(try BandProfile.load(for: "first") == changed)
   let basic = try profile.packet(now: now)
   check(basic == [1,1,180,2,1,75,3,1,36,4,4,7,198,5,15,5,1,1,6,1,76,7,1,149])
   let prefix = Bytes(repeating: 0, count: 22)
@@ -472,6 +479,12 @@ do {
   let faces = try Face.list(Wire.tlv(130, Wire.tlv(3, Bytes("face_2".utf8)) + [5, 1, 3]))
   check(faces.count == 1 && faces[0].current && faces[0].factory)
   check(try Wire.fields(faces[0].activate)[2] == Bytes("2".utf8))
+  let numeric = Face(id: "12345_2", version: "", current: false, factory: false)
+  let names = Wire.tlv(131, Wire.tlv(4, Bytes(numeric.id.utf8)) + Wire.tlv(5, Bytes("  Gökyüzü ".utf8)))
+  let named = try Face.named(faces + [numeric], entries: names)
+  check(named[0].displayName == "face_2" && named[1].displayName == "Gökyüzü")
+  check(named[1].activate == numeric.activate && numeric.displayName != numeric.id)
+  check(Face.namesRequest([]) == nil)
   let notification = try Wire.fields(PhoneNotification.payload("a", "b", id: 1))
   check(try Wire.entries(Wire.fields(notification[132]!)[140]!).count == 2)
   var sequence = Bytes(repeating: 0, count: 72)
@@ -981,3 +994,38 @@ do {
   if case .ignore = try authCheck.advance([1: Bytes("com.huawei.health".utf8), 2: [1], 4: [3], 5: [1]]) {} else { fatalError() }
   print("Music volume buttons, absolute levels, iOS linkParams and feedback passed")
 }
+
+do {
+  check(Set(Metric.healthOrder) == Set(Metric.allCases).subtracting([.workout, .stages]))
+  check(Set(Metric.healthOrder).count == Metric.healthOrder.count)
+  let walk = Sample(kind: .workout, start: 600, end: 5100, value: 2)
+  check(walk.workoutSeconds == 75 * 60)
+  var paused = walk
+  paused.details[18] = 3600
+  check(paused.workoutSeconds == 3600 && paused.workoutWindow == walk.workoutWindow)
+  paused.end = paused.start
+  check(paused.workoutWindow == 600..<4200)
+  let rows = [
+    Sample(kind: .pulse, start: 600, end: 600, value: 80),
+    Sample(kind: .pulse, start: 630, end: 630, value: 100),
+    Sample(kind: .steps, start: 640, end: 640, value: 28),
+    Sample(kind: .steps, start: 650, end: 650, value: 12),
+    Sample(kind: .pulse, start: 650, end: 650, value: 150, imported: true),
+    Sample(kind: .pulse, start: 5100, end: 5100, value: 150),
+  ]
+  let readings = walk.workoutReadings(rows)
+  check(readings.count == 4)
+  check(Sample.minutes(readings, kind: .pulse).first?.value == 90)
+  check(Sample.minutes(readings, kind: .steps).first?.value == 40)
+  var data = Data()
+  for second in [500, 599, 600, 610, 620, 630, 640, 650, 5099, 5100, 5110] {
+    data.append(Packets.sample(time: Double(second), latitude: 40, longitude: 29))
+  }
+  let track = WorkoutTrack(data: data, starts: [0, 2, 5, 9], breaks: [7], window: walk.workoutWindow) { _,_ in 10 }
+  check(track.fixes.map(\.time) == [600, 610, 620, 630, 640, 650, 5099])
+  check(track.gaps == [3, 5, 6] && track.meters == 30 && track.seconds == 30)
+  check(track.speeds.count == 1 && track.speeds.first?.kmh == 3.6)
+  let next = WorkoutTrack(data: data, starts: [0, 2, 5, 9], breaks: [], window: 5100..<5200) { _,_ in 10 }
+  check(next.fixes.map(\.time) == [5100, 5110])
+}
+print("Profile persistence, named faces, health order and workout boundaries passed")

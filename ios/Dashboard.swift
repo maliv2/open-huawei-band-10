@@ -125,7 +125,7 @@ struct Today: View {
           }
           SyncControls(band: band)
           if band.confirmed && !band.needsSetup, let id = band.preferenceID,
-            !UserDefaults.standard.bool(forKey: "profileSent." + id) {
+            band.unsavedProfile?.id == id || !UserDefaults.standard.bool(forKey: "profileSent." + id) {
             NavigationLink {
               ProfileScreen(band: band)
             } label: {
@@ -235,8 +235,8 @@ struct Today: View {
           if Metric.sleep.subset(rows).isEmpty {
             Text(
               label(
-                "No recognized sleep stages. Sync TruSleep for the nightly report.",
-                "Tanınan uyku evresi yok. Gece raporu için TruSleep’i eşitle.")
+                "No recognized sleep stages. Sync your band for the nightly report.",
+                "Tanınan uyku evresi yok. Gece raporu için bilekliği eşitle.")
             ).font(.footnote).foregroundStyle(.secondary)
           }
         }.padding()
@@ -254,7 +254,7 @@ struct Today: View {
         NavigationStack {
           let last = Sample.latest(metric, rows: archive.displayRows, now: Date())
           History(
-            archive: archive, band: band, metric: metric, date: last?.date ?? Date(),
+            archive: archive, band: band, focus: metric, date: last?.date ?? Date(),
             imported: last?.imported ?? false)
         }
       }
@@ -286,6 +286,7 @@ struct Preferences: View {
         )
         LabeledContent(label("Automatic sync", "Otomatik eşitleme"),
                        value: label("Every 15 min", "15 dakikada bir"))
+        RoutePreferences()
       }.navigationTitle(label("Settings", "Ayarlar")).toolbar {
         Button(label("Done", "Bitti")) { dismiss() }
       }
@@ -302,6 +303,30 @@ extension Sample {
     case (.stages, 4): return label("Awake", "Uyanık")
     case (.stages, 5): return imported ? label("Asleep", "Uykuda") : label("Nap", "Şekerleme")
     default: return "#\(value)"
+    }
+  }
+  var workoutIcon: String {
+    switch value {
+    case 1, 4: return "figure.run"
+    case 2: return "figure.walk"
+    case 3: return "figure.outdoor.cycle"
+    case 5: return "figure.indoor.cycle"
+    case 6: return "figure.pool.swim"
+    case 7: return "figure.open.water.swim"
+    case 11: return "figure.hiking"
+    case 16: return "figure.mixed.cardio"
+    case 20: return "figure.elliptical"
+    case 21: return "figure.rower"
+    default: return "figure.cooldown"
+    }
+  }
+  var workoutColor: Color {
+    switch value {
+    case 1, 4: return .orange
+    case 2, 11: return .teal
+    case 3, 5: return .indigo
+    case 6, 7, 21: return .blue
+    default: return .purple
     }
   }
   var workoutName: String {
@@ -379,70 +404,97 @@ struct SleepChart: View {
 struct History: View {
   @ObservedObject var archive: HealthArchive
   @ObservedObject var band: DirectBand
-  @State var metric: Metric = .steps
+  var focus: Metric?
   @State var date = Date()
   @State var imported = false
+
   var body: some View {
     let rows = Sample.daily(archive.displayRows.filter { $0.imported == imported }, day: date)
+    let available = Set(rows.map { $0.kind == .stages ? Metric.sleep : $0.kind })
+    let missing = Metric.healthOrder.filter { !available.contains($0) }
+    ScrollViewReader { proxy in
+      List {
+        Section {
+          SyncControls(band: band)
+          DatePicker(label("Date", "Tarih"), selection: $date, in: ...Date(), displayedComponents: .date)
+          if archive.displayRows.contains(where: { $0.imported }) {
+            Toggle(label("Apple Health import", "Apple Sağlık kayıtları"), isOn: $imported)
+          }
+        }
+        ForEach(Metric.healthOrder.filter { available.contains($0) }) { metric in
+          Section {
+            DailyMetric(metric: metric, rows: rows)
+            if metric != .emotion {
+              NavigationLink(label("Trends", "Eğilimler")) {
+                Trends(archive: archive, metric: metric, imported: imported, date: date)
+              }.font(.subheadline)
+            }
+          } header: {
+            HStack {
+              Label(metric.title, systemImage: metric.icon)
+              Spacer()
+              Text(metric.summary(rows)).monospacedDigit()
+            }.font(.headline).foregroundStyle(metric.color).textCase(nil)
+          }.id(metric)
+        }
+        if !missing.isEmpty {
+          Section(label("No readings on this date", "Bu tarihte kayıt yok")) {
+            ForEach(missing) { metric in
+              Group {
+                if metric == .emotion {
+                  Label(metric.title, systemImage: metric.icon)
+                } else {
+                  NavigationLink {
+                    Trends(archive: archive, metric: metric, imported: imported, date: date)
+                  } label: {
+                    Label(metric.title, systemImage: metric.icon)
+                  }
+                }
+              }.foregroundStyle(.secondary).id(metric)
+            }
+          }
+        }
+      }.onAppear { if let focus { proxy.scrollTo(focus, anchor: .top) } }
+        .refreshable { await band.refresh() }
+        .navigationTitle(label("Health", "Sağlık"))
+    }
+  }
+}
+
+private struct DailyMetric: View {
+  let metric: Metric
+  let rows: [Sample]
+
+  var body: some View {
     let data = metric.subset(rows)
-    List {
-      Section {
-        SyncControls(band: band)
-        DatePicker(
-          label("Date", "Tarih"), selection: $date, in: ...Date(), displayedComponents: .date)
-        Picker(label("Metric", "Ölçüm"), selection: $metric) {
-          ForEach(Metric.allCases.filter { $0 != .workout && $0 != .stages && $0 != .emotion }) {
-            Text($0.title).tag($0)
-          }
-        }
-        if archive.displayRows.contains(where: { $0.imported }) {
-          Toggle(label("Apple Health import", "Apple Sağlık kayıtları"), isOn: $imported)
-        }
+    if metric == .sleep {
+      SleepChart(rows: data, summaries: [])
+    } else if metric.cumulative {
+      Chart(data) { row in
+        let value = Double(row.value) / (metric == .steps ? 1 : 1000)
+        BarMark(x: .value("Time", row.date, unit: .hour), y: .value(metric.title, value))
+          .foregroundStyle(metric.color.gradient).cornerRadius(3)
+      }.frame(height: 155)
+    } else if metric == .emotion {
+      ForEach(data) { row in
+        LabeledContent(metric.display(row.value)) { Text(row.date, style: .time) }
       }
-      NavigationLink(label("Trends", "Eğilimler")) {
-        Trends(archive: archive, metric: metric, imported: imported, date: date)
-      }
-      Section(metric.title + " · " + metric.summary(rows)) {
-        if metric == .sleep {
-          if data.isEmpty {
-            Text(label("No recognized sleep stages", "Tanınan uyku evresi yok")).foregroundStyle(
-              .secondary)
-          }
-          SleepChart(rows: data, summaries: rows)
-        } else if data.isEmpty {
-          Text(label("No reading", "Kayıt yok")).foregroundStyle(.secondary)
-        } else {
-          if metric.cumulative {
-            Chart(data) { row in
-              let value =
-                Double(row.value) / ([Metric.energy, .distance].contains(metric) ? 1000 : 1)
-              BarMark(x: .value("Time", row.date, unit: .hour), y: .value(metric.title, value))
-                .foregroundStyle(metric.color)
-            }.frame(height: 200)
-          } else {
-            ReadingChart(rows: data, metric: metric)
-          }
-          if !metric.cumulative {
-            let values = data.map(\.value)
-            LabeledContent(
-              label("Min / Avg / Max", "En az / Ort. / En çok"),
-              value:
-                "\(values.min() ?? 0) / \(values.reduce(0,+)/max(1,values.count)) / \(values.max() ?? 0)"
-            )
-          }
-        }
-      }
-    }.refreshable { await band.refresh() }.navigationTitle(label("Health", "Sağlık"))
-      .toolbar {
-        Menu {
-          ForEach(Category.allCases, id: \.self) { category in
-            Button(category.title) { band.sync([category]) }
-          }
-        } label: {
-          Label(label("Sync category", "Kategori eşitle"), systemImage: "ellipsis.circle")
-        }
-        .disabled(!band.canSync)
-      }
+    } else if data.count > 1 {
+      ReadingChart(rows: data, metric: metric)
+      ReadingSummary(rows: data)
+    } else if let last = data.last {
+      LabeledContent(metric.display(last.value)) { Text(last.date, style: .time) }
+    }
+  }
+}
+
+private struct ReadingSummary: View {
+  let rows: [Sample]
+  var body: some View {
+    let values = rows.map(\.value)
+    LabeledContent(label("Min / Avg / Max", "En az / Ort. / En çok"),
+      value: "\(values.min() ?? 0) / \(values.reduce(0,+)/max(1,values.count)) / \(values.max() ?? 0)")
+      .font(.subheadline.monospacedDigit())
   }
 }
 
@@ -451,23 +503,48 @@ struct WorkoutList: View {
   @ObservedObject var archive: HealthArchive
   @ObservedObject var band: DirectBand
   var body: some View {
-    Section {
-      if band.context == .sync && band.working {
-        ProgressView(band.progress)
-      } else if !band.workoutStatus.isEmpty {
-        Text(band.workoutStatus).font(.caption)
-      }
-      NavigationLink(label("Workout history", "Antrenman geçmişi")) {
-        List(archive.displayRows.filter { $0.kind == .workout }.reversed()) { row in
-          NavigationLink {
-            WorkoutDetail(row: row, samples: archive.displayRows, recorder: recorder, band: band)
-          } label: {
-            VStack(alignment: .leading) {
-              Text(row.workoutName + (row.imported ? " · Apple Health" : ""))
-              Text(row.date.formatted()).font(.caption)
-            }
+    let workouts = archive.displayRows.filter { $0.kind == .workout }.reversed()
+    if band.context == .sync && band.working {
+      ProgressView(band.progress)
+    } else if !band.syncStatus.isEmpty {
+      Text(band.syncStatus).font(.caption).foregroundStyle(.secondary)
+    }
+    if recorder.running {
+      Label(label("Recording route", "Rota kaydediliyor"), systemImage: "location.fill")
+        .foregroundStyle(.teal)
+    }
+    if !recorder.error.isEmpty { Text(recorder.error).foregroundStyle(.red) }
+    if workouts.isEmpty {
+      VStack(spacing: 12) {
+        Image(systemName: "figure.walk").font(.largeTitle).foregroundStyle(.teal)
+        Text(label("No workouts yet", "Henüz antrenman yok")).font(.headline)
+        Text(label("Finish a workout on your band, then pull down to sync.",
+                   "Bileklikte antrenmanı bitirdikten sonra eşitlemek için aşağı çek."))
+          .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+      }.padding(.vertical, 32).frame(maxWidth: .infinity)
+    }
+    ForEach(workouts) { row in
+      NavigationLink {
+        WorkoutDetail(row: row, archive: archive, recorder: recorder, band: band)
+      } label: {
+        HStack(spacing: 14) {
+          Image(systemName: row.workoutIcon).font(.title2.weight(.medium))
+            .foregroundStyle(row.workoutColor).frame(width: 48, height: 48)
+            .background(row.workoutColor.opacity(0.13), in: Circle())
+          VStack(alignment: .leading, spacing: 5) {
+            Text(row.workoutName).font(.headline)
+            Text(row.date.formatted(date: .abbreviated, time: .shortened)
+                 + (row.imported ? " · Apple Health" : ""))
+              .font(.caption).foregroundStyle(.secondary)
+            HStack {
+              Label(Duration.seconds(row.workoutSeconds).formatted(.time(pattern: .hourMinuteSecond)),
+                    systemImage: "timer")
+              if let meters = row.details[7], meters > 0 {
+                Text(Metric.distance.display(meters))
+              }
+            }.font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(row.workoutColor)
           }
-        }.navigationTitle(label("Workouts", "Antrenmanlar"))
+        }.padding(.vertical, 6).accessibilityElement(children: .combine)
       }
     }
   }
@@ -475,17 +552,16 @@ struct WorkoutList: View {
 
 struct WorkoutDetail: View {
   let row: Sample
-  let samples: [Sample]
+  @ObservedObject var archive: HealthArchive
   @ObservedObject var recorder: Recorder
   @ObservedObject var band: DirectBand
   var body: some View {
     let d = row.details
-    let seconds = d[18] ?? d[9] ?? (row.end - row.start)
-    let readings = samples.filter {
-      $0.imported == row.imported && $0.start >= row.start && $0.start < row.end
-    }
+    let seconds = row.workoutSeconds
+    let readings = row.workoutReadings(archive.displayRows)
     List {
-      Text(row.date.formatted())
+      Label(row.date.formatted(), systemImage: row.workoutIcon)
+        .font(.headline).foregroundStyle(row.workoutColor)
       LabeledContent(
         label("Duration", "Süre"),
         value: Duration.seconds(seconds).formatted(.time(pattern: .hourMinuteSecond)))
@@ -500,17 +576,18 @@ struct WorkoutDetail: View {
         LabeledContent(Metric.pulse.title, value: "\(low)–\(high) bpm")
       }
       if let load = d[13] { LabeledContent(label("Load", "Yük"), value: String(load)) }
-      if let recovery = d[17] {
+      if let recovery = d[17], recovery > 0 {
         LabeledContent(label("Recovery", "Toparlanma"), value: "\(recovery) " + label("min", "dk"))
         TimelineView(.periodic(from: .now, by: 60)) { timer in
-          let finish = Date(timeIntervalSince1970: Double(row.end + recovery * 60))
+          let finish = Date(timeIntervalSince1970: Double(row.workoutWindow.upperBound + recovery * 60))
           ProgressView(
             value: 1 - min(1, max(0, finish.timeIntervalSince(timer.date) / Double(recovery * 60))))
           Text(finish.formatted()).font(.caption)
         }
       }
-      if !recorder.running {
-        WorkoutRoute(row: row, file: recorder.file, breaks: Set(recorder.breaks + recorder.starts))
+      if !row.imported {
+        WorkoutRoute(row: row, file: recorder.file, starts: recorder.starts, breaks: Set(recorder.breaks))
+          .id(row.id)
       }
       WorkoutMetrics(
         row: row, readings: readings,
@@ -646,11 +723,6 @@ struct DeviceTools: View {
         ProfileScreen(band: band)
       } label: {
         item(label("Profile and goals", "Profil ve hedefler"), "person.fill", .teal)
-      }
-      NavigationLink {
-        ZonesScreen(band: band)
-      } label: {
-        item(label("Heart rate zones", "Nabız bölgeleri"), "heart.fill", .pink)
       }
     }
     settings(label("Health monitoring", "Sağlık takibi"), health: true)
@@ -903,8 +975,8 @@ struct DisplayScreen: View {
           band.writeSetting(1, 4, Wire.tlv(129, [2, 1, date, 3, 1, hours ? 2 : 1]))
         }
       }
-      Section {
-        if band.wristSupported == true {
+      if band.wristSupported == true {
+        Section {
           let key = "leftWrist." + (band.preferenceID ?? "")
           let left = UserDefaults.standard.object(forKey: key) as? Bool
           Picker(
@@ -917,24 +989,13 @@ struct DisplayScreen: View {
             Text(label("Left wrist", "Sol bilek")).tag(1)
             Text(label("Right wrist", "Sağ bilek")).tag(0)
           }
-        } else if band.wristSupported == nil {
+        } footer: {
           Text(
             label(
-              "Wrist selection has not been verified.", "Bilek seçimi desteği henüz doğrulanmadı.")
-          ).font(.footnote)
-        } else if band.wristSupported == false {
-          Text(
-            label(
-              "This band does not report wrist selection support.",
-              "Bu bileklik, sağ ve sol bilek seçimi desteği bildirmiyor.")
-          ).font(.footnote)
+              "Wrist selection tells the band which arm you wear it on. The current setting cannot be read back.",
+              "Bu seçim bilekliğe hangi kolunuza taktığınızı bildirir. Mevcut ayar bileklikten okunamıyor."
+            ))
         }
-      } footer: {
-        Text(
-          label(
-            "Wrist selection tells the band which arm you wear it on. The current setting cannot be read back.",
-            "Bu seçim bilekliğe hangi kolunuza taktığınızı bildirir. Mevcut ayar bileklikten okunamıyor."
-          ))
       }
     }.disabled(!band.canSync).navigationTitle(label("Display and language", "Ekran ve dil"))
   }
@@ -1041,9 +1102,13 @@ struct WeatherScreen: View {
           }.disabled(busy)
         }
       }
-      if forecast == nil && (!fixed || SavedWeather.chosen != nil) {
-        Button(label("Refresh", "Yenile")) { band.refreshWeather(send: band.confirmed) }
-          .disabled(band.weatherBusy)
+      if !fixed || SavedWeather.chosen != nil {
+        Button {
+          typing = false
+          band.refreshWeather(send: true)
+        } label: {
+          Label(label("Refresh", "Yenile"), systemImage: "arrow.clockwise")
+        }.disabled(busy || band.weatherBusy)
       }
       if busy || band.weatherBusy { ProgressView() }
       if !error.isEmpty { Text(error) }
@@ -1070,21 +1135,7 @@ struct WeatherScreen: View {
             )).font(.footnote)
           }
         }
-        WeatherDetails(item: item, band: band)
-        Button(label("Refresh", "Yenile")) {
-          typing = false
-          band.refreshWeather(send: band.confirmed)
-        }.disabled(busy || band.weatherBusy)
-        Button(label("Send to band", "Bilekliğe gönder")) {
-          typing = false
-          if item.fresh && f.hourly.uv_index != nil {
-            band.weather(
-              f, city: item.city, marine: item.marine,
-              updatedAt: UInt32(Date().timeIntervalSince1970))
-          } else {
-            band.refreshWeather(send: true)
-          }
-        }.disabled(busy || band.weatherBusy || !band.canSync)
+        WeatherDetails(item: item)
       }
       ForEach(f.daily.time.indices, id: \.self) { i in
         LabeledContent(
@@ -1116,11 +1167,9 @@ struct WeatherScreen: View {
 
 private struct MoonAndTides: View {
   let item: SavedWeather
-  @ObservedObject var band: DirectBand
   @State private var marine: MarineReport?
   @State private var loading = true
   @State private var retry = 0
-  @State private var sent = false
 
   private var offset: Int { item.forecast.utc_offset_seconds ?? 0 }
 
@@ -1174,17 +1223,6 @@ private struct MoonAndTides: View {
                          value: String(format: "%+.2f m", turn.metres))
         }
       }
-      Button(label("Send summary as a notification", "Bilekliğe özet bildirimi gönder")) {
-        let fresh = marine?.turns(near: item.city, after: Int(Date().timeIntervalSince1970)) ?? []
-        let lines = fresh.prefix(4).map { kind($0) + " " + timeText($0.time) }
-        let body = phaseName(now) + " · " + label("Illumination", "Ay ışığı")
-          + " \(moon.illumination)% · " + label("Day", "Gün") + " \(moon.day)"
-        let title = lines.isEmpty ? label("Moon", "Ay") : label("Moon and tides", "Ay ve gelgit")
-        let message = ([body] + lines).joined(separator: "\n")
-        sent = true
-        band.writeSetting(2, 1, PhoneNotification.payload(title, message, id: .random(in: 1...65535)))
-      }.buttonStyle(.borderless).disabled(!band.canSync || loading || !item.fresh || band.weatherBusy)
-      if sent { OperationStatus(band: band, scope: .notification) }
       Text(label(
         "Approximate values. Open-Meteo Marine uses the weather location. Hourly sea level includes tides and weather effects relative to global mean sea level. Not for navigation.",
         "Yaklaşık değerlerdir. Open-Meteo Marine hava konumunu kullanır. Saatlik deniz seviyesi küresel ortalamaya göredir ve gelgitle hava etkilerini içerir. Seyir için kullanma."
@@ -1201,7 +1239,6 @@ private struct MoonAndTides: View {
 
 private struct WeatherDetails: View {
   let item: SavedWeather
-  @ObservedObject var band: DirectBand
   @State private var expanded = true
   private func clock(_ time: UInt32?) -> String {
     guard let time, time > 0 else { return "—" }
@@ -1235,7 +1272,7 @@ private struct WeatherDetails: View {
         LabeledContent(
           label("Moonrise / moonset", "Ay doğuş / batış"), value: clock(rise) + " / " + clock(set))
       }
-      MoonAndTides(item: item, band: band)
+      MoonAndTides(item: item)
         .id([item.city.latitude, item.city.longitude, Double(f.current.time)])
     }.font(.subheadline)
   }
@@ -1245,6 +1282,10 @@ struct ProfileScreen: View {
   @ObservedObject var band: DirectBand
   @AppStorage("goal") var goal = 10000
   @State private var profile = BandProfile()
+  @State private var storageError = false
+  private var profileID: String? {
+    band.preferenceID ?? UserDefaults.standard.string(forKey: "band")
+  }
   @State private var confirm = false
   var body: some View {
     Form {
@@ -1276,18 +1317,38 @@ struct ProfileScreen: View {
             isPresented: $confirm, titleVisibility: .visible
           ) {
             Button(label("Send", "Gönder")) {
-              if let data = try? profile.packet(capabilities: band.deviceCapabilities) {
+              guard let id = band.preferenceID,
+                let data = try? profile.packet(capabilities: band.deviceCapabilities) else { return }
+              do {
+                try band.saveProfile(profile, for: id)
+                storageError = false
+                UserDefaults.standard.removeObject(forKey: "profileSent." + id)
                 band.writeSetting(7, 2, data)
-              }
+              } catch { storageError = true }
             }
           }
       } footer: {
-        Text(
-          label(
-            "These are example values. Enter your own details after pairing. The iPhone does not store them.",
-            "Buradaki değerler örnektir. Eşleştirmeden sonra kendi bilgilerini girip gönder. iPhone bu bilgileri saklamaz."))
+        if storageError {
+          Text(label("Could not access the saved profile.", "Kayıtlı profile erişilemedi."))
+            .foregroundStyle(.red)
+        } else {
+          Text(label("Saved in this iPhone’s Keychain for this band.",
+                     "Bu bilekliğe ait bilgiler iPhone’un Anahtar Zinciri’nde saklanır."))
+        }
       }
     }.navigationTitle(label("Profile and goals", "Profil ve hedefler"))
+      .task(id: profileID) {
+        profile = BandProfile()
+        storageError = false
+        guard let id = profileID else { return }
+        if let pending = band.unsavedProfile, pending.id == id {
+          profile = pending.value
+          storageError = true
+          return
+        }
+        do { profile = try BandProfile.load(for: id) ?? BandProfile() }
+        catch { storageError = true }
+      }
   }
 }
 
@@ -1364,7 +1425,6 @@ struct WorkoutMetrics: View {
   let saved: Zones?
   var body: some View {
     let pulse = Sample.minutes(readings, kind: .pulse)
-    let oxygen = Sample.minutes(readings, kind: .oxygen)
     let limits = (saved ?? Zones()).limits
     let seconds = Sample.zoneTimes(pulse, workout: row, limits: limits)
     if !pulse.isEmpty {
@@ -1376,7 +1436,7 @@ struct WorkoutMetrics: View {
         }
         ForEach((0..<5).reversed(), id: \.self) { i in
           let range = i == 4 ? "≥ \(limits[i])" : "\(limits[i])–\(limits[i+1]-1)"
-          ProgressView(value: Double(seconds[i]), total: Double(max(1, row.end - row.start))) {
+          ProgressView(value: Double(seconds[i]), total: Double(max(1, row.workoutWindow.count))) {
             HStack {
               Text(Zones.names[i]).fontWeight(.medium)
               Text(range + " bpm").font(.caption).foregroundStyle(.secondary)
@@ -1387,66 +1447,79 @@ struct WorkoutMetrics: View {
         }
       }
     }
-    ForEach([Metric.pulse, .oxygen]) { metric in
-      let values = metric == .pulse ? pulse : oxygen
+    ForEach([Metric.pulse, .oxygen, .steps, .distance, .energy, .stress]) { metric in
+      let values = metric == .pulse ? pulse : Sample.minutes(readings, kind: metric)
       if !values.isEmpty {
-        Section(metric.title) {
-          let n = values.map(\.value)
-          LabeledContent(
-            label("Min / Avg / Max", "En az / Ort. / En çok"),
-            value: "\(n.min() ?? 0) / \(n.reduce(0,+)/max(1,n.count)) / \(n.max() ?? 0)")
-          ReadingChart(rows: values, metric: metric)
+        Section {
+          ReadingChart(rows: values, metric: metric, gap: 120)
+          if metric.cumulative {
+            LabeledContent(label("Total", "Toplam"), value: metric.summary(readings))
+          } else {
+            ReadingSummary(rows: values)
+          }
+        } header: {
+          Label(metric.title + (metric.cumulative ? label(" per minute", " · Dakikalık") : ""),
+                systemImage: metric.icon).foregroundStyle(metric.color).textCase(nil).font(.headline)
         }
       }
     }
   }
 }
 
-struct WorkoutRoute: View {
+private struct WorkoutRoute: View {
   let row: Sample
   let file: URL
+  let starts: [Int]
   let breaks: Set<Int>
+  @State private var track: WorkoutTrack?
   @State private var route = [CLLocation]()
-  @State private var segments = Set<Int>()
-  @State private var meters = 0.0
+
   var body: some View {
     Group {
-      if route.count > 1 {
-        LabeledContent("iPhone GPS", value: String(format: "%.2f km", meters / 1000))
-        RoutePreview(points: route, breaks: segments)
-      }
-    }.task {
-      let bounds = row.start...row.end
-      let url = file
-      let cut = breaks
-      let result = await Task.detached {
-        var points = [CLLocation]()
-        var gaps = Set<Int>()
-        var distance = 0.0
-        if let data = try? Data(contentsOf: url, options: .mappedIfSafe) {
-          for i in 0..<(data.count / 12) {
-            guard let sample = Packets.decode(data, offset: i * 12),
-              bounds.contains(Int(sample.time))
-            else { continue }
-            let point = CLLocation(
-              coordinate: CLLocationCoordinate2D(latitude: sample.lat, longitude: sample.lon),
-              altitude: 0, horizontalAccuracy: -1, verticalAccuracy: -1,
-              timestamp: Date(timeIntervalSince1970: Double(sample.time)))
-            if let last = points.last {
-              let elapsed = point.timestamp.timeIntervalSince(last.timestamp)
-              let meters = point.distance(from: last)
-              if cut.contains(i) || elapsed <= 0 || elapsed > 60 || meters > elapsed * 40 {
-                gaps.insert(points.count)
-              } else {
-                distance += meters
-              }
-            }
-            points.append(point)
-          }
+      if track == nil {
+        ProgressView(label("Loading route", "Rota yükleniyor"))
+      } else if let track, track.seconds > 0 {
+        Section {
+          RoutePreview(points: route, breaks: track.gaps)
+            .padding(8).background(Color.teal.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+          LabeledContent(label("GPS distance", "GPS mesafesi"),
+                         value: String(format: "%.2f km", track.meters / 1000))
+          LabeledContent(label("Recorded time", "Kayıt süresi"),
+                         value: Duration.seconds(track.seconds).formatted(.time(pattern: .hourMinuteSecond)))
+          LabeledContent(label("GPS points", "GPS noktaları"), value: String(route.count))
+          LabeledContent(label("Average speed", "Ortalama hız"),
+                         value: String(format: "%.1f ", track.meters * 3.6 / Double(track.seconds))
+                           + label("km/h", "km/sa"))
+          Chart(track.speeds) { speed in
+            BarMark(x: .value("Time", Date(timeIntervalSince1970: Double(speed.id)), unit: .minute),
+                    y: .value("km/h", speed.kmh))
+              .foregroundStyle(Color.teal.gradient).cornerRadius(2)
+          }.frame(height: 140)
+        } header: {
+          Label(label("Route and speed", "Rota ve hız"), systemImage: "map.fill")
+            .font(.headline).textCase(nil).foregroundStyle(.teal)
         }
-        return (points, gaps, distance)
+      }
+    }.task(id: row.workoutWindow) {
+      guard track == nil else { return }
+      let window = row.workoutWindow
+      let url = file
+      let sessions = starts
+      let cuts = breaks
+      let result = await Task.detached {
+        let data = (try? Data(contentsOf: url, options: .mappedIfSafe)) ?? Data()
+        func location(_ point: WorkoutTrack.Fix) -> CLLocation {
+          CLLocation(coordinate: CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude),
+                     altitude: 0, horizontalAccuracy: -1, verticalAccuracy: -1,
+                     timestamp: Date(timeIntervalSince1970: Double(point.time)))
+        }
+        let track = WorkoutTrack(data: data, starts: sessions, breaks: cuts, window: window) {
+          location($0).distance(from: location($1))
+        }
+        return (track, track.fixes.map(location))
       }.value
-      (route, segments, meters) = result
+      guard !Task.isCancelled else { return }
+      (track, route) = result
     }
   }
 }
@@ -1502,7 +1575,7 @@ private struct StageTimeline: View {
         }.frame(height: CGFloat(stages.count) * 34)
           .overlay {
             GeometryReader { geo in
-              Color.clear.contentShape(Rectangle()).gesture(
+              Color.clear.contentShape(Rectangle()).simultaneousGesture(
                 DragGesture(minimumDistance: 0).onChanged { touch in
                   let part = min(1, max(0, touch.location.x / max(1, geo.size.width)))
                   focus = first.date.addingTimeInterval(Double(span - 1) * Double(part))
@@ -1524,6 +1597,7 @@ private struct StageTimeline: View {
 private struct ReadingChart: View {
   let rows: [Sample]
   let metric: Metric
+  var gap = 900
   @State private var selected: Sample?
   private struct Point: Identifiable {
     let row: Sample
@@ -1534,13 +1608,14 @@ private struct ReadingChart: View {
   private var points: [Point] {
     var segment = 0
     return rows.indices.map { i in
-      let left = i == 0 || rows[i].start - rows[i - 1].start > 900
-      let right = i + 1 == rows.count || rows[i + 1].start - rows[i].start > 900
+      let left = i == 0 || rows[i].start - rows[i - 1].start > gap
+      let right = i + 1 == rows.count || rows[i + 1].start - rows[i].start > gap
       if left { segment += 1 }
       return Point(row: rows[i], segment: segment, isolated: left && right)
     }
   }
   var body: some View {
+    let scale = metric == .energy || metric == .distance ? 1000.0 : 1.0
     let values = rows.map(\.value)
     let lo = values.min() ?? 0
     let hi = values.max() ?? 1
@@ -1557,7 +1632,7 @@ private struct ReadingChart: View {
       Chart {
         ForEach(points) { p in
           let x = PlottableValue.value("Time", p.row.date)
-          let y = PlottableValue.value(metric.title, p.row.value)
+          let y = PlottableValue.value(metric.title, Double(p.row.value) / scale)
           if p.isolated {
             PointMark(x: x, y: y).symbolSize(12).foregroundStyle(metric.color)
           } else {
@@ -1568,10 +1643,10 @@ private struct ReadingChart: View {
         }
         if let selected {
           RuleMark(x: .value("Time", selected.date)).foregroundStyle(.secondary.opacity(0.5))
-          PointMark(x: .value("Time", selected.date), y: .value(metric.title, selected.value))
+          PointMark(x: .value("Time", selected.date), y: .value(metric.title, Double(selected.value) / scale))
             .symbolSize(50).foregroundStyle(metric.color)
         }
-      }.chartYScale(domain: lower...(hi + padding))
+      }.chartYScale(domain: (Double(lower) / scale)...(Double(hi + padding) / scale))
         .chartXAxis {
           AxisMarks(values: .automatic(desiredCount: 4)) { _ in
             AxisValueLabel(format: .dateTime.hour().minute())
@@ -1581,7 +1656,7 @@ private struct ReadingChart: View {
         .frame(height: 175)
         .chartOverlay { proxy in
           GeometryReader { geo in
-            Color.clear.contentShape(Rectangle()).gesture(
+            Color.clear.contentShape(Rectangle()).simultaneousGesture(
               DragGesture(minimumDistance: 0).onChanged { touch in
                 if let date = proxy.value(
                   atX: touch.location.x - geo[proxy.plotAreaFrame].minX, as: Date.self)

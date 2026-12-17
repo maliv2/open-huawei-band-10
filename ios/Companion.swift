@@ -328,8 +328,9 @@ enum PCWire {
       case "weather": band.refreshWeather(send: true)
       default:
         let parts = reply.action.split(separator: ":", omittingEmptySubsequences: false)
-        if parts.count == 2, parts[0] == "sync", let category = Category(rawValue: String(parts[1])) {
-          band.sync([category])
+        if parts.count == 2, parts[0] == "sync", Category(rawValue: String(parts[1])) != nil {
+          // Older PC clients still request individual categories.
+          band.sync()
         } else if parts.count == 3, parts[0] == "set", ["0", "1"].contains(parts[2]),
           let setting = BandSetting.all.first(where: { $0.id == parts[1] })
         {

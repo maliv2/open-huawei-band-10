@@ -55,7 +55,7 @@ struct FacesScreen: View {
       }
       ForEach(band.faces) { face in
         VStack(alignment: .leading) {
-          Text(face.id)
+          Text(face.displayName)
           Text(face.factory ? label("Factory", "Fabrika") : label("Custom", "Özel")).font(.caption)
           if face.current {
             Label(label("Active", "Etkin"), systemImage: "checkmark.circle.fill")
@@ -71,7 +71,7 @@ struct FacesScreen: View {
       .task { await band.openInventory(.faces) }
       .alert(item: $deleting) { face in
         Alert(
-          title: Text(label("Delete watch face?", "Kadran silinsin mi?")), message: Text(face.id),
+          title: Text(label("Delete watch face?", "Kadran silinsin mi?")), message: Text(face.displayName),
           primaryButton: .destructive(Text(label("Delete", "Sil"))) {
             band.readFaces(activate: face, delete: true)
           },
@@ -118,60 +118,6 @@ extension Zones {
     return config
   }
 }
-struct ZonesScreen: View {
-  @ObservedObject var band: DirectBand
-  @State private var zones = Zones()
-  @State private var confirm = false
-  var body: some View {
-    Form {
-      OperationStatus(band: band, scope: .zones)
-      Toggle(label("High heart rate warning", "Yüksek nabız uyarısı"), isOn: $zones.warning)
-      Stepper("\(zones.threshold) bpm", value: $zones.threshold, in: 100...220).disabled(
-        !zones.warning)
-      ForEach(0..<6, id: \.self) { i in
-        let key = i == 5 ? label("Maximum", "Maksimum") : Zones.names[i]
-        Stepper(key + " · \(zones.limits[i]) bpm", value: $zones.limits[i], in: 40...220)
-      }
-      if !zones.valid { Text(label("Values must be increasing.", "Değerler artan sırada olmalı.")) }
-      if Zones.saved(for: band.preferenceID) == nil {
-        Text(
-          label(
-            "Edit the example values before sending. These are not your current settings.",
-            "Göndermeden önce örnek değerleri düzenle. Mevcut ayarlar okunmadı.")
-        ).font(.footnote)
-      }
-      Button(label("Send to band", "Bilekliğe gönder")) { confirm = true }.disabled(
-        !band.canSync || !zones.valid
-      )
-      .confirmationDialog(
-        label("Replace band zones?", "Bileklikteki bölgeler değiştirilsin mi?"),
-        isPresented: $confirm, titleVisibility: .visible
-      ) {
-        Button(label("Apply", "Uygula")) {
-          let settings = zones
-          band.run(context: .zones) { job in
-            let commands = try await job.commands(7, [19, 33])
-            let extended = commands.contains(33)
-            guard extended || commands.contains(19) else { throw BandError.unsupported }
-            let response = try await job.ask(
-              7, extended ? 33 : 19, settings.payload(extended: extended))
-            if response[127] == nil {
-              return label(
-                "Zones sent. Confirmation unavailable.", "Bölgeler gönderildi. Onay alınamadı.")
-            }
-            if let id = band.preferenceID {
-              UserDefaults.standard.set(try JSONEncoder().encode(settings), forKey: "zones." + id)
-            }
-            UserDefaults.standard.set(Data(settings.limits), forKey: "zoneLimits")
-            return label("Zones updated", "Bölgeler güncellendi")
-          }
-        }
-      }
-    }.navigationTitle(label("Heart rate zones", "Nabız bölgeleri")).task(id: band.preferenceID) {
-      zones = Zones.saved(for: band.preferenceID) ?? Zones()
-    }
-  }
-}
 
 struct DeviceBackupView: View {
   @ObservedObject var band: DirectBand
@@ -203,7 +149,7 @@ struct DeviceBackupView: View {
       if let snapshot {
         Text(snapshot.date.formatted())
         LabeledContent(label("Alarms", "Alarmlar"), value: String(snapshot.alarms.count))
-        if let name = snapshot.face { LabeledContent(label("Watch face", "Kadran"), value: name) }
+        if let name = snapshot.face { LabeledContent(label("Watch face", "Kadran"), value: snapshot.faceTitle ?? name) }
         if let goal = snapshot.goal {
           LabeledContent(label("Step goal", "Adım hedefi"), value: String(goal))
         }
@@ -255,6 +201,7 @@ struct DeviceBackupView: View {
       }
       let copy = BandSnapshot(
         alarms: alarms, face: inventory.first { $0.current }?.id,
+        faceTitle: inventory.first { $0.current }?.displayName,
         switches: switches, goal: defaults.object(forKey: "goal." + id) as? Int, zones: zones)
       try PrivateItem.save(JSONEncoder().encode(copy), account: "band." + id)
       snapshot = copy

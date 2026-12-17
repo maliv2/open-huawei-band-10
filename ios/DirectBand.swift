@@ -32,7 +32,6 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   @Published var working = false
   @Published var progress = ""
   @Published var context = OperationContext.device
-  @Published var workoutStatus = ""
   @Published var syncStatus = ""
   @Published var wristSupported: Bool?
   private var schedule = ConnectionSchedule()
@@ -70,12 +69,12 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     if scope == .faces { readFaces() }
     if scope == .alarms { changeAlarm() }
   }
-  func refresh(_ categories: [Category] = Category.allCases) async {
+  func refresh() async {
     guard canSync else {
       if !confirmed { syncStatus = label("Connect your band first", "Önce bilekliği bağlayın") }
       return
     }
-    await sync(categories)?.value
+    await sync()?.value
   }
   @Published var alarms: [BandAlarm]?
   @Published var faces = [Face]()
@@ -202,6 +201,19 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   }
 
   private var pairingProfile: (UUID, BandProfile)?
+  // A profile storage error must not interrupt the Bluetooth bond after HiChain.
+  @Published private(set) var unsavedProfile: (id: String, value: BandProfile)?
+
+  func saveProfile(_ profile: BandProfile, for id: String) throws {
+    do {
+      try profile.save(for: id)
+      unsavedProfile = nil
+    } catch {
+      unsavedProfile = (id, profile)
+      throw error
+    }
+  }
+
   func pair(with profile: BandProfile, reset: Bool) {
     if !reset {
       guard let id = band?.identifier, identity == nil else { return }
@@ -673,6 +685,9 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       case .send(let message): try request(0x28, message)
       case .paired(let saved):
         try saved.save(p.identifier)
+        if let (target, profile) = pairingProfile, target == p.identifier {
+          try? saveProfile(profile, for: target.uuidString)
+        }
         UserDefaults.standard.removeObject(forKey: "profileSent." + p.identifier.uuidString)
         UserDefaults.standard.removeObject(forKey: offlineKey)
         forcePair = false

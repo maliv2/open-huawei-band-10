@@ -1,7 +1,7 @@
 import Foundation
 
 enum OperationContext: Equatable {
-  case device, sync, measurement, alarms, faces, weather, display, notification, profile, zones,
+  case device, sync, measurement, alarms, faces, weather, display, notification, profile,
     backup, clock, find
   case setting(String, Bool)
   func requestedValue(for id: String) -> Bool? {
@@ -397,11 +397,11 @@ struct BandSetting: Identifiable {
     }
   }
 
-  @discardableResult func sync(_ categories: [Category] = Category.allCases) -> Task<Void, Never>? {
+  @discardableResult func sync() -> Task<Void, Never>? {
     run(context: .sync) { job in
       var failed = [String]()
       var total = 0
-      for category in categories {
+      for category in Category.allCases {
         try job.ensureActive()
         self.progress = category.title
         do {
@@ -409,9 +409,6 @@ struct BandSetting: Identifiable {
           try job.ensureActive()
           try await self.archive.merge(rows)
           total += rows.count
-          if category == .workouts {
-            self.workoutStatus = category.title + " · " + String(rows.count)
-          }
         } catch {
           try job.ensureActive()
           var issue = category.title + " · " + job.describe(error)
@@ -420,17 +417,16 @@ struct BandSetting: Identifiable {
             total += job.partial.count
             issue += label(" (partial)", " (kısmi)")
           }
-          if category == .workouts { self.workoutStatus = issue }
           failed.append(issue)
         }
       }
-      if categories == Category.allCases && total > 0 {
+      if total > 0 {
         try job.ensureActive()
         do { try await AutomaticBackup.write(self.archive.rows) } catch {
           failed.append(label("Automatic backup", "Otomatik yedek"))
         }
       }
-      if self.wristSupported == nil && categories == Category.allCases {
+      if self.wristSupported == nil {
         try job.ensureActive()
         self.progress = label("Checking band features", "Bileklik özellikleri denetleniyor")
         let flags = try? await job.deviceCommands()
@@ -498,7 +494,8 @@ struct BandSetting: Identifiable {
       let fresh = try await job.inventory()
       self.faces = fresh
       if let face {
-        guard fresh.contains(face), !face.current, !delete || !face.factory else {
+        guard let current = fresh.first(where: { $0.id == face.id }),
+          current.version == face.version, !current.current, !delete || !current.factory else {
           throw BandError.packet
         }
         var payload = face.activate
@@ -766,10 +763,6 @@ extension DirectBand {
         let reason = job.describe(error)
         self.progress =
           reason + " · " + label("Looking for saved readings", "Kayıtlı ölçümler aranıyor")
-        if let rows = try? await job.download(stress ? .stress : .activity) {
-          try job.ensureActive()
-          try await self.archive.merge(rows)
-        }
         let now = Int(Date().timeIntervalSince1970)
         let minimum = now - (stress ? 7 * 86400 : 1800)
         if let last = self.archive.rows.last(where: {
@@ -797,7 +790,14 @@ extension BandSync {
   func inventory() async throws -> [Face] {
     let response = try await ask(39, 2, [1, 0, 6, 1, 3])
     guard let list = response[129] else { throw BandError.packet }
-    return try Face.list(list)
+    let faces = try Face.list(list)
+    if let request = Face.namesRequest(faces),
+      let entries = try? await ask(39, 6, request)[130],
+      let named = try? Face.named(faces, entries: entries) {
+      return named
+    }
+    try ensureActive()
+    return faces
   }
   func install(_ package: WatchPackage) async throws {
     let params = try await ask(39, 1, [1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 14, 0, 15, 0])

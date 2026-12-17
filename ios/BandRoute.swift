@@ -83,8 +83,7 @@ struct BandRoute: App {
         NavigationStack {
           List {
             WorkoutList(recorder: recorder, archive: band.archive, band: band)
-            GPSSection(recorder: recorder, band: band)
-          }.refreshable { await band.refresh([.workouts]) }.navigationTitle(
+          }.refreshable { await band.refresh() }.navigationTitle(
             label("Workouts", "Antrenmanlar"))
         }.tabItem { Label(label("Workouts", "Antrenmanlar"), systemImage: "figure.run") }.tag(2)
         NavigationStack(path: $shortcuts) {
@@ -107,6 +106,7 @@ struct BandRoute: App {
         NavigationStack { ArchiveView(archive: band.archive) }
           .tabItem { Label(label("Archive", "Arşiv"), systemImage: "archivebox.fill") }.tag(4)
       }.id(language)
+        .environmentObject(recorder)
         .environment(\.locale, language == "system" ? .current : Locale(identifier: language))
         .preferredColorScheme(theme == "dark" ? .dark : theme == "light" ? .light : nil)
         .task { try? await band.archive.merge([]) }
@@ -138,12 +138,11 @@ struct BandRoute: App {
   }
 }
 
-struct GPSSection: View {
-  @ObservedObject var recorder: Recorder
-  @ObservedObject var band: DirectBand
+struct RoutePreferences: View {
+  @EnvironmentObject var recorder: Recorder
   @State private var deleting = false
   var body: some View {
-    Section("GPS") {
+    Section(label("Workout recording", "Antrenman kaydı")) {
       LabeledContent(label("Location access", "Konum izni"), value: recorder.access.title)
       if recorder.access != .always {
         Text(label(
@@ -166,35 +165,12 @@ struct GPSSection: View {
         case .none: EmptyView()
         }
       }
-      if band.confirmed || !band.trace.lines.isEmpty {
-        if !band.gps.isEmpty { Text(band.gps).font(.subheadline) }
-        DisclosureGroup(label("GPS connection details", "GPS bağlantı ayrıntıları")) {
-          Text(label(
-            "BG means background, FG means foreground. FIRST UPDATE marks the first location callback and FIRST FIX the first usable position. Coordinates are omitted.",
-            "BG arka planı, FG ön planı gösterir. FIRST UPDATE ilk konum bildirimini, FIRST FIX ilk kullanılabilir konumu işaretler. Koordinatlar gösterilmez."
-          )).font(.footnote)
-          if !band.trace.lines.isEmpty {
-            Text(band.trace.lines.joined(separator: "\n"))
-              .font(.caption.monospaced()).textSelection(.enabled)
-          }
-        }
-      }
       if !recorder.error.isEmpty { Text(recorder.error).foregroundStyle(.red) }
-      if recorder.count == 0 {
-        Text(label("No saved routes", "Kayıtlı rota yok")).foregroundStyle(.secondary)
-      } else {
-        NavigationLink {
-          WorkoutHistory(
-            file: recorder.file, starts: recorder.starts, count: recorder.count,
-            breaks: Set(recorder.breaks)
-          )
-          .toolbar {
-            Button(role: .destructive) {
-              deleting = true
-            } label: {
-              Label(label("Delete GPS history", "GPS geçmişini sil"), systemImage: "trash")
-            }.disabled(recorder.running)
-          }.confirmationDialog(
+      if recorder.count > 0 {
+        Button(label("Delete recorded routes", "Kayıtlı rotaları sil"), role: .destructive) {
+          deleting = true
+        }.disabled(recorder.running)
+          .confirmationDialog(
             label("Delete all GPS points?", "Tüm GPS noktaları silinsin mi?"),
             isPresented: $deleting, titleVisibility: .visible
           ) {
@@ -202,9 +178,6 @@ struct GPSSection: View {
               if !recorder.running { recorder.clear() }
             }
           }
-        } label: {
-          Label(label("Workout routes", "Antrenman rotaları"), systemImage: "map")
-        }
       }
     }
   }
@@ -494,8 +467,8 @@ private struct PairingProfile: View {
             Text(label("Female", "Kadın")).tag(UInt8(2))
           }
         } footer: {
-          Text(label("Enter 100–230 cm, 30–200 kg and age 5–120. Pairing completes account-free setup right away (clock sync and acceptance of Huawei’s user license, device information management and software update service statements) and sends your profile for calorie estimates.",
-                     "Boy 100–230 cm, kilo 30–200 kg, yaş 5–120. Eşleştirme aynı oturumda hesapsız kurulumu tamamlar (saat eşitleme ile Huawei kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti beyanlarının kabulü) ve kalori hesabı için profilini gönderir."))
+          Text(label("Enter 100–230 cm, 30–200 kg and age 5–120. Pairing completes account-free setup right away (clock sync and acceptance of Huawei’s user license, device information management and software update service statements) and sends your profile for calorie estimates. Your profile is saved in this iPhone’s Keychain.",
+                     "Boy 100–230 cm, kilo 30–200 kg, yaş 5–120. Eşleştirme aynı oturumda hesapsız kurulumu tamamlar (saat eşitleme ile Huawei kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti beyanlarının kabulü) ve kalori hesabı için profilini gönderir. Profilin iPhone’un Anahtar Zinciri’nde saklanır."))
         }
         Text(reset
           ? label("Pair again only after a band reset. Health history is kept and the saved key changes after wrist confirmation.",
@@ -672,89 +645,5 @@ struct RoutePreview: View {
       }
       context.stroke(line, with: .color(.teal), lineWidth: 2)
     }.frame(height: 145)
-  }
-}
-
-struct WorkoutHistory: View {
-  let file: URL
-  let starts: [Int]
-  let count: Int
-  let breaks: Set<Int>
-  @State private var data = Data()
-  @State private var error = ""
-
-  var body: some View {
-    List {
-      if !error.isEmpty { Text(error) }
-      let limit = min(count, data.count / 12)
-      let indices = Set(starts.filter { $0 >= 0 && $0 < limit } + [0, limit]).sorted()
-      ForEach(indices.indices.dropLast().reversed(), id: \.self) { i in
-        if let point = Packets.decode(data, offset: indices[i] * 12) {
-          let date = Date(timeIntervalSince1970: Double(point.time))
-          NavigationLink(date.formatted(date: .abbreviated, time: .shortened)) {
-            SavedRoute(data: data, range: indices[i]..<indices[i + 1], breaks: breaks)
-          }
-        }
-      }
-    }.navigationTitle(label("Workout routes", "Antrenman rotaları"))
-      .task {
-        do { data = try Data(contentsOf: file, options: .mappedIfSafe) } catch {
-          self.error = error.localizedDescription
-        }
-      }
-  }
-}
-
-struct SavedRoute: View {
-  let data: Data
-  let range: Range<Int>
-  let breaks: Set<Int>
-  @State private var gaps = Set<Int>()
-  @State private var paused = 0.0
-  @State private var points: [CLLocation] = []
-  @State private var meters = 0.0
-
-  var body: some View {
-    List {
-      if let first = points.first, let last = points.last {
-        Text(first.timestamp.formatted())
-        RoutePreview(points: points, breaks: gaps)
-        LabeledContent(label("Distance", "Mesafe"), value: String(format: "%.2f km", meters / 1000))
-        LabeledContent(
-          label("Time", "Süre"),
-          value: Duration.seconds(
-            max(0, last.timestamp.timeIntervalSince(first.timestamp) - paused)
-          ).formatted(
-            .time(pattern: .hourMinuteSecond)))
-        LabeledContent(label("GPS points", "GPS noktaları"), value: String(points.count))
-      }
-    }.navigationTitle(label("Workout", "Antrenman")).task {
-      var locations = [CLLocation]()
-      var distance = 0.0
-      var skipped = 0.0
-      var segments = Set<Int>()
-      for i in range {
-        guard let sample = Packets.decode(data, offset: i * 12) else { continue }
-        let coordinate = CLLocationCoordinate2D(latitude: sample.lat, longitude: sample.lon)
-        let point = CLLocation(
-          coordinate: coordinate, altitude: 0, horizontalAccuracy: -1,
-          verticalAccuracy: -1, timestamp: Date(timeIntervalSince1970: Double(sample.time)))
-        if let prev = locations.last {
-          let elapsed = point.timestamp.timeIntervalSince(prev.timestamp)
-          let d = point.distance(from: prev)
-          if breaks.contains(i) {
-            segments.insert(locations.count)
-            skipped += max(0, elapsed)
-          } else if elapsed > 0 && elapsed <= 60 && d <= elapsed * 40 {
-            distance += d
-          }
-        }
-        locations.append(point)
-      }
-      paused = skipped
-      gaps = segments
-      points = locations
-      meters = distance
-    }
   }
 }

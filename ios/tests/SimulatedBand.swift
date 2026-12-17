@@ -28,7 +28,6 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   var working = false
   var progress = ""
   var context = OperationContext.device
-  var workoutStatus = ""
   var syncStatus = ""
   var faces = [Face]()
   var alarms: [BandAlarm]?
@@ -101,14 +100,16 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   }
   check(Category.allCases == [.activity, .sleep, .trueSleep, .stress, .workouts])
   check(!BandSetting.all.contains { $0.service == 55 })
-  band.sync()
-  for _ in 0..<100 where band.working { await Task.yield() }
+  await band.sync()?.value
   check(!band.working && band.progress.contains("TruSleep"))
   check(!band.sent.contains { $0.0 == 52 })
   check(band.wristSupported == true)
   check(Set(band.archive.samples.map(\.kind)) == [.steps, .workout, .stress, .sleep])
-  band.sync([.activity])
-  for _ in 0..<100 where band.working { await Task.yield() }
+  band.sent.removeAll()
+  await band.sync()?.value
+  for (service, command): (UInt8, UInt8) in [(7, 11), (7, 13), (1, 49), (44, 4), (23, 8)] {
+    check(band.sent.contains { $0.0 == service && $0.1 == command })
+  }
   check(band.archive.samples.count == 4)
   let job = BandSync(band)
   band.operation = job
@@ -198,6 +199,11 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
       return [(1, [])]
     }
     if service == 39 && cmd == 2 { return [(2, face)] }
+    if service == 39 && cmd == 6 {
+      let key = Wire.tlv(4, Bytes("test".utf8))
+      check(data == [1, 1, 1] + Wire.tlv(130, Wire.tlv(131, key)))
+      return [(6, Wire.tlv(130, Wire.tlv(131, key + Wire.tlv(5, Bytes("Ocean".utf8)))))]
+    }
     return try base(service, cmd, data)
   }
   band.apply(stress, on: true)
@@ -215,8 +221,18 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   band.readFaces()
   for _ in 0..<100 where band.working { await Task.yield() }
   check(
-    band.context == .faces && band.faces.first?.current == true && !band.progress.contains("Alarms")
+    band.faces.first?.displayName == "Ocean" && band.context == .faces && band.faces.first?.current == true && !band.progress.contains("Alarms")
   )
+  // An unsupported name lookup must not discard the installed faces.
+  band.respond = { service, cmd, _ in
+    if service == 39 && cmd == 2 { return [(2, face)] }
+    if service == 39 && cmd == 6 { return [(6, Wire.tlv(127, Wire.big(UInt32(100005))))] }
+    throw BandError.packet
+  }
+  band.readFaces()
+  for _ in 0..<100 where band.working { await Task.yield() }
+  check(band.faces.first?.id == "test" && band.faces.first?.title == nil)
+  check(band.progress.contains("Watch faces"))
   band.respond = { service, cmd, data in
     if service == 1 && cmd == 3 { return try base(service, cmd, data) }
     return [(cmd, try OperationReply.payload(service, cmd, Wire.ok, key: key))]
@@ -303,3 +319,9 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
 }
 
 enum AutomaticBackup { static func write(_ rows: [Sample]) async throws {} }
+
+@MainActor enum PrivateItem {
+  private static var items = [String: Data]()
+  static func save(_ data: Data, account: String) throws { items[account] = data }
+  static func read(_ account: String) throws -> Data? { items[account] }
+}

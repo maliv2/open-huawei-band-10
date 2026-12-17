@@ -13,6 +13,11 @@ enum Metric: String, Codable, CaseIterable {
   case steps, energy, distance, pulse, oxygen, sleep, stages, stress, score, hrv, breathing,
     efficiency, wakes, workout
   case emotion, resting, sleepHeart, sleepOxygen, latency, hrvMin, hrvMax, hrvChange
+  static let healthOrder: [Metric] = [
+    .pulse, .oxygen, .sleep, .steps, .energy, .distance, .stress, .resting, .hrv, .emotion,
+    .score, .sleepHeart, .sleepOxygen, .breathing, .efficiency, .wakes, .latency,
+    .hrvMin, .hrvMax, .hrvChange,
+  ]
   var cumulative: Bool { [.steps, .energy, .distance].contains(self) }
 }
 
@@ -282,6 +287,41 @@ struct Face: Identifiable, Equatable {
   let version: String
   let current: Bool
   let factory: Bool
+  var title: String?
+  var displayName: String {
+    if let title { return title }
+    return id.first?.isNumber == true ? label("Unnamed watch face", "Adsız kadran") : id
+  }
+
+  // 27/06 returns names keyed by file identifier, independently of inventory order.
+  static func namesRequest(_ faces: [Face]) -> Bytes? {
+    var items = Bytes()
+    for face in faces {
+      let name = Bytes(face.id.utf8)
+      guard name.count < 16380 else { return nil }
+      items += Wire.tlv(131, Wire.tlv(4, name))
+      guard items.count < 16384 else { return nil }
+    }
+    return items.isEmpty ? nil : [1, 1, 1] + Wire.tlv(130, items)
+  }
+
+  static func named(_ faces: [Face], entries: Bytes) throws -> [Face] {
+    var names = [String: String]()
+    for (tag, item) in try Wire.entries(entries) where tag == 131 {
+      guard let fields = try? Wire.fields(item),
+        let id = String(bytes: fields[4] ?? [], encoding: .utf8),
+        let name = String(bytes: fields[5] ?? [], encoding: .utf8)?
+          .trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)),
+        !name.isEmpty else { continue }
+      names[id] = name
+    }
+    return faces.map { face in
+      var result = face
+      result.title = names[face.id]
+      return result
+    }
+  }
+
   static func list(_ bytes: Bytes) throws -> [Face] {
     var faces = [Face]()
     for (tag, item) in try Wire.entries(bytes) where tag == 0x82 {
@@ -861,7 +901,8 @@ struct LiveReading {
   }
 }
 
-struct BandProfile {
+struct BandProfile: Codable, Equatable {
+  static func account(_ id: String) -> String { "profile." + id }
   var height: UInt8 = 170
   var weight: UInt8 = 70
   var birth: Date = Date()
@@ -978,10 +1019,24 @@ enum Emotions {
 }
 
 extension Sample {
+  var workoutSeconds: Int {
+    [details[18], details[9]].compactMap { $0 }.first { $0 > 0 } ?? max(0, end - start)
+  }
+
+  // Active duration may exclude pauses. Use wall time for all sensor streams.
+  var workoutWindow: Range<Int> {
+    start..<(end > start ? end : start + workoutSeconds)
+  }
+
+  func workoutReadings(_ samples: [Sample]) -> [Sample] {
+    let window = workoutWindow
+    return samples.filter { $0.imported == imported && window.contains($0.start) }
+  }
+
   static func minutes(_ readings: [Sample], kind: Metric) -> [Sample] {
     let groups = Dictionary(grouping: readings.filter { $0.kind == kind }) { $0.start / 60 }
     return groups.map { minute, rows in
-      let value = Double(rows.reduce(0) { $0 + $1.value }) / Double(rows.count)
+      let value = Double(rows.reduce(0) { $0 + $1.value }) / (kind.cumulative ? 1 : Double(rows.count))
       return Sample(
         kind: kind, start: minute * 60, end: minute * 60 + 60, value: Int(value.rounded()))
     }.sorted { $0.start < $1.start }
@@ -990,7 +1045,7 @@ extension Sample {
     var zones = [Int](repeating: 0, count: 5)
     for point in minutes {
       if let i = limits.prefix(5).lastIndex(where: { Int($0) <= point.value }) {
-        zones[i] += max(0, min(point.end, workout.end) - max(point.start, workout.start))
+        zones[i] += max(0, min(point.end, workout.workoutWindow.upperBound) - max(point.start, workout.start))
       }
     }
     return zones
@@ -1001,6 +1056,7 @@ struct BandSnapshot: Codable {
   var date = Date()
   var alarms: [BandAlarm]
   var face: String?
+  var faceTitle: String?
   var switches: [String: Bool]
   var goal: Int?
   var zones: Zones?
@@ -1032,5 +1088,16 @@ extension Sample {
     }
     return rows.last { recent($0) && !$0.imported }
       ?? (kind == .resting ? rows.last(where: recent) : nil)
+  }
+}
+
+@MainActor extension BandProfile {
+  func save(for id: String) throws {
+    try PrivateItem.save(JSONEncoder().encode(self), account: Self.account(id))
+  }
+
+  static func load(for id: String) throws -> BandProfile? {
+    guard let data = try PrivateItem.read(account(id)) else { return nil }
+    return try JSONDecoder().decode(Self.self, from: data)
   }
 }
