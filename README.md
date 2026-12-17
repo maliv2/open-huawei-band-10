@@ -102,10 +102,9 @@ The app can restore supported settings, profile, step goal, missing event alarms
 
 ### Weather, moon phases and tides
 
-- Show missing details such as the feels-like temperature on the band’s weather screen.
-- Fix cases where wind, air pollution and other weather details appear incorrectly or on the wrong screen.
-- Show the percentage of the Moon’s visible surface that is illuminated and the current day of the lunar cycle in the moon phase section.
-- Add tide information.
+- The complete Huawei Band 10 weather, lunar (illumination % and lunar cycle day via `0F/08` + `01/05` + `18/07`), coastal tide (`0F/0B`), and CN/Global weather icon code protocol is documented in [docs/weather-protocol.md](docs/weather-protocol.md) and verified on real Band 10 hardware in the iOS companion app (`Beta 53`).
+- Port coastal tides (`0F/0B`), `18/07` city coordinates, and the full CN/Global condition code table to the Linux desktop app.
+- Note: Band 10 reports extended capability bit `192` as `false`, so feels-like temperature, humidity, and weather alerts are not supported on the watch's built-in weather screen.
 
 ## Troubleshooting
 

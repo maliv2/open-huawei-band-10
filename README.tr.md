@@ -102,10 +102,9 @@ Desteklenen ayarlar, profil, adım hedefi, eksik etkinlik alarmları ve hâlâ y
 
 ### Hava durumu, ay evresi ve gelgit bilgileri
 
-- Bilekliğin hava durumu ekranında hissedilen sıcaklık gibi eksik verileri göstermek.
-- Rüzgâr ve hava kirliliği gibi bilgilerin hatalı veya yanlış ekranda gösterilmesini düzeltmek.
-- Ay evresi bölümünde Ay’ın aydınlanma yüzdesini ve ay döngüsünün kaçıncı gününde olduğumuzu göstermek.
-- Gelgit (medcezir) bilgilerini eklemek.
+- Huawei Band 10'un eksiksiz hava durumu, ay bilgileri (`0F/08` + `01/05` + `18/07` üzerinden ay ışığı yüzdesi ve ay döngüsü günü), kıyı gelgiti (`0F/0B`) ve CN/Global hava durumu simge kodu protokolü [docs/weather-protocol.md](docs/weather-protocol.md) dosyasında belgelendi ve iOS uygulamasında (`Beta 53`) gerçek Band 10 üzerinde doğrulandı.
+- Kıyı gelgitleri (`0F/0B`), `18/07` şehir koordinatları ve eksiksiz CN/Global hava durumu simge tablosunu Linux masaüstü uygulamasına da taşımak.
+- Not: Band 10 genişletilmiş yetenek biti `192`'yi kapalı (`false`) bildirdiği için hissedilen sıcaklık, nem ve hava uyarıları bilekliğin yerleşik hava ekranında donanım/yazılım olarak desteklenmiyor.
 
 ## Sorun giderme
 

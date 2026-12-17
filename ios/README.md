@@ -228,6 +228,13 @@ The optional home download service uses `ios/share.sh` on the configured Linux h
 
 ## Protocol checks
 
-Run `ios/tests/run.sh` on macOS or Linux. Linux uses Apple's Swift Crypto package for synthetic HiChain exchanges. The tests exercise framing, GPS fields, pairing, reconnect, tampered proofs and encrypted payloads. They do not exercise CoreBluetooth, iOS Keychain, background execution or watch firmware.
+Run `ios/tests/run.sh` on macOS or Linux. Linux uses Apple's Swift Crypto package for synthetic HiChain exchanges. The tests exercise framing, GPS fields, pairing, reconnect, tampered proofs, weather/lunar/coastal tide TLVs and encrypted payloads. They do not exercise CoreBluetooth, iOS Keychain, background execution or watch firmware.
+
+### Beta 53 · Hardware-verified weather, lunar details and coastal tides
+
+The complete Huawei Band 10 weather, lunar and coastal tide protocol is documented in [docs/weather-protocol.md](../docs/weather-protocol.md) and verified on real Huawei Band 10 hardware with **Open Band 10 Beta 53** (`target/BandRoute-Beta53-unsigned.ipa`):
+
+- Both **lunar details** (moonrise, paired moonset, phase, illumination percentage and lunar cycle day via `0F/08` + `01/05` + `18/07`) and **coastal tides** (`0F/0B` with `0x84` before `0x03`, UTF-8 station name `<= 60` bytes, 8-day window starting yesterday) work on Band 10.
+- Full Huawei CN (`0F/06` bit 2) and Global weather condition code tables, `0F/09 -> 0F/05 -> 0F/02 -> 0F/06 -> 0F/0A -> 0F/01 -> 18/07 -> 0F/08 -> 0F/0B` sequence, and band-initiated `0F/04` (`01=01`/`01=02`) refreshes with encrypted `Wire.ok` acknowledgments are covered by automated regression tests in `ios/tests/main.swift`.
 
 The direct connection uses Huawei FE86, FE01 and FE02, HiChain ISO and GPS service 0x18. Locations use the reported capability mask and single or grouped packets (up to 16 points). Linux uses the encrypted local Wi-Fi session described above. Apple references include [system music player](https://developer.apple.com/documentation/mediaplayer/mpmusicplayercontroller/systemmusicplayer), [ANCS connection option](https://developer.apple.com/documentation/corebluetooth/cbconnectperipheraloptionrequiresancs), [Apple Media Service](https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleMediaService_Reference/Specification/Specification.html) and [Apple Notification Center Service](https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleNotificationCenterServiceSpecification/Specification/Specification.html).
