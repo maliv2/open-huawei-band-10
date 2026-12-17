@@ -7,7 +7,7 @@ xcodebuild -project ios/BandRoute.xcodeproj -target BandRoute -configuration Rel
   CONFIGURATION_BUILD_DIR="$stage/Payload" OBJROOT="$stage/obj" SYMROOT="$stage/build" build
 app="$stage/Payload/OpenBand10.app"
 plutil -lint "$app/Info.plist"
-lipo -verify_arch arm64 "$app/OpenBand10"
+lipo "$app/OpenBand10" -verify_arch arm64
 if codesign -dv "$app" 2>/dev/null; then
   echo "Expected an unsigned app" >&2
   exit 1
