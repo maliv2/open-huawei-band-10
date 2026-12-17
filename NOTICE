@@ -1,4 +1,4 @@
-Huawei Band 10 Linux is licensed under AGPL-3.0-or-later.
+Open Huawei Band 10 is licensed under AGPL-3.0-or-later.
 
 The Bluetooth Low Energy discovery name, Huawei packet framing, battery
 command, phone information, account-free setup (AccountRelated), connection status, locale settings, notification text fields, weather commands, live music
@@ -23,7 +23,7 @@ https://github.com/vkieling/huabridge
 https://github.com/Burak4Arslan/huawei-watch-sideload-ios
 https://github.com/miitang16-dot/huawei-band-bridge (0x19 RRI stream and unsolicited weather request notes)
 
-Band Route (ios/) adapts the project's HiChain ISO and Huawei BLE implementation.
+Open Band 10 (ios/) adapts the project's HiChain ISO and Huawei BLE implementation.
 Live GPS parameters, status, telemetry and field encoding follow Gadgetbridge
 GpsAndTime, SendGpsDataRequest and HuaweiTLV, including work by Vitalii Tomin
 and Martin.JM, licensed under AGPL-3.0-or-later.

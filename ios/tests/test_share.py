@@ -29,12 +29,17 @@ class RelayTests(TestCase):
             target = Path(tmp)
             (target / "BandRoute-Beta99-unsigned.ipa").write_bytes(b"legacy")
             (target / "BandRoute-v0.9.0-unsigned.ipa").write_bytes(b"older")
-            (target / "BandRoute-v1.0.0-unsigned.ipa.part").write_bytes(b"partial")
-            package = target / "BandRoute-v0.10.0-unsigned.ipa"
+            (target / "OpenBand10-v1.0.0-unsigned.ipa.part").write_bytes(b"partial")
+            (target / "BandRoute-v0.10.0-unsigned.ipa").write_bytes(b"old name")
+            package = target / "OpenBand10-v0.10.0-unsigned.ipa"
             with zipfile.ZipFile(package, "w") as ipa:
                 info = {"CFBundleVersion": "56", "CFBundleShortVersionString": "0.10.0"}
                 ipa.writestr("Payload/OpenBand10.app/Info.plist", plistlib.dumps(info))
             self.assertEqual(share.latest_package(), (package, "0.10.0", "56"))
+            client = mock.Mock(client_address=("192.168.1.2", 1234), path="/OpenBand10.ipa",
+                               headers={})
+            share.Share.serve(client, False)
+            client.send_header.assert_any_call("Content-Disposition", f'attachment; filename="{package.name}"')
             package.rename(target / "BandRoute-v0.11.0-unsigned.ipa")
             with self.assertRaises(ValueError):
                 share.latest_package()

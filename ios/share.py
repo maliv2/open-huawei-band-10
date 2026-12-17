@@ -1,4 +1,4 @@
-"""Serve the latest IPA and relay encrypted Band Route frames on the home LAN."""
+"""Serve the latest IPA and relay encrypted Open Band 10 frames on the home LAN."""
 import ipaddress
 import os
 import re
@@ -34,11 +34,14 @@ def local_address():
 
 def latest_package():
     packages = []
-    for path in TARGET.glob("BandRoute-*-unsigned.ipa"):
+    for path in TARGET.glob("*-unsigned.ipa"):
         if path.is_symlink() or not path.is_file():
             continue
-        if match := re.fullmatch(r"BandRoute-v([0-9]+[.][0-9]+[.][0-9]+)-unsigned[.]ipa", path.name):
-            packages.append(((1, *map(int, match[1].split("."))), match[1], path))
+        if match := re.fullmatch(r"(?:OpenBand10|BandRoute)-v([0-9]+[.][0-9]+[.][0-9]+)-unsigned[.]ipa", path.name):
+            version = match[1]
+            # Prefer the current filename if both names exist for the same release.
+            order = (1, *map(int, version.split(".")), path.name.startswith("OpenBand10-"))
+            packages.append((order, version, path))
         elif match := re.fullmatch(r"BandRoute-Beta([0-9]+)-unsigned[.]ipa", path.name):
             packages.append(((0, int(match[1])), None, path))
     order, version, path = max(packages)
@@ -112,7 +115,7 @@ class Share(BaseHTTPRequestHandler):
     def serve(self, send_body):
         if ipaddress.ip_address(self.client_address[0]) not in LAN:
             return self.send_error(403)
-        if urlsplit(self.path).path != "/BandRoute.ipa":
+        if urlsplit(self.path).path not in ("/OpenBand10.ipa", "/BandRoute.ipa"):
             return self.send_error(404)
         try:
             path, version, build = latest_package()
@@ -140,7 +143,8 @@ class Share(BaseHTTPRequestHandler):
                 self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Disposition", f'attachment; filename="{path.name}"')
+            filename = path.name.replace("BandRoute-", "OpenBand10-")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
             self.send_header("Cache-Control", "no-store, max-age=0")
             self.send_header("X-BandRoute-Build", build)
             if version:

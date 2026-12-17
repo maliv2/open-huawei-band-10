@@ -23,7 +23,8 @@ with zipfile.ZipFile(ipa) as archive:
         info["CFBundleShortVersionString"] == version
         and set(re.findall(r"MARKETING_VERSION = ([^;]+);", project)) == {version}
         and set(re.findall(r"CURRENT_PROJECT_VERSION = (\d+);", project)) == {info["CFBundleVersion"]}
-        and ipa.name == f"BandRoute-v{version}-unsigned.ipa"
+        and info["CFBundleDisplayName"] == "Open Band 10"
+        and ipa.name == f"OpenBand10-v{version}-unsigned.ipa"
         and info["CFBundleIdentifier"] == "com.mali.openhuaweiband10"
         and info["MinimumOSVersion"] == "16.0" and info["CFBundleExecutable"] == product
         and info["CFBundleSupportedPlatforms"] == ["iPhoneOS"]

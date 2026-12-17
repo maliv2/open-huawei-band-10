@@ -1,6 +1,6 @@
 # Huawei Band 10 Weather, Lunar & Coastal Tide Protocol
 
-This document is the permanent, hardware-verified protocol reference for Huawei Band 10 weather, lunar details, and coastal tides. Every capability bit, command order, TLV tag, byte layout, and weather icon code below was verified against the official Huawei Health Android client (`17.0.11.300`, full 48-DEX audit), live BLE captures on a real Huawei Band 10 across six coastal and inland cities, and end-to-end hardware verification on iPhone + Huawei Band 10 (**Open Band 10 Beta 53**).
+This reference describes the weather packets used by [Open Band 10 for iPhone](../ios/README.md). The sequence was checked against Huawei Health for Android (17.0.11.300), Bluetooth captures across six coastal and inland cities, and a physical Band 10 running with the iPhone app. The Linux client implements a subset. See the [roadmap](../ROADMAP.md) for remaining work.
 
 All values use Huawei's encrypted TLV framing (`5A` frame + AES-256-GCM envelope `7C/7D/7E`) over BLE service `0x0F` (weather) and `0x18` (GPS/location). Multi-byte integers are big-endian unless explicitly noted as little-endian IEEE-754 doubles (`18/07`). TLV lengths use big-endian 7-bit varint encoding.
 

@@ -38,7 +38,7 @@ resources = [assets/"BandDevice.imageset/BandDevice.png", *sorted((assets/"AppIc
 for path in resources:
     (app/path.name).write_bytes(path.read_bytes())
 (app / "Info.plist").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
-destination = Path(f"target/BandRoute-v{version}-unsigned.ipa")
+destination = Path(f"target/OpenBand10-v{version}-unsigned.ipa")
 temporary = destination.with_suffix(".ipa.part")
 with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as ipa:
     for name in (info["CFBundleExecutable"], "Info.plist", *(path.name for path in resources)):

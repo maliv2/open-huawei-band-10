@@ -1,4 +1,4 @@
-// Local Band Route sessions. One fresh server challenge per TCP exchange.
+// Local Open Band 10 sessions. One fresh server challenge per TCP exchange.
 // Only the explicitly shared session key crosses the QR boundary, never HiChain.
 use crate::{
     archive::{self, Record},
@@ -459,7 +459,7 @@ impl Endpoint {
                 Ok(Self::Direct(listener))
             }
             Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
-                // Only use the Band Route home service if it answers our probe.
+                // Only use the Open Band 10 home service if it answers our probe.
                 let timeout = Duration::from_millis(400);
                 let mut probe = TcpStream::connect_timeout(&(ip, PORT).into(), timeout)?;
                 probe.set_read_timeout(Some(timeout))?;

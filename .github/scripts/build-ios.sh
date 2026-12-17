@@ -14,7 +14,7 @@ if codesign -dv "$app" 2>/dev/null; then
 fi
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
 mkdir -p dist
-ipa="BandRoute-v$version-unsigned.ipa"
+ipa="OpenBand10-v$version-unsigned.ipa"
 root="$PWD"
 (cd "$stage" && zip -q -r "$root/dist/$ipa" Payload/OpenBand10.app)
 python3 .github/scripts/verify-ios.py "dist/$ipa"

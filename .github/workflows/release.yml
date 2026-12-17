@@ -60,11 +60,17 @@ jobs:
           tag="v$VERSION"
           tarball="huawei-band-linux-$tag-linux-x86_64.tar.gz"
           deb="huawei-band-linux_${VERSION}_amd64.deb"
-          ipa="BandRoute-$tag-unsigned.ipa"
+          ipa="OpenBand10-$tag-unsigned.ipa"
           (cd linux && sha256sum "$tarball" "$deb" | cmp - SHA256SUMS)
           (cd iphone && sha256sum "$ipa" | cmp - SHA256SUMS)
           cat linux/SHA256SUMS iphone/SHA256SUMS > SHA256SUMS
+          cat > release-notes.md <<EOF
+          - **Huawei Band Linux** (x86_64) — Install the Ubuntu 24.04 \`.deb\` or extract the \`.tar.gz\` and run \`huawei-band-linux\`.
+          - **Open Band 10 for iPhone** (iOS 16+) — Download \`$ipa\` and sign it for your device before installation.
+
+          Download \`SHA256SUMS\` to the same folder and run \`sha256sum -c --ignore-missing SHA256SUMS\` before installing or signing.
+          EOF
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Open Huawei Band 10 $tag" --generate-notes \
-            --notes "Linux x86_64 for Ubuntu 24.04 and unsigned iPhone app for iOS 16+. Install the .deb or extract the tarball. Sign the IPA before installation. Download SHA256SUMS and run \`sha256sum -c --ignore-missing SHA256SUMS\` alongside your downloads." \
+            --notes-file release-notes.md \
             "linux/$deb" "linux/$tarball" "iphone/$ipa" SHA256SUMS

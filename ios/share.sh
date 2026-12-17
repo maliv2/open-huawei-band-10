@@ -11,7 +11,7 @@ printf '%s\n%s\n' "$device" "$profile" >target/home-network
 unit="$PWD/target/band-route-ipa.service"
 cat >"$unit" <<UNIT
 [Unit]
-Description=Band Route home IPA download
+Description=Open Band 10 home IPA download
 After=network.target
 
 [Service]
