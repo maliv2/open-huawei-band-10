@@ -553,7 +553,6 @@ struct DirectSection: View {
                 "Bluetooth ayarlarından bildirim paylaşımına izin ver")
           )
           .font(.footnote)
-          if !band.musicStatus.isEmpty { Label(band.musicStatus, systemImage: "music.note") }
           if band.volumeWarning {
             Text(
               label(

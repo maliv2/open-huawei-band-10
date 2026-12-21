@@ -94,8 +94,6 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     context = .device
   }
 
-  @Published var musicStatus = ""
-
   @Published var configuring = false
   @Published var confirmed = false
   @Published var needsSetup = false
@@ -301,7 +299,6 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     audioSessionReady = false
     musicOpen = false
     lastTrack = []
-    musicStatus = ""
   }
 
   func stop(_ message: String = "") {
@@ -1331,11 +1328,9 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     // When iOS system sharing (ANCS/AMS) is authorized and Apple Music is not
     // the active player, do not hijack YouTube/Spotify by waking Apple Music.
     if notificationsAllowed && !appleMusicActive {
-      musicStatus = ""
       return
     }
     guard MPMediaLibrary.authorizationStatus() == .authorized else {
-      musicStatus = label("Allow Apple Music access", "Apple Music erişimine izin ver")
       return
     }
     musicOpen = true
@@ -1358,20 +1353,15 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
 
   private func track(force: Bool) throws {
     guard MPMediaLibrary.authorizationStatus() == .authorized else {
-      if !notificationsAllowed {
-        musicStatus = label("Allow Apple Music in Settings", "Ayarlardan Apple Music izni ver")
-      }
       return
     }
     let player = MPMusicPlayerController.systemMusicPlayer
     let item = player.nowPlayingItem
     let active = item != nil && (player.playbackState == .playing || player.playbackState == .paused)
     if !active {
-      musicStatus = ""
       return
     }
     guard let item, let title = item.title, !title.isEmpty else {
-      musicStatus = ""
       return
     }
     var info = Wire.tlv(1, Bytes((item.artist ?? "").prefix(48).utf8))
@@ -1384,7 +1374,6 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       try send(0x25, 2, info)
       lastTrack = info
     }
-    musicStatus = title
   }
 }
 
