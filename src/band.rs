@@ -910,6 +910,22 @@ async fn status_with_task(band: Band, pair: bool, task: SessionTask) -> Result<S
     connection::standalone(&band, pair, task).await
 }
 
+fn format_connect_or_gatt_error(err: bluer::Error, paired: bool) -> anyhow::Error {
+    if !paired {
+        return anyhow::anyhow!(tr!(
+            "Pair the band in Linux Bluetooth settings first, then scan again.",
+            "Önce bilekliği Linux Bluetooth ayarlarından eşleştir, sonra tekrar ara."
+        ));
+    }
+    if err.kind == bluer::ErrorKind::ServicesUnresolved {
+        return anyhow::anyhow!(tr!(
+            "Bluetooth GATT services could not be resolved. Make sure the band is nearby and paired in Linux Bluetooth settings.",
+            "Bluetooth GATT servisleri çözülemedi. Bilekliğin yakında ve Linux Bluetooth ayarlarında eşleşmiş olduğundan emin ol."
+        ));
+    }
+    err.into()
+}
+
 async fn run_request(
     band: &Band,
     pair: bool,
@@ -966,7 +982,10 @@ async fn run_request(
     let session_timeout = if authenticate { duration } else { 21 };
     let result = timeout(Duration::from_secs(session_timeout), async {
         if !was_connected {
-            device.connect().await?;
+            device
+                .connect()
+                .await
+                .map_err(|err| format_connect_or_gatt_error(err, band.paired))?;
         }
         let mut status = Status {
             battery: None,
@@ -975,7 +994,11 @@ async fn run_request(
             activity: Vec::new(),
         };
         let (mut writer, mut reader) = (None, None);
-        for service in device.services().await? {
+        for service in device
+            .services()
+            .await
+            .map_err(|err| format_connect_or_gatt_error(err, band.paired))?
+        {
             let uuid = service.uuid().await?;
             for ch in service.characteristics().await? {
                 let id = ch.uuid().await?;
@@ -1037,7 +1060,17 @@ async fn run_request(
             }
         } else {
             ensure!(!authenticate, tr!("Huawei GATT channel not found.", "Huawei GATT iletişim kanalı bulunamadı."));
-            status.huawei_message = Some(tr!("Huawei GATT channel not found.", "Huawei GATT iletişim kanalı bulunamadı.").into());
+            status.huawei_message = Some(
+                if !band.paired {
+                    tr!(
+                        "Pair the band in Linux Bluetooth settings first, then scan again.",
+                        "Önce bilekliği Linux Bluetooth ayarlarından eşleştir, sonra tekrar ara."
+                    )
+                } else {
+                    tr!("Huawei GATT channel not found.", "Huawei GATT iletişim kanalı bulunamadı.")
+                }
+                .into(),
+            );
         }
         Ok(status)
     })
@@ -6223,5 +6256,29 @@ mod tests {
         let mut unrelated = Vec::new();
         hichain::tlv(&mut unrelated, 1, b"hw.unitedevice.other");
         assert_eq!(parse_find_phone_event(0x37, 0x01, &unrelated), None);
+    }
+
+    #[test]
+    fn unpaired_connect_and_gatt_errors_guide_bluetooth_pairing() {
+        let unresolved = bluer::Error {
+            kind: bluer::ErrorKind::ServicesUnresolved,
+            message: "GATT services have not been resolved for that Bluetooth device".into(),
+        };
+        let unpaired = format_connect_or_gatt_error(unresolved.clone(), false).to_string();
+        assert_eq!(
+            unpaired,
+            tr!(
+                "Pair the band in Linux Bluetooth settings first, then scan again.",
+                "Önce bilekliği Linux Bluetooth ayarlarından eşleştir, sonra tekrar ara."
+            )
+        );
+        let paired = format_connect_or_gatt_error(unresolved, true).to_string();
+        assert_eq!(
+            paired,
+            tr!(
+                "Bluetooth GATT services could not be resolved. Make sure the band is nearby and paired in Linux Bluetooth settings.",
+                "Bluetooth GATT servisleri çözülemedi. Bilekliğin yakında ve Linux Bluetooth ayarlarında eşleşmiş olduğundan emin ol."
+            )
+        );
     }
 }
