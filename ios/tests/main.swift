@@ -512,6 +512,23 @@ do {
   check(reading.intervals.isEmpty)
   reading.intervals = Array(repeating: 900, count: 40)
   check(reading.result(stress: true) != nil)
+  let metrics = reading.stressMetrics()
+  check(metrics != nil && metrics!.meanRR == 900)
+  let stressPayload = BandSetting.stressCalibration(score: 38, meanRR: 850, timestamp: 1_700_000_000)
+  let stressFields = try Wire.fields(stressPayload)
+  check(stressFields[1] == [1] && stressFields[2] == [38] && stressFields[3]?.count == 48)
+  check(Wire.integer(stressFields[4]) == 1_700_000_000)
+  let decodedFeatures = stride(from: 0, to: 48, by: 4).map { offset -> Float in
+    let bytes = stressFields[3]!
+    let bits =
+      (UInt32(bytes[offset]) << 24) | (UInt32(bytes[offset + 1]) << 16)
+      | (UInt32(bytes[offset + 2]) << 8) | UInt32(bytes[offset + 3])
+    return Float(bitPattern: bits)
+  }
+  check((0...600).contains(decodedFeatures[0]) && (0...20).contains(decodedFeatures[1]))
+  check((0...1000).contains(decodedFeatures[2]) && (0...100).contains(decodedFeatures[3]))
+  check((0...200).contains(decodedFeatures[4]) && decodedFeatures[5] == 850)
+  check((0...2).contains(decodedFeatures[6]) && decodedFeatures[10] == 0 && decodedFeatures[11] == 0)
   let forecast = Forecast(
     current: .init(time: 1, temperature_2m: -3, weather_code: 71),
     hourly: .init(time: [2], temperature_2m: [0], weather_code: [0]),

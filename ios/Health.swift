@@ -887,18 +887,28 @@ struct LiveReading {
       }
     }
   }
-  func result(stress: Bool) -> Int? {
-    guard intervals.count >= (stress ? 40 : 20), intervals.reduce(0, +) >= (stress ? 35000 : 12000)
-    else { return nil }
+  func stressMetrics() -> (score: Int, meanRR: Float)? {
+    guard intervals.count >= 40, intervals.reduce(0, +) >= 35000 else { return nil }
     let median = intervals.sorted()[intervals.count / 2]
     let kept = intervals.filter { (median * 3 + 3) / 4 <= $0 && $0 <= median * 5 / 4 }
-    guard kept.count >= (stress ? 20 : 8) else { return nil }
-    let bpm = Int((60000.0 * Double(kept.count) / Double(kept.reduce(0, +))).rounded())
+    guard kept.count >= 20 else { return nil }
+    let meanRR = Double(kept.reduce(0, +)) / Double(kept.count)
+    let bpm = Int((60000.0 / meanRR).rounded())
     guard (30...220).contains(bpm) else { return nil }
-    if !stress { return bpm }
     let sum = zip(kept, kept.dropFirst()).reduce(0) { $0 + ($1.1 - $1.0) * ($1.1 - $1.0) }
     let rmssd = sqrt(Double(sum) / Double(kept.count - 1))
-    return max(1, min(99, Int((125 - 24 * log(max(5, rmssd))).rounded())))
+    let score = max(1, min(99, Int((125 - 24 * log(max(5, rmssd))).rounded())))
+    return (score, Float(meanRR))
+  }
+  func result(stress: Bool) -> Int? {
+    if stress { return stressMetrics()?.score }
+    guard intervals.count >= 20, intervals.reduce(0, +) >= 12000 else { return nil }
+    let median = intervals.sorted()[intervals.count / 2]
+    let kept = intervals.filter { (median * 3 + 3) / 4 <= $0 && $0 <= median * 5 / 4 }
+    guard kept.count >= 8 else { return nil }
+    let bpm = Int((60000.0 * Double(kept.count) / Double(kept.reduce(0, +))).rounded())
+    guard (30...220).contains(bpm) else { return nil }
+    return bpm
   }
 }
 

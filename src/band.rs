@@ -2769,28 +2769,14 @@ fn stress_from_intervals(intervals: &[u16]) -> Option<(u8, u16, u16, [f32; 12])>
     if !(30..=220).contains(&bpm) {
         return None;
     }
-    let sdnn = (kept.iter().map(|v| (v - mean_rr).powi(2)).sum::<f64>() / n).sqrt();
     let diffs: Vec<f64> = kept.windows(2).map(|w| w[1] - w[0]).collect();
     let rmssd = (diffs.iter().map(|d| d * d).sum::<f64>() / diffs.len() as f64).sqrt();
-    let pnn50 = 100.0 * diffs.iter().filter(|d| d.abs() > 50.0).count() as f64 / diffs.len() as f64;
     let score = (125.0 - 24.0 * rmssd.max(5.0).ln())
         .round()
         .clamp(1.0, 99.0) as u8;
     let rmssd_ms = rmssd.round().clamp(0.0, 999.0) as u16;
-    let features = [
-        mean_rr as f32,
-        sdnn as f32,
-        rmssd as f32,
-        pnn50 as f32,
-        (sdnn * 0.5) as f32,
-        f32::from(bpm),
-        0.5,
-        0.5,
-        1.0,
-        f32::from(score),
-        0.0,
-        0.0,
-    ];
+    let mut features = STRESS_BASELINE_FEATURES;
+    features[5] = (mean_rr as f32).clamp(300.0, 1500.0);
     Some((score, bpm, rmssd_ms, features))
 }
 
@@ -3339,6 +3325,13 @@ async fn send_profile_on_channel(
     Ok(())
 }
 
+// Population-mean HRV feature baseline expected by Huawei's 0x20/0x09 stress model
+// (index 5 is mean/mode RR in ms, valid range 300..=1500; indices 10..=11 are reserved 0).
+const STRESS_BASELINE_FEATURES: [f32; 12] = [
+    19.381, 5.5442, 184.1779, 33.4873, 32.975, 677.911, 0.4318, 147.9991, 208.3242, 37.636, 0.0,
+    0.0,
+];
+
 fn stress_config_payload_with_seed(score: u8, features: &[f32; 12], timestamp: u32) -> Vec<u8> {
     let mut req = Vec::new();
     hichain::tlv(&mut req, 0x01, &[0x01]);
@@ -3358,10 +3351,7 @@ fn stress_config_payload(enabled: bool, timestamp: u32) -> Vec<u8> {
         hichain::tlv(&mut req, 0x01, &[0x02]);
         return req;
     }
-    let baseline: [f32; 12] = [
-        800.0, 45.0, 40.0, 30.0, 20.0, 50.0, 0.5, 0.5, 1.0, 50.0, 0.0, 0.0,
-    ];
-    stress_config_payload_with_seed(45, &baseline, timestamp)
+    stress_config_payload_with_seed(45, &STRESS_BASELINE_FEATURES, timestamp)
 }
 
 async fn set_measurement_on_channel(
@@ -5427,7 +5417,23 @@ mod tests {
         let fields = fitness::fields(&enable)?;
         assert_eq!(find_tlv(&fields, 0x01), Some([0x01].as_slice()));
         assert_eq!(find_tlv(&fields, 0x02), Some([45].as_slice()));
-        assert_eq!(find_tlv(&fields, 0x03).map(|v| v.len()), Some(48));
+        let raw_features = find_tlv(&fields, 0x03).context("missing 0x03")?;
+        assert_eq!(raw_features.len(), 48);
+        let features: Vec<f32> = raw_features
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&c| f32::from_be_bytes(c))
+            .collect();
+        assert!((0.0..=600.0).contains(&features[0]));
+        assert!((0.0..=20.0).contains(&features[1]));
+        assert!((0.0..=1000.0).contains(&features[2]));
+        assert!((0.0..=100.0).contains(&features[3]));
+        assert!((0.0..=200.0).contains(&features[4]));
+        assert!((300.0..=1500.0).contains(&features[5]));
+        assert!((0.0..=2.0).contains(&features[6]));
+        assert_eq!(features[10], 0.0);
+        assert_eq!(features[11], 0.0);
         assert_eq!(
             find_tlv(&fields, 0x04).and_then(be_uint),
             Some(1_700_000_000)
@@ -5440,19 +5446,23 @@ mod tests {
         let relaxed: Vec<u16> = (0..40)
             .map(|i| if i % 2 == 0 { 820 } else { 880 })
             .collect();
-        let (relaxed_score, relaxed_bpm, relaxed_rmssd, _) =
+        let (relaxed_score, relaxed_bpm, relaxed_rmssd, relaxed_features) =
             stress_from_intervals(&relaxed).expect("valid relaxed series");
         assert!((1..=35).contains(&relaxed_score));
         assert!((65..=76).contains(&relaxed_bpm));
         assert!(relaxed_rmssd >= 50);
+        assert!((relaxed_features[5] - 850.0).abs() < 0.01);
+        assert!((0.0..=600.0).contains(&relaxed_features[0]));
+        assert!((0.0..=20.0).contains(&relaxed_features[1]));
 
         let stressed: Vec<u16> = (0..40)
             .map(|i| if i % 2 == 0 { 660 } else { 668 })
             .collect();
-        let (stressed_score, _, stressed_rmssd, _) =
+        let (stressed_score, _, stressed_rmssd, stressed_features) =
             stress_from_intervals(&stressed).expect("valid stressed series");
         assert!(stressed_score > relaxed_score + 20);
         assert!(stressed_rmssd <= 12);
+        assert!((stressed_features[5] - 664.0).abs() < 0.01);
 
         assert!(stress_from_intervals(&[800; 10]).is_none());
     }

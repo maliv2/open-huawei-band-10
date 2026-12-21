@@ -103,16 +103,27 @@ struct BandSetting: Identifiable {
       BandSetting(label("Activity reminder · 08–22", "Hareket hatırlatıcısı · 08–22"), 7, 7),
     ]
   }
+  // Population-mean HRV feature baseline expected by Huawei's 0x20/0x09 (32/9) stress model
+  // (index 5 is mean/mode RR in ms, valid range 300...1500; indices 10..11 are reserved 0).
+  static let stressBaseline: [Float] = [
+    19.381, 5.5442, 184.1779, 33.4873, 32.975, 677.911, 0.4318, 147.9991, 208.3242, 37.636, 0, 0,
+  ]
+  static func stressCalibration(
+    score: UInt8, meanRR: Float? = nil, timestamp: UInt32 = UInt32(Date().timeIntervalSince1970)
+  ) -> Bytes {
+    var features = stressBaseline
+    if let meanRR { features[5] = min(1500, max(300, meanRR)) }
+    let bytes = features.flatMap { Wire.big($0.bitPattern) }
+    return [1, 1, 1, 2, 1, min(99, max(1, score))] + Wire.tlv(3, bytes)
+      + Wire.tlv(4, Wire.big(timestamp))
+  }
   func data(_ on: Bool) -> Bytes {
     let value: UInt8 = on ? 1 : 0
     if service == 2 && command == 4 { return Wire.tlv(129, [2, 1, value, 3, 1, value]) }
     if service == 2 && command == 8 { return [1, 1, on ? 0 : 1] }
     if service == 32 {
       guard on else { return [1, 1, 2] }
-      let baseline: [Float] = [800, 45, 40, 30, 20, 50, 0.5, 0.5, 1, 50, 0, 0]
-      let bytes = baseline.flatMap { Wire.big($0.bitPattern) }
-      return [1, 1, 1, 2, 1, 45] + Wire.tlv(3, bytes)
-        + Wire.tlv(4, Wire.big(UInt32(Date().timeIntervalSince1970)))
+      return Self.stressCalibration(score: 45)
     }
     return command == 7
       ? Wire.tlv(129, [2, 1, value, 3, 1, 60, 4, 2, 8, 0, 5, 2, 22, 0, 6, 1, 127]) : [1, 1, value]
@@ -698,6 +709,9 @@ extension BandSync {
     if band.operation === self && band.ready { try? band.send(25, 1, [1, 1, 4]) }
   }
   func measure(stress: Bool) async throws -> Int {
+    try await measureReading(stress: stress).value
+  }
+  func measureReading(stress: Bool) async throws -> (value: Int, meanRR: Float?) {
     try await require(25, [1])
     let clock = ProcessInfo.processInfo
     let end = clock.systemUptime + (stress ? 65 : 60)
@@ -732,7 +746,10 @@ extension BandSync {
         band.progress =
           label("Valid beats", "Geçerli atım") + " · \(reading.intervals.count)"
           + (stress ? " / 40+" : " / 20+")
-        if let result = reading.result(stress: stress) { return result }
+        if stress, let metrics = reading.stressMetrics() {
+          return (metrics.score, metrics.meanRR)
+        }
+        if !stress, let result = reading.result(stress: false) { return (result, nil) }
       }
       guard !received && attempt == 0 else { throw SyncFailure.noSignal }
       stopMeasurement()
@@ -747,8 +764,8 @@ extension DirectBand {
   func measure(stress: Bool) {
     run(context: .measurement) { job in
       let kind: Metric = stress ? .stress : .pulse
-      let value: Int
-      do { value = try await job.measure(stress: stress) } catch {
+      let reading: (value: Int, meanRR: Float?)
+      do { reading = try await job.measureReading(stress: stress) } catch {
         try job.ensureActive()
         if let failure = error as? SyncFailure, failure == .noSignal || failure == .declined(125002)
         {
@@ -767,7 +784,16 @@ extension DirectBand {
         }
         return reason
       }
+      let value = reading.value
       let time = Int(Date().timeIntervalSince1970)
+      if stress, let id = self.preferenceID,
+        UserDefaults.standard.bool(forKey: "setting." + id + ".32/9")
+      {
+        let payload = BandSetting.stressCalibration(
+          score: UInt8(min(99, max(1, value))), meanRR: reading.meanRR, timestamp: UInt32(max(0, time)))
+        _ = try? await job.ask(32, 9, payload)
+        try job.ensureActive()
+      }
       let sample = Sample(kind: kind, start: time, end: time, value: value, details: [200: 1])
       try await self.archive.merge([sample])
       try job.ensureActive()

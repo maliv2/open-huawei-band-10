@@ -173,6 +173,36 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   for _ in 0..<100 where band.working { await Task.yield() }
   check(delivered.count == 1 && delivered[0].kind == .pulse && delivered[0].value == 75)
   check(delivered[0].details[200] == 1 && band.archive.rows.contains(delivered[0]))
+  band.respond = { service, cmd, data in
+    if service == 25 && cmd == 1 && data == [1, 1, 3] {
+      let beat = Wire.tlv(131, [4, 2, 3, 132, 5, 1, 1])
+      let packet = Wire.tlv(130, Array(repeating: beat, count: 10).flatMap { $0 })
+      return [(1, Wire.ok), (5, packet), (5, packet), (5, packet), (5, packet)]
+    }
+    return try base(service, cmd, data)
+  }
+  band.sent.removeAll()
+  band.measure(stress: true)
+  for _ in 0..<100 where band.working { await Task.yield() }
+  check(delivered.count == 2 && delivered[1].kind == .stress && delivered[1].value > 0)
+  check(!band.sent.contains { $0.0 == 32 && $0.1 == 9 })
+  if let id = band.preferenceID {
+    UserDefaults.standard.set(true, forKey: "setting." + id + ".32/9")
+    defer { UserDefaults.standard.removeObject(forKey: "setting." + id + ".32/9") }
+    band.sent.removeAll()
+    band.measure(stress: true)
+    for _ in 0..<100 where band.working { await Task.yield() }
+    let calib = band.sent.last { $0.0 == 32 && $0.1 == 9 }
+    check(calib != nil)
+    if let calib, let raw = try? Wire.fields(calib.2)[3], raw.count == 48 {
+      let bits =
+        (UInt32(raw[20]) << 24) | (UInt32(raw[21]) << 16) | (UInt32(raw[22]) << 8) | UInt32(raw[23])
+      let meanRR = Float(bitPattern: bits)
+      check(meanRR == 900)
+    } else {
+      check(false)
+    }
+  }
   band.measurementSaved = nil
   band.respond = { service, cmd, data in
     if service == 12 { return [(1, Wire.tlv(127, Wire.big(UInt32(100005))))] }
