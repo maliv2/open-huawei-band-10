@@ -40,12 +40,7 @@ pub(super) fn add_picker(
     bind_picker(&button, ui, available.then(|| target.clone()));
 }
 
-fn add_gallery_picker(
-    ui: &Rc<Ui>,
-    target: &BandSync,
-    screen: Option<(u32, u32)>,
-    has_list: bool,
-) {
+fn add_gallery_picker(ui: &Rc<Ui>, target: &BandSync, screen: Option<(u32, u32)>, has_list: bool) {
     let group = adw::PreferencesGroup::new();
     let button = gtk::Button::with_label(tr!("Choose photo…", "Fotoğraf seç…"));
     button.add_css_class("suggested-action");
@@ -75,7 +70,10 @@ fn add_gallery_picker(
     button.connect_clicked(move |_| {
         let Some(ui) = weak.upgrade() else { return };
         let picker = gtk::FileDialog::new();
-        picker.set_title(tr!("Choose a wallpaper photo", "Duvar kağıdı fotoğrafı seç"));
+        picker.set_title(tr!(
+            "Choose a wallpaper photo",
+            "Duvar kağıdı fotoğrafı seç"
+        ));
         if let Some(dir) =
             glib::user_special_dir(glib::UserDirectory::Pictures).filter(|p| p.is_dir())
         {
@@ -122,7 +120,9 @@ fn open_photo(ui: Rc<Ui>, target: Option<BandSync>, file: gio::File, screen: (u3
 fn rgba_to_cairo_surface(image: &image::RgbaImage) -> Option<gtk::cairo::ImageSurface> {
     let width = i32::try_from(image.width()).ok()?;
     let height = i32::try_from(image.height()).ok()?;
-    let stride = gtk::cairo::Format::ARgb32.stride_for_width(image.width()).ok()?;
+    let stride = gtk::cairo::Format::ARgb32
+        .stride_for_width(image.width())
+        .ok()?;
     let mut data = vec![0u8; stride as usize * image.height() as usize];
     for (y, row) in image.rows().enumerate() {
         let dst_row = &mut data[y * stride as usize..];
@@ -383,15 +383,11 @@ fn confirm_photo(ui: &Rc<Ui>, target: Option<BandSync>, source: SourcePhoto, scr
             let selected_crop = crop.get();
             let target = target.clone();
             glib::spawn_future_local(async move {
-                let rendered =
-                    gio::spawn_blocking(move || src.render(screen, selected_crop)).await;
+                let rendered = gio::spawn_blocking(move || src.render(screen, selected_crop)).await;
                 match rendered {
                     Ok(Ok(photo)) => upload_photo(ui, target, photo),
                     Ok(Err(e)) => error(&ui, &format!("{e:#}")),
-                    Err(_) => error(
-                        &ui,
-                        tr!("Could not crop photo.", "Fotoğraf kırpılamadı."),
-                    ),
+                    Err(_) => error(&ui, tr!("Could not crop photo.", "Fotoğraf kırpılamadı.")),
                 }
             });
         });

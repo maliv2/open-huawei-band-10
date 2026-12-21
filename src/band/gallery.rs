@@ -51,10 +51,7 @@ pub struct SourcePhoto {
 
 impl SourcePhoto {
     pub fn open(path: &Path) -> Result<Self> {
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("");
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         ensure!(
             ext.eq_ignore_ascii_case("png")
                 || ext.eq_ignore_ascii_case("jpg")
@@ -73,7 +70,10 @@ impl SourcePhoto {
         file.take(32 * MIB + 1).read_to_end(&mut bytes)?;
         ensure!(
             bytes.len() as u64 <= 32 * MIB,
-            tr!("Photo size limit exceeded.", "Fotoğraf boyutu sınırı aşıldı.")
+            tr!(
+                "Photo size limit exceeded.",
+                "Fotoğraf boyutu sınırı aşıldı."
+            )
         );
         let title = path
             .file_stem()
@@ -130,7 +130,10 @@ impl SourcePhoto {
         let (width, height) = screen;
         ensure!(
             width > 0 && height > 0 && width <= 2048 && height <= 2048,
-            tr!("Invalid watch face screen size.", "Geçersiz kadran ekran boyutu.")
+            tr!(
+                "Invalid watch face screen size.",
+                "Geçersiz kadran ekran boyutu."
+            )
         );
         let (sx, sy, cw, ch) = self.crop_rect(screen, crop);
         let sw = self.image.width();
@@ -179,12 +182,13 @@ impl Photo {
     }
 }
 
-pub async fn upload_gallery_photo(
-    band: Band,
-    photo: Photo,
-    progress: Arc<AtomicU8>,
-) -> Result<()> {
-    status_with_task(band, false, SessionTask::UploadGalleryPhoto(photo, progress)).await?;
+pub async fn upload_gallery_photo(band: Band, photo: Photo, progress: Arc<AtomicU8>) -> Result<()> {
+    status_with_task(
+        band,
+        false,
+        SessionTask::UploadGalleryPhoto(photo, progress),
+    )
+    .await?;
     Ok(())
 }
 
@@ -981,8 +985,8 @@ mod tests {
         let mut png_bytes = Vec::new();
         image::RgbaImage::from_pixel(4, 4, image::Rgba([0x10, 0x20, 0x30, 0xff]))
             .write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)?;
-        let photo = SourcePhoto::from_bytes(&png_bytes, "test".into())?
-            .render((4, 4), Crop::default())?;
+        let photo =
+            SourcePhoto::from_bytes(&png_bytes, "test".into())?.render((4, 4), Crop::default())?;
         let expected_bin = photo.encode_bin(1);
 
         let info = AlbumInfo {
@@ -1024,17 +1028,7 @@ mod tests {
             (4, vec![1, 1, 7, 5, 2, 0, 128, 9, 1, 1]),
             (
                 5,
-                vec![
-                    1,
-                    1,
-                    7,
-                    2,
-                    1,
-                    0,
-                    3,
-                    1,
-                    u8::try_from(expected_bin.len())?,
-                ],
+                vec![1, 1, 7, 2, 1, 0, 3, 1, u8::try_from(expected_bin.len())?],
             ),
             (7, vec![1, 1, 7, 2, 1, 0]),
         ] {
