@@ -11,7 +11,7 @@ assert {"location", "bluetooth-central"} <= set(info["UIBackgroundModes"])
 PLIST
 out=../target/ios-protocol-tests
 mkdir -p "$out/Sources"
-cp Companion.swift WatchPackage.swift Sync.swift tests/SimulatedBand.swift Health.swift BandWire.swift Packets.swift HiChain.swift tests/main.swift "$out/Sources/"
+cp Companion.swift WatchPackage.swift GalleryPhoto.swift Sync.swift tests/SimulatedBand.swift Health.swift BandWire.swift Packets.swift HiChain.swift tests/main.swift "$out/Sources/"
 cd "$out"
 python3 - <<'PY'
 import zipfile,io

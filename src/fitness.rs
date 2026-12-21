@@ -686,8 +686,17 @@ pub fn workout_numbers(data: &[u8]) -> Result<Vec<u16>> {
             hex::encode_upper(code)
         ));
     }
-    let container = field(data, 0x81)?;
-    let count = read_be_uint(field(container, 0x02)?).unwrap_or(0) as usize;
+    if items.is_empty() {
+        return Ok(Vec::new());
+    }
+    let container = match field(data, 0x81) {
+        Ok(c) if !c.is_empty() => c,
+        _ => return Ok(Vec::new()),
+    };
+    let count = field(container, 0x02)
+        .ok()
+        .and_then(read_be_uint)
+        .unwrap_or(0) as usize;
     if count == 0 {
         return Ok(Vec::new());
     }

@@ -1,5 +1,7 @@
+pub mod gallery;
 pub mod hwt;
 mod upload;
+pub use gallery::upload_gallery_photo;
 pub use upload::upload_watchface;
 
 mod mpris;
@@ -612,6 +614,7 @@ enum SessionTask {
         std::sync::Arc<std::sync::Mutex<Option<AlarmUpdate>>>,
     ),
     UploadWatchface(Vec<u8>, Arc<AtomicU8>),
+    UploadGalleryPhoto(gallery::Photo, Arc<AtomicU8>),
     ActivateWatchface(String, String),
     DeleteWatchface(String, String),
     HeartRateOnce(
@@ -939,7 +942,7 @@ async fn run_request(
     );
     let duration = match task {
         SessionTask::MusicSession(..) => 86400,
-        SessionTask::UploadWatchface(..) => 900,
+        SessionTask::UploadWatchface(..) | SessionTask::UploadGalleryPhoto(..) => 900,
         _ => 175,
     };
     if let Some(active) = link {
@@ -1793,6 +1796,10 @@ async fn execute_task(
         }
         SessionTask::UploadWatchface(data, progress) => {
             upload::install(channel, key, &data, &progress).await?;
+            return Ok((None, None, Vec::new()));
+        }
+        SessionTask::UploadGalleryPhoto(photo, progress) => {
+            gallery::install(channel, key, &photo, &progress).await?;
             return Ok((None, None, Vec::new()));
         }
         SessionTask::ActivateWatchface(file_name, version) => {

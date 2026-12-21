@@ -1101,3 +1101,190 @@ do {
   check(over.percent == 100 && over.fraction == 1.0 && over.fillWidth() == 21.0 && over.tone == .normal)
   print("Battery indicator levels passed")
 }
+
+do {
+  // Gallery RLE .bin roundtrip across all 3 formats (option 0, 1, 2).
+  let pixels: [UInt32] =
+    Array(repeating: 0xffff_0000, count: 10)
+    + [0xff00_ff00, 0xff00_00ff, 0xff12_3456]
+    + Array(repeating: 0xffab_cdef, count: 9)
+    + [GalleryBin.rleMarker32, 0xff00_0000]
+  let width: UInt16 = 6
+  let height: UInt16 = 4
+  check(pixels.count == Int(width) * Int(height))
+
+  let b32 = GalleryBin.encode(width: width, height: height, pixels: pixels, option: 0)
+  check(Array(b32.prefix(8)) == [0x45, 0x23, 0x88, 0x88, 6, 0, 4, 0])
+  var dec32 = [UInt32]()
+  var pos = 8
+  while pos < b32.count {
+    let v = UInt32(b32[pos]) | (UInt32(b32[pos + 1]) << 8)
+      | (UInt32(b32[pos + 2]) << 16) | (UInt32(b32[pos + 3]) << 24)
+    pos += 4
+    if v == GalleryBin.rleMarker32 {
+      let px = UInt32(b32[pos]) | (UInt32(b32[pos + 1]) << 8)
+        | (UInt32(b32[pos + 2]) << 16) | (UInt32(b32[pos + 3]) << 24)
+      let cnt = Int(UInt32(b32[pos + 4]) | (UInt32(b32[pos + 5]) << 8)
+        | (UInt32(b32[pos + 6]) << 16) | (UInt32(b32[pos + 7]) << 24))
+      pos += 8
+      dec32.append(contentsOf: repeatElement(px, count: cnt))
+    } else {
+      dec32.append(v)
+    }
+  }
+  check(dec32 == pixels)
+
+  let b24 = GalleryBin.encode(width: width, height: height, pixels: pixels, option: 1)
+  check(Array(b24.prefix(8)) == [0x45, 0x23, 0x88, 0x08, 6, 0, 4, 0])
+  var dec24 = [UInt32]()
+  pos = 8
+  while pos < b24.count {
+    let v = UInt32(b24[pos]) | (UInt32(b24[pos + 1]) << 8) | (UInt32(b24[pos + 2]) << 16)
+    pos += 3
+    if v == GalleryBin.rleMarker24 {
+      let px = UInt32(b24[pos]) | (UInt32(b24[pos + 1]) << 8) | (UInt32(b24[pos + 2]) << 16)
+      let cnt = Int(UInt32(b24[pos + 3]) | (UInt32(b24[pos + 4]) << 8) | (UInt32(b24[pos + 5]) << 16))
+      pos += 6
+      dec24.append(contentsOf: repeatElement(px, count: cnt))
+    } else {
+      dec24.append(v)
+    }
+  }
+  check(dec24 == pixels.map { $0 & 0x00ff_ffff })
+
+  let b16 = GalleryBin.encode(width: width, height: height, pixels: pixels, option: 2)
+  check(Array(b16.prefix(8)) == [0x45, 0x23, 0x65, 0xf5, 6, 0, 4, 0])
+  var dec16 = [UInt16]()
+  pos = 8
+  while pos < b16.count {
+    let v = UInt32(b16[pos]) | (UInt32(b16[pos + 1]) << 8)
+      | (UInt32(b16[pos + 2]) << 16) | (UInt32(b16[pos + 3]) << 24)
+    pos += 4
+    if v == GalleryBin.rleMarker32 {
+      let c1 = UInt16(b16[pos]) | (UInt16(b16[pos + 1]) << 8)
+      let c2 = UInt16(b16[pos + 2]) | (UInt16(b16[pos + 3]) << 8)
+      let pairs = Int(UInt32(b16[pos + 4]) | (UInt32(b16[pos + 5]) << 8)
+        | (UInt32(b16[pos + 6]) << 16) | (UInt32(b16[pos + 7]) << 24))
+      pos += 8
+      for _ in 0..<pairs {
+        dec16.append(c1)
+        dec16.append(c2)
+      }
+    } else {
+      dec16.append(UInt16(v & 0xffff))
+      dec16.append(UInt16((v >> 16) & 0xffff))
+    }
+  }
+  check(dec16 == pixels.map { GalleryBin.rgb565($0) })
+
+  // AlbumInfo TLV parse + encode.
+  let item =
+    Wire.tlv(6, [1])
+    + Wire.tlv(7, Bytes("old.png".utf8))
+    + Wire.tlv(12, [2])
+    + Wire.tlv(13, [0])
+    + Wire.tlv(14, [3])
+    + Wire.tlv(15, Bytes("FFFFFF".utf8))
+    + Wire.tlv(16, Bytes("000000".utf8))
+    + Wire.tlv(41, [1])
+  let queryPlain =
+    Wire.tlv(1, [5]) + Wire.tlv(3, [2]) + Wire.tlv(11, [2])
+    + Wire.tlv(8, [1]) + Wire.tlv(9, [2]) + Wire.tlv(10, [3])
+    + Wire.tlv(17, [1]) + Wire.tlv(18, [0])
+    + Wire.tlv(0x84, Wire.tlv(0x85, item))
+  let info = try GalleryAlbumInfo.parse(queryPlain)
+  check(info.maxImages == 5 && info.imageType == 2 && info.imageOption == 2)
+  check(info.backgrounds.count == 1 && info.backgrounds[0].name == "old.png")
+  let encoded = try Wire.fields(info.encode())
+  check(encoded[1] == [1] && encoded[6] == [1] && encoded[28] == [0xff])
+  let bgItems = try Wire.entries(encoded[0x82]!)
+  check(bgItems.count == 1 && bgItems[0].0 == 0x83)
+  let bgFields = try Wire.fields(bgItems[0].1)
+  check(bgFields[5] == Bytes("old.png".utf8) && bgFields[13] == Bytes("FFFFFF".utf8))
+
+  // Crop & drag math.
+  var crop = GalleryCrop()
+  let center = crop.cropRect(imageWidth: 400, imageHeight: 200, screenWidth: 100, screenHeight: 200)
+  check(abs(center.x - 150) < 0.01 && abs(center.y) < 0.01 && abs(center.width - 100) < 0.01)
+  crop.applyDrag(dx: 150, dy: 0, viewWidth: 100, viewHeight: 200, imageWidth: 400, imageHeight: 200, screenWidth: 100, screenHeight: 200)
+  check(abs(crop.panX - (-1.0)) < 0.01)
+  let left = crop.cropRect(imageWidth: 400, imageHeight: 200, screenWidth: 100, screenHeight: 200)
+  check(abs(left.x) < 0.01)
+
+  // End-to-end device-initiated Gallery upload simulation (with early 0x28/0x01).
+  let photo = GalleryPhoto(png: [137, 80, 78, 71], pixels: pixels, width: width, height: height)
+  let expectedBin = photo.encodeBin(option: 2)
+  let runGallery = Task { @MainActor in
+    let band = DirectBand()
+    var received = Bytes()
+    var fileSize = 0
+    band.respondFramed = { service, cmd, data in
+      switch (service, cmd) {
+      case (39, 8):
+        return [(39, 8, queryPlain)]
+      case (39, 9):
+        let f = try Wire.fields(data)
+        let bg = try Wire.fields(Wire.entries(f[0x82]!)[0].1)
+        check(bg[5] == Bytes("bg_test.png".utf8))
+        let req = Wire.tlv(1, Bytes("bg_test.png".utf8)) + Wire.tlv(2, [3]) + Wire.tlv(5, [2])
+        // Return 0x27/0x09 response AND early 0x28/0x01 request together.
+        return [(39, 9, Wire.ok + Wire.tlv(8, [1])), (40, 1, req)]
+      case (40, 1):
+        let f = try Wire.fields(data)
+        check(Wire.integer(f[0x7f]) == 100_000)
+        return []
+      case (40, 2):
+        let f = try Wire.fields(data)
+        check(f[3] == [3] && f[5] == nil && f[6] == nil)
+        fileSize = Wire.integer(f[2]) ?? 0
+        check(fileSize == expectedBin.count)
+        return [(40, 2, Wire.ok), (40, 3, Wire.tlv(1, [7]))]
+      case (40, 3):
+        let f = try Wire.fields(data)
+        check(f[1] == [7] && f[3]?.count == 32)
+        return [(40, 4, Wire.tlv(1, [7]) + Wire.tlv(5, Wire.big(UInt16(16))) + Wire.tlv(9, [0]))]
+      case (40, 4):
+        return [(40, 5, Wire.tlv(1, [7]) + Wire.tlv(2, Wire.big(UInt32(0))) + Wire.tlv(3, Wire.big(UInt32(fileSize))))]
+      case (40, 6):
+        received.append(contentsOf: data.dropFirst(6))
+        if received.count == fileSize {
+          return [(40, 7, Wire.tlv(1, [7]))]
+        }
+        return []
+      case (40, 7):
+        return []
+      default:
+        throw BandError.packet
+      }
+    }
+    let job = BandSync(band)
+    band.operation = job
+    try await job.installGallery(photo, fileName: "bg_test.png")
+    check(received == expectedBin)
+  }
+  try await runGallery.value
+  let dummyKey = Bytes(repeating: 9, count: 16)
+  for (svc, cmd): (UInt8, UInt8) in [(39, 8), (39, 9), (40, 1), (40, 2), (40, 3), (40, 4), (40, 5), (40, 7)] {
+    check(try OperationReply.payload(svc, cmd, Wire.ok, key: dummyKey) == Wire.ok)
+  }
+  // Empty workout count replies (fresh / zero-workout band) should return [] instead of 17/07 error.
+  check(try HealthDecoder.workoutIDs([]) == [])
+  check(try HealthDecoder.workoutIDs([2, 0]) == [])
+  check(try HealthDecoder.workoutIDs([2, 2, 0, 0]) == [])
+  check((try? HealthDecoder.workoutIDs([2, 1, 1])) == nil)
+  let runEmptyWorkouts = Task { @MainActor in
+    for reply: Bytes in [[], [129, 0], [2, 1, 0], Wire.ok] {
+      let band = DirectBand()
+      band.respond = { service, cmd, _ in
+        if service == 1 && cmd == 3 { return [(3, Wire.tlv(129, [2, 1, 23, 4, 2, 1, 1]))] }
+        if service == 23 && cmd == 7 { return [(7, reply)] }
+        throw BandError.packet
+      }
+      let job = BandSync(band)
+      band.operation = job
+      check(try await job.download(.workouts).isEmpty)
+    }
+  }
+  try await runEmptyWorkouts.value
+  print("Gallery wallpaper RLE, crop and device-initiated upload checks passed")
+}

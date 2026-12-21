@@ -178,8 +178,21 @@ enum HealthDecoder {
     return rows
   }
   static func workoutIDs(_ data: Bytes) throws -> [Int] {
+    if data.isEmpty { return [] }
     let fields = try Wire.fields(data)
-    guard let count = Wire.integer(fields[2]), count <= 1024 else { throw BandError.packet }
+    let count: Int
+    if let raw = fields[2] {
+      if raw.isEmpty {
+        count = 0
+      } else {
+        guard let parsed = Wire.integer(raw), parsed <= 1024 else { throw BandError.packet }
+        count = parsed
+      }
+    } else if fields[0x85] == nil {
+      return []
+    } else {
+      throw BandError.packet
+    }
     var ids = [Int]()
     for (tag, item) in try Wire.entries(data) where tag == 0x85 {
       guard let n = Wire.integer(try Wire.fields(item)[6]), n <= 65535 else {

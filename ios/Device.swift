@@ -1,4 +1,5 @@
 import ImageIO
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,12 +11,33 @@ struct FacesScreen: View {
   @State private var package: WatchPackage?
   @State private var error = ""
   @State private var reading = false
+  @State private var pickedPhoto: PhotosPickerItem?
+  @State private var loadingPhoto = false
+  @State private var photoError = ""
+  @State private var editingPhoto: GallerySourceImage?
   var body: some View {
     List {
       Section {
+        OperationStatus(band: band, scope: .faces)
+        PhotosPicker(selection: $pickedPhoto, matching: .images) {
+          HStack {
+            Label(label("Choose photo…", "Fotoğraf seç…"), systemImage: "photo.on.rectangle")
+            Spacer()
+            if loadingPhoto { ProgressView() }
+          }
+        }.disabled(loadingPhoto || band.working)
+        if !photoError.isEmpty { Text(photoError).foregroundStyle(.secondary) }
+      } header: {
+        Text(label("Gallery wallpaper", "Galeri duvar kağıdı"))
+      } footer: {
+        Text(
+          label(
+            "Replace the built-in Gallery watch face with your own photo (194 × 368).",
+            "Bileklikteki yerleşik Galeri kadranını kendi fotoğrafınla değiştir (194 × 368)."))
+      }
+      Section {
         Button(label("Read watch faces", "Kadranları oku")) { band.readFaces() }.disabled(
           !band.canSync)
-        OperationStatus(band: band, scope: .faces)
         Button(label("Choose .hwt", ".hwt seç")) { choose = true }.disabled(reading || band.working)
         if !error.isEmpty { Text(error) }
         if let package {
@@ -101,6 +123,182 @@ struct FacesScreen: View {
           }
         }
       }
+      .onChange(of: pickedPhoto) { item in
+        guard let item else { return }
+        photoError = ""
+        loadingPhoto = true
+        Task {
+          defer {
+            loadingPhoto = false
+            pickedPhoto = nil
+          }
+          do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+              throw BandError.packet
+            }
+            let title = label("Adjust photo", "Fotoğrafı ayarla")
+            editingPhoto = try await Task.detached {
+              try GallerySourceImage(data: data, title: title)
+            }.value
+          } catch {
+            photoError = label("Could not load photo.", "Fotoğraf açılamadı.")
+          }
+        }
+      }
+      .sheet(item: $editingPhoto) { source in
+        GalleryCropSheet(band: band, source: source) { photo in
+          editingPhoto = nil
+          band.run(context: .faces) { job in
+            try await job.installGallery(photo)
+            return label("Wallpaper uploaded", "Duvar kağıdı yüklendi")
+          }
+        }
+      }
+  }
+}
+
+private struct GalleryCropSheet: View {
+  @ObservedObject var band: DirectBand
+  let source: GallerySourceImage
+  let onUpload: (GalleryPhoto) -> Void
+  @Environment(\.dismiss) private var dismiss
+  @State private var crop = GalleryCrop()
+  @State private var dragStart: GalleryCrop?
+  @State private var zoomStart: Double?
+  @State private var preparing = false
+  @State private var error = ""
+
+  var body: some View {
+    NavigationStack {
+      VStack(spacing: 16) {
+        GeometryReader { geo in
+          let maxW = min(geo.size.width, 220)
+          let maxH = min(geo.size.height, 368)
+          let aspect: CGFloat = 194.0 / 368.0
+          let viewH = min(maxH, maxW / aspect)
+          let viewW = viewH * aspect
+          Canvas { context, size in
+            let sw = source.cgImage.width
+            let sh = source.cgImage.height
+            let rect = crop.cropRect(imageWidth: sw, imageHeight: sh)
+            let sx = Double(size.width) / rect.width
+            let sy = Double(size.height) / rect.height
+            let drawRect = CGRect(
+              x: -rect.x * sx,
+              y: -rect.y * sy,
+              width: Double(sw) * sx,
+              height: Double(sh) * sy
+            )
+            context.draw(Image(decorative: source.cgImage, scale: 1), in: drawRect)
+          }
+          .frame(width: viewW, height: viewH)
+          .background(Color.black)
+          .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+          .overlay(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+              .stroke(Color.secondary.opacity(0.45), lineWidth: 1.5)
+          )
+          .contentShape(Rectangle())
+          .gesture(
+            DragGesture(minimumDistance: 0)
+              .onChanged { value in
+                let base = dragStart ?? crop
+                if dragStart == nil { dragStart = base }
+                var next = base
+                next.applyDrag(
+                  dx: Double(value.translation.width),
+                  dy: Double(value.translation.height),
+                  viewWidth: Double(viewW),
+                  viewHeight: Double(viewH),
+                  imageWidth: source.cgImage.width,
+                  imageHeight: source.cgImage.height
+                )
+                crop = next
+              }
+              .onEnded { _ in dragStart = nil }
+          )
+          .simultaneousGesture(
+            MagnificationGesture()
+              .onChanged { scale in
+                let base = zoomStart ?? crop.zoom
+                if zoomStart == nil { zoomStart = base }
+                var next = crop
+                next.zoom = base * Double(scale)
+                crop = next.clamped()
+              }
+              .onEnded { _ in zoomStart = nil }
+          )
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxHeight: 380)
+
+        HStack(spacing: 12) {
+          Text(label("Zoom", "Yakınlaştır"))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+          Slider(value: $crop.zoom, in: 1.0...4.0, step: 0.02)
+          Button(label("Center", "Ortala")) {
+            crop = GalleryCrop()
+          }
+          .buttonStyle(.bordered)
+        }
+
+        Text(
+          label(
+            "194 × 368 · Drag to pan, pinch or slide to zoom.",
+            "194 × 368 · Sürükleyerek kaydır, kıstırarak veya çubukla yakınlaştır.")
+        )
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+
+        if !error.isEmpty {
+          Text(error).font(.footnote).foregroundStyle(.red)
+        } else if !band.canSync {
+          Text(
+            label(
+              "Connect to your band to upload.",
+              "Yüklemek için bilekliğe bağlan.")
+          )
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+        }
+
+        Button {
+          preparing = true
+          error = ""
+          let currentCrop = crop
+          Task {
+            defer { preparing = false }
+            do {
+              let rendered = try await Task.detached {
+                try source.render(crop: currentCrop)
+              }.value
+              onUpload(rendered)
+            } catch {
+              self.error = label("Could not prepare photo.", "Fotoğraf hazırlanamadı.")
+            }
+          }
+        } label: {
+          HStack {
+            if preparing { ProgressView().tint(.white) }
+            Text(label("Upload wallpaper", "Duvar kağıdını yükle"))
+              .frame(maxWidth: .infinity)
+          }
+          .padding(.vertical, 6)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(!band.canSync || preparing)
+      }
+      .padding()
+      .navigationTitle(source.title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button(label("Cancel", "Vazgeç")) { dismiss() }
+        }
+      }
+    }
   }
 }
 

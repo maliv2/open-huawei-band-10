@@ -169,7 +169,8 @@ struct BandSetting: Identifiable {
 
   func expects(_ service: UInt8, _ command: UInt8) -> Bool {
     if uploading {
-      return service == 40 && (2...8).contains(command) || service == 39 && command == 5
+      return service == 40 && (1...8).contains(command)
+        || service == 39 && (command == 5 || command == 9)
     }
     guard let expected, expected.0 == service else { return false }
     return (measuring && service == 25 && command == 1) || expected.1 == command
@@ -244,7 +245,7 @@ struct BandSetting: Identifiable {
       await read(service, cmd, timeout: service == 32 && cmd == 9 ? 3 : nil))
     try ensureActive()
     if fields[127] != nil && Wire.integer(fields[127]) != 100000 {
-      if service == 39 && cmd == 3 && Wire.integer(fields[127]) == 0 { return fields }
+      if service == 39 && (cmd == 3 || cmd == 8) && Wire.integer(fields[127]) == 0 { return fields }
       if service == 15 && cmd == 9 && Wire.integer(fields[127]) == 0x186a3 { return fields }
       if service == 44 && cmd == 1 && Wire.integer(fields[127]) == 0x23281 { return fields }
       throw SyncFailure.declined(Wire.integer(fields[127]) ?? 0)
@@ -303,6 +304,9 @@ struct BandSetting: Identifiable {
       try await require(7, [12, 13])
       let reply = try await ask(7, 12, [129, 0] + interval)
       let info = try reply[129].map(Wire.fields) ?? reply
+      if info[2] == nil && (reply.isEmpty || reply[127] != nil || reply[129]?.isEmpty == true) {
+        return []
+      }
       guard let count = Wire.integer(info[2]), count <= 144 else { throw BandError.packet }
       for i in 0..<count {
         let f = try await ask(7, 13, Wire.tlv(129, Wire.tlv(2, Wire.big(UInt16(i)))))
@@ -311,8 +315,15 @@ struct BandSetting: Identifiable {
     case .workouts:
       try await require(23, [7, 8])
       let response = try await ask(23, 7, Wire.tlv(129, interval))
-      if response[129] == nil && response[127] != nil { return [] }
-      let ids = try HealthDecoder.workoutIDs(response[129] ?? [])
+      if response.isEmpty || (response[129] == nil && response[127] != nil) { return [] }
+      let ids: [Int]
+      if let container = response[129] {
+        ids = try HealthDecoder.workoutIDs(container)
+      } else if let rawCount = response[2], rawCount.isEmpty || Wire.integer(rawCount) == 0 {
+        ids = []
+      } else {
+        throw BandError.packet
+      }
       for id in ids {
         let f = try await ask(23, 8, Wire.tlv(129, Wire.tlv(2, Wire.big(UInt16(id)))))
         if let data = f[129] { partial.append(try HealthDecoder.workout(data)) }
@@ -410,7 +421,6 @@ struct BandSetting: Identifiable {
 
   @discardableResult func sync() -> Task<Void, Never>? {
     run(context: .sync) { job in
-      var failed = [String]()
       var total = 0
       for category in Category.allCases {
         try job.ensureActive()
@@ -422,13 +432,10 @@ struct BandSetting: Identifiable {
           total += rows.count
         } catch {
           try job.ensureActive()
-          var issue = category.title + " · " + job.describe(error)
           if !job.partial.isEmpty {
             try await self.archive.merge(job.partial)
             total += job.partial.count
-            issue += label(" (partial)", " (kısmi)")
           }
-          failed.append(issue)
         }
       }
       if self.wristSupported == nil {
@@ -438,10 +445,7 @@ struct BandSetting: Identifiable {
         try job.ensureActive()
         self.wristSupported = flags?.contains(26)
       }
-      let result = label("Read", "Okunan") + " · \(total)"
-      return failed.isEmpty
-        ? result
-        : result + "\n" + label("Unavailable", "Okunamadı") + " · " + failed.joined(separator: ", ")
+      return label("Read", "Okunan") + " · \(total)"
     }
   }
 
@@ -879,5 +883,107 @@ extension BandSync {
       }
     }
     throw BandError.packet
+  }
+
+  func installGallery(_ photo: GalleryPhoto, fileName: String? = nil) async throws {
+    let queryFields = try await ask(39, 8, [1, 0, 2, 0, 3, 0, 4, 0, 8, 0, 9, 0])
+    var info = try GalleryAlbumInfo.parse(fields: queryFields)
+    let baseIndex: UInt8 = info.backgrounds.first.map { $0.index == 0 ? 0 : 1 } ?? 1
+    let targetName = fileName ?? String(format: "bg_%08x.png", UInt32.random(in: 0...UInt32.max))
+    var entry = GalleryBackgroundEntry(index: baseIndex, name: targetName)
+    if let first = info.backgrounds.first {
+      entry.portPositionIndex = first.portPositionIndex
+      entry.portraitMode = first.portraitMode
+      entry.timeStyleIndex = first.timeStyleIndex
+      entry.timeColor = first.timeColor
+      entry.backgroundColor = first.backgroundColor
+      entry.timeSizeIndex = first.timeSizeIndex
+    }
+    info.backgrounds = [entry]
+    uploading = true
+    defer { uploading = false }
+    buffered.removeAll()
+    try band.send(39, 9, info.encode())
+
+    let deadline = ProcessInfo.processInfo.systemUptime + 600
+    var needTransfer: Int?
+    var queuedRequest: Bytes?
+    while needTransfer == nil {
+      let packet = try await read(39, 254, timeout: 20)
+      try ensureActive()
+      guard let cmd = packet.first, ProcessInfo.processInfo.systemUptime < deadline else {
+        throw BandError.packet
+      }
+      if cmd == 254 {
+        let fields = try Wire.fields(Array(packet.dropFirst()))
+        if let raw = fields[0x7f], let code = Wire.integer(raw), code != 0 && code != 100_000 {
+          throw SyncFailure.declined(code)
+        }
+        needTransfer = Wire.integer(fields[8]) ?? 0
+      } else if cmd == 1 {
+        queuedRequest = packet
+      }
+    }
+
+    let remaining = needTransfer ?? 0
+    if remaining == 0 {
+      band.progress = label("Uploading", "Yükleniyor") + " · 100%"
+      return
+    }
+
+    for _ in 0..<remaining {
+      let reqPacket: Bytes
+      if let queued = queuedRequest {
+        queuedRequest = nil
+        reqPacket = queued
+      } else {
+        var found: Bytes?
+        while found == nil {
+          let packet = try await read(40, 1, timeout: 25)
+          try ensureActive()
+          guard let cmd = packet.first, ProcessInfo.processInfo.systemUptime < deadline else {
+            throw BandError.packet
+          }
+          if cmd == 1 { found = packet }
+        }
+        reqPacket = found!
+      }
+      let fields = try Wire.fields(Array(reqPacket.dropFirst()))
+      guard let reqNameBytes = fields[1], !reqNameBytes.isEmpty else { throw BandError.packet }
+      let reqType = fields[2]?.last ?? 3
+      let reqFormat = fields[5]?.last
+
+      var ack = Wire.tlv(1, reqNameBytes) + Wire.tlv(2, [reqType])
+      if let reqFormat { ack += Wire.tlv(5, [reqFormat]) }
+      ack += Wire.ok
+      try band.send(40, 1, ack)
+
+      let usePNG = reqFormat == 1 || (reqFormat == nil && info.imageType != 2)
+      let payload = usePNG ? photo.png : photo.encodeBin(option: info.imageOption)
+      var transfer = GalleryFileTransfer(name: reqNameBytes, fileType: reqType, data: payload)
+      try band.send(40, 2, transfer.info)
+
+      while !transfer.completed {
+        let packet = try await read(40, 0)
+        try ensureActive()
+        guard let cmd = packet.first, ProcessInfo.processInfo.systemUptime < deadline else {
+          throw BandError.packet
+        }
+        if cmd == 254 || cmd == 255 { continue }
+        expected = (40, cmd)
+        let replies = try transfer.handle(cmd, Wire.fields(Array(packet.dropFirst())))
+        for chunk in replies {
+          while band.congested {
+            try await Task.sleep(nanoseconds: 20_000_000)
+            try ensureActive()
+            guard ProcessInfo.processInfo.systemUptime < deadline else { throw BandError.packet }
+          }
+          try band.send(40, cmd == 5 ? 6 : cmd, chunk, clear: cmd == 5 && transfer.clear)
+        }
+        let pct = transfer.sent * 98 / max(transfer.data.count, 1)
+        band.progress = label("Uploading", "Yükleniyor") + " · \(pct)%"
+      }
+    }
+    band.progress = label("Uploading", "Yükleniyor") + " · 100%"
   }
 }

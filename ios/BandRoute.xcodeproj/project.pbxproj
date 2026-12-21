@@ -11,6 +11,7 @@
 		2986EC8A3C0EF411C7781CF9 /* BandWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F8F5D73BB475C41245314F /* BandWire.swift */; };
 		7AA3223CADE9412B1057291F /* Device.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77D0D732852A4746E4715370 /* Device.swift */; };
 		A5EAF34EE690186A0A6CD570 /* WatchPackage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7908D14C3C772B4B449FB649 /* WatchPackage.swift */; };
+		B6F1A45FF701297B1B7DE681 /* GalleryPhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A19E25D4D883C5C550AC750 /* GalleryPhoto.swift */; };
 		0F888D8C70C6B781F3C1C247 /* Archive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BF36AF649D100A2C5DA5191 /* Archive.swift */; };
 		044EE52FD2BF769DBDC5AA92 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE45B0D869AA7473845C1F91 /* Sync.swift */; };
 		0314D8E8541BCF311AA33E86 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE85795DB286820BA5D55872 /* Dashboard.swift */; };
@@ -35,6 +36,7 @@
 		B4F8F5D73BB475C41245314F /* BandWire.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BandWire.swift; sourceTree = "<group>"; };
 		77D0D732852A4746E4715370 /* Device.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Device.swift; sourceTree = "<group>"; };
 		7908D14C3C772B4B449FB649 /* WatchPackage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchPackage.swift; sourceTree = "<group>"; };
+		8A19E25D4D883C5C550AC750 /* GalleryPhoto.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GalleryPhoto.swift; sourceTree = "<group>"; };
 		7BF36AF649D100A2C5DA5191 /* Archive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Archive.swift; sourceTree = "<group>"; };
 		EE45B0D869AA7473845C1F91 /* Sync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Sync.swift; sourceTree = "<group>"; };
 		EE85795DB286820BA5D55872 /* Dashboard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
@@ -70,6 +72,7 @@
 				B4F8F5D73BB475C41245314F /* BandWire.swift */,
 				77D0D732852A4746E4715370 /* Device.swift */,
 				7908D14C3C772B4B449FB649 /* WatchPackage.swift */,
+				8A19E25D4D883C5C550AC750 /* GalleryPhoto.swift */,
 				7BF36AF649D100A2C5DA5191 /* Archive.swift */,
 				EE45B0D869AA7473845C1F91 /* Sync.swift */,
 				EE85795DB286820BA5D55872 /* Dashboard.swift */,
@@ -175,6 +178,7 @@
 				2986EC8A3C0EF411C7781CF9 /* BandWire.swift in Sources */,
 				7AA3223CADE9412B1057291F /* Device.swift in Sources */,
 				A5EAF34EE690186A0A6CD570 /* WatchPackage.swift in Sources */,
+				B6F1A45FF701297B1B7DE681 /* GalleryPhoto.swift in Sources */,
 				0F888D8C70C6B781F3C1C247 /* Archive.swift in Sources */,
 				044EE52FD2BF769DBDC5AA92 /* Sync.swift in Sources */,
 				0314D8E8541BCF311AA33E86 /* Dashboard.swift in Sources */,

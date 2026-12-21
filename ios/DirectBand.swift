@@ -564,7 +564,9 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
           do {
             let payload = Array(body.dropFirst(2))
             let plain = try OperationReply.payload(service, cmd, payload, key: key)
-            operation.receive(service == 39 && cmd == 5 ? 255 : cmd, plain)
+            let routed: UInt8 =
+              service == 39 && cmd == 5 ? 255 : (service == 39 && cmd == 9 ? 254 : cmd)
+            operation.receive(routed, plain)
           } catch { operation.reject(error) }
           continue
         }

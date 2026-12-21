@@ -37,9 +37,19 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   var respond: (UInt8, UInt8, Bytes) throws -> [(UInt8, Bytes)] = { _, _, _ in
     throw BandError.packet
   }
+  var respondFramed: ((UInt8, UInt8, Bytes) throws -> [(UInt8, UInt8, Bytes)])?
 
   func send(_ service: UInt8, _ cmd: UInt8, _ data: Bytes, clear: Bool = false) throws {
     sent.append((service, cmd, data))
+    if let respondFramed {
+      for (replyService, command, reply) in try respondFramed(service, cmd, data) {
+        guard let operation, operation.expects(replyService, command) else { throw BandError.packet }
+        let routed: UInt8 =
+          replyService == 39 && command == 5 ? 255 : (replyService == 39 && command == 9 ? 254 : command)
+        operation.receive(routed, reply)
+      }
+      return
+    }
     for (command, reply) in try respond(service, cmd, data) {
       guard let operation, operation.expects(service, command) else { throw BandError.packet }
       operation.receive(command, reply)
@@ -101,7 +111,7 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   check(Category.allCases == [.activity, .sleep, .trueSleep, .stress, .workouts])
   check(!BandSetting.all.contains { $0.service == 55 })
   await band.sync()?.value
-  check(!band.working && band.progress.contains("TruSleep"))
+  check(!band.working && band.progress == "Read · 4" && !band.progress.contains("Unavailable"))
   check(!band.sent.contains { $0.0 == 52 })
   check(band.wristSupported == true)
   check(Set(band.archive.samples.map(\.kind)) == [.steps, .workout, .stress, .sleep])
