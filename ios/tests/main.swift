@@ -1059,3 +1059,19 @@ do {
   check((try? HealthFile.csv.decode(Data((header + "pulse,300,200,70,true").utf8))) == nil)
   print("Health file round trips and summaries passed")
 }
+
+do {
+  let zero = BatteryLevel(0)
+  check(zero.percent == 0 && zero.fraction == 0 && zero.fillWidth() == 0 && zero.tone == .critical)
+  let one = BatteryLevel(1)
+  check(one.percent == 1 && one.fillWidth() == 2.0 && one.tone == .critical)
+  check(BatteryLevel(15).tone == .critical)
+  check(BatteryLevel(16).tone == .low && BatteryLevel(19).tone == .low)
+  let sample = BatteryLevel(23)
+  check(sample.percent == 23 && sample.tone == .normal && abs(sample.fillWidth() - 4.83) < 0.01)
+  let full = BatteryLevel(100)
+  check(full.percent == 100 && full.fraction == 1.0 && full.fillWidth() == 21.0 && full.tone == .normal)
+  let over = BatteryLevel(150)
+  check(over.percent == 100 && over.fraction == 1.0 && over.fillWidth() == 21.0 && over.tone == .normal)
+  print("Battery indicator levels passed")
+}

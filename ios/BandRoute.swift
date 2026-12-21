@@ -497,7 +497,7 @@ struct DirectSection: View {
         OperationStatus(band: band, scope: .profile)
         LabeledContent("Huawei Band 10") {
           if let battery = band.battery {
-            Label("\(battery)%", systemImage: "battery.75percent")
+            BatteryBadge(level: battery)
           }
         }
         if band.needsSetup {

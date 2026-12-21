@@ -84,6 +84,55 @@ extension Metric {
   }
 }
 
+struct BatteryIcon: View {
+  let level: UInt8
+
+  private var info: BatteryLevel { BatteryLevel(level) }
+
+  private var fillColor: Color {
+    switch info.tone {
+    case .critical: return .red
+    case .low: return .orange
+    case .normal: return .green
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: 1.5) {
+      ZStack(alignment: .leading) {
+        RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+          .strokeBorder(lineWidth: 1.25)
+          .opacity(0.65)
+        let width = info.fillWidth(maxWidth: 21, minimum: 2)
+        if width > 0 {
+          RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+            .fill(fillColor)
+            .frame(width: CGFloat(width), height: 9)
+            .padding(.leading, 2.5)
+        }
+      }
+      .frame(width: 26, height: 14)
+
+      RoundedRectangle(cornerRadius: 1, style: .continuous)
+        .frame(width: 2, height: 5)
+        .opacity(0.65)
+    }
+    .accessibilityHidden(true)
+  }
+}
+
+struct BatteryBadge: View {
+  let level: UInt8
+
+  var body: some View {
+    HStack(spacing: 6) {
+      BatteryIcon(level: level)
+      Text("\(BatteryLevel(level).percent)%").monospacedDigit()
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
 struct SyncControls: View {
   @ObservedObject var band: DirectBand
   var body: some View {
@@ -119,7 +168,7 @@ struct Today: View {
                 ).font(.caption)
               }
               Spacer()
-              if let n = band.battery { Label("\(n)%", systemImage: "battery.75percent") }
+              if let n = band.battery { BatteryBadge(level: n) }
               Image(systemName: "chevron.right")
             }
           }
@@ -659,8 +708,9 @@ struct DeviceTools: View {
               ).font(.subheadline)
             }
             if let n = band.battery {
-              Label("\(n)%", systemImage: "battery.75percent").foregroundStyle(
-                n < 20 ? Color.orange : .green
+              let tone = BatteryLevel(n).tone
+              BatteryBadge(level: n).foregroundStyle(
+                tone == .critical ? Color.red : (tone == .low ? .orange : .green)
               ).font(.headline.monospacedDigit())
             }
           }

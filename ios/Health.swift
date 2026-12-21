@@ -1222,3 +1222,28 @@ enum HealthFile: String {
     return rows
   }
 }
+
+struct BatteryLevel: Equatable {
+  enum Tone: Equatable { case critical, low, normal }
+
+  let percent: UInt8
+
+  init(_ raw: UInt8) {
+    self.percent = min(raw, 100)
+  }
+
+  var fraction: Double {
+    Double(percent) / 100.0
+  }
+
+  var tone: Tone {
+    if percent <= 15 { return .critical }
+    if percent < 20 { return .low }
+    return .normal
+  }
+
+  func fillWidth(maxWidth: Double = 21.0, minimum: Double = 2.0) -> Double {
+    guard percent > 0, maxWidth > 0 else { return 0 }
+    return min(maxWidth, max(minimum, maxWidth * fraction))
+  }
+}
