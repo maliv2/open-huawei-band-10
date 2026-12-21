@@ -903,6 +903,7 @@ struct LiveReading {
 }
 
 struct BandProfile: Codable, Equatable {
+  static let localAccount = "profile.default"
   static func account(_ id: String) -> String { "profile." + id }
   var height: UInt8 = 170
   var weight: UInt8 = 70
@@ -1094,12 +1095,30 @@ extension Sample {
 
 @MainActor extension BandProfile {
   func save(for id: String) throws {
-    try PrivateItem.save(JSONEncoder().encode(self), account: Self.account(id))
+    let data = try JSONEncoder().encode(self)
+    try PrivateItem.save(data, account: Self.account(id))
+    try PrivateItem.save(data, account: Self.localAccount)
+  }
+
+  func saveLocal() throws {
+    try PrivateItem.save(JSONEncoder().encode(self), account: Self.localAccount)
   }
 
   static func load(for id: String) throws -> BandProfile? {
     guard let data = try PrivateItem.read(account(id)) else { return nil }
     return try JSONDecoder().decode(Self.self, from: data)
+  }
+
+  static func loadLocal() throws -> BandProfile? {
+    guard let data = try PrivateItem.read(localAccount) else { return nil }
+    return try JSONDecoder().decode(Self.self, from: data)
+  }
+
+  static func loadPreferred(for id: String? = nil, fallbackID: String? = nil) throws -> BandProfile? {
+    if let id, let saved = try load(for: id) { return saved }
+    if let shared = try loadLocal() { return shared }
+    if let fallbackID, fallbackID != id, let legacy = try load(for: fallbackID) { return legacy }
+    return nil
   }
 }
 

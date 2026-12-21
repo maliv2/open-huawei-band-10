@@ -395,10 +395,18 @@ do {
   try profile.save(for: "first")
   check(try BandProfile.load(for: "first") == profile)
   check(try BandProfile.load(for: "other") == nil)
+  check(try BandProfile.loadLocal() == profile)
+  check(try BandProfile.loadPreferred(for: "other") == profile)
   var changed = profile
   changed.weight = 74
   try changed.save(for: "first")
   check(try BandProfile.load(for: "first") == changed)
+  check(try BandProfile.loadLocal() == changed)
+  var localOnly = changed
+  localOnly.height = 182
+  try localOnly.saveLocal()
+  check(try BandProfile.loadPreferred(for: "first") == changed)
+  check(try BandProfile.loadPreferred(for: "second") == localOnly)
   let basic = try profile.packet(now: now)
   check(basic == [1,1,180,2,1,75,3,1,36,4,4,7,198,5,15,5,1,1,6,1,76,7,1,149])
   let prefix = Bytes(repeating: 0, count: 22)

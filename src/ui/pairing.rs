@@ -31,6 +31,36 @@ fn parse(
     })
 }
 
+fn save_local(db: &mut rusqlite::Connection, profile: &band::UserProfile) -> Result<()> {
+    let tx = db.transaction()?;
+    archive::set_preference(&tx, "profile.height_cm", &profile.height_cm.to_string())?;
+    archive::set_preference(&tx, "profile.weight_kg", &profile.weight_kg.to_string())?;
+    archive::set_preference(&tx, "profile.birth_date", &profile.birth.to_string())?;
+    archive::set_preference(
+        &tx,
+        "profile.gender",
+        match profile.gender {
+            band::Gender::Male => "male",
+            band::Gender::Female => "female",
+            _ => "unknown",
+        },
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn load_local(db: &rusqlite::Connection) -> Result<(String, String, String, u32)> {
+    let height = archive::preference(db, "profile.height_cm")?.unwrap_or_default();
+    let weight = archive::preference(db, "profile.weight_kg")?.unwrap_or_default();
+    let birth = archive::preference(db, "profile.birth_date")?.unwrap_or_default();
+    let gender = match archive::preference(db, "profile.gender")?.as_deref() {
+        Some("male") => 1,
+        Some("female") => 2,
+        _ => 0,
+    };
+    Ok((height, weight, birth, gender))
+}
+
 pub(super) fn prompt(ui: &Rc<Ui>, submit: impl FnOnce(band::UserProfile) + 'static) {
     let dialog = adw::AlertDialog::new(
         Some(tr!("Personal profile", "Kişisel profil")),
@@ -57,6 +87,15 @@ pub(super) fn prompt(ui: &Rc<Ui>, submit: impl FnOnce(band::UserProfile) + 'stat
         tr!("Male", "Erkek"),
         tr!("Female", "Kadın"),
     ]);
+    if let Ok(path) = archive_path()
+        && let Ok(db) = archive::open(&path)
+        && let Ok((height, weight, birth, gender)) = load_local(&db)
+    {
+        h.set_text(&height);
+        w.set_text(&weight);
+        b.set_text(&birth);
+        g.set_selected(gender);
+    }
     form.append(&g);
     dialog.set_extra_child(Some(&form));
     dialog.add_responses(&[
@@ -92,6 +131,7 @@ pub(super) fn prompt(ui: &Rc<Ui>, submit: impl FnOnce(band::UserProfile) + 'stat
     g.connect_selected_notify(move |_| {
         check();
     });
+    validate();
     let weak_ui = Rc::downgrade(ui);
     let action = RefCell::new(Some(submit));
     dialog.connect_response(Some("pair"), move |_, _| {
@@ -99,6 +139,11 @@ pub(super) fn prompt(ui: &Rc<Ui>, submit: impl FnOnce(band::UserProfile) + 'stat
             && let Some(profile) = validate()
             && let Some(send) = action.take()
         {
+            if let Ok(path) = archive_path()
+                && let Ok(mut db) = archive::open(&path)
+            {
+                let _ = save_local(&mut db, &profile);
+            }
             send(profile);
         }
     });
@@ -116,20 +161,7 @@ pub(super) async fn send(b: band::Band, mut profile: band::UserProfile) -> Resul
     profile.precision_weight = support.precision_weight;
     band::send_profile(b, profile, true, false).await?;
     let mut db = archive::open(&archive_path()?)?;
-    let tx = db.transaction()?;
-    archive::set_preference(&tx, "profile.height_cm", &profile.height_cm.to_string())?;
-    archive::set_preference(&tx, "profile.weight_kg", &profile.weight_kg.to_string())?;
-    archive::set_preference(&tx, "profile.birth_date", &profile.birth.to_string())?;
-    archive::set_preference(
-        &tx,
-        "profile.gender",
-        match profile.gender {
-            band::Gender::Male => "male",
-            band::Gender::Female => "female",
-            _ => "unknown",
-        },
-    )?;
-    tx.commit()?;
+    save_local(&mut db, &profile)?;
     Ok(())
 }
 
@@ -145,4 +177,16 @@ fn pairing_requires_complete_profile() {
     ] {
         assert!(parse(h, w, b, g, day).is_none());
     }
+}
+
+#[test]
+fn local_profile_round_trips_for_prefill() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut db = archive::open(&dir.path().join("health.sqlite"))?;
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 5, 1).unwrap();
+    let profile = parse("180", "75", "1990-05-01", 1, day).unwrap();
+    save_local(&mut db, &profile)?;
+    let (h, w, b, g) = load_local(&db)?;
+    assert_eq!(parse(&h, &w, &b, g, day), Some(profile));
+    Ok(())
 }

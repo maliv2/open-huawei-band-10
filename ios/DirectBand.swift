@@ -215,6 +215,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   }
 
   func pair(with profile: BandProfile, reset: Bool) {
+    try? profile.saveLocal()
     if !reset {
       guard let id = band?.identifier, identity == nil else { return }
       pairingProfile = (id, profile)

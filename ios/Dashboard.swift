@@ -692,7 +692,7 @@ struct DeviceTools: View {
   var body: some View {
     Section {
       NavigationLink {
-        Form { DirectSection(band: band, recording: recording) }
+        DirectSection(band: band, recording: recording)
           .navigationTitle(label("Connection", "Bağlantı"))
       } label: {
         HStack(spacing: 16) {
@@ -1400,7 +1400,10 @@ struct ProfileScreen: View {
           storageError = true
           return
         }
-        do { profile = try BandProfile.load(for: id) ?? BandProfile() }
+        do {
+          profile = try BandProfile.loadPreferred(
+            for: id, fallbackID: UserDefaults.standard.string(forKey: "band")) ?? BandProfile()
+        }
         catch { storageError = true }
       }
   }

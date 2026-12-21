@@ -447,13 +447,28 @@ final class Recorder: NSObject, ObservableObject, @preconcurrency CLLocationMana
 }
 
 private struct PairingProfile: View {
-  @State private var height = ""
-  @State private var weight = ""
-  @State private var birth = Date()
-  @State private var gender: UInt8 = 0
+  @State private var height: String
+  @State private var weight: String
+  @State private var birth: Date
+  @State private var gender: UInt8
   let cancel: () -> Void
   let submit: (BandProfile) -> Void
   let reset: Bool
+
+  init(
+    initial: BandProfile?,
+    cancel: @escaping () -> Void,
+    submit: @escaping (BandProfile) -> Void,
+    reset: Bool
+  ) {
+    _height = State(initialValue: initial.map { String($0.height) } ?? "")
+    _weight = State(initialValue: initial.map { String($0.weight) } ?? "")
+    _birth = State(initialValue: initial?.birth ?? Date())
+    _gender = State(initialValue: initial?.gender ?? 0)
+    self.cancel = cancel
+    self.submit = submit
+    self.reset = reset
+  }
   var body: some View {
     NavigationStack {
       Form {
@@ -485,121 +500,155 @@ private struct PairingProfile: View {
   }
 }
 
+private enum PairingSheet: Identifiable {
+  case fresh, reset
+  var id: Self { self }
+}
+
 struct DirectSection: View {
   @ObservedObject var band: DirectBand
   let recording: Bool
   @State private var showActivation = false
-  @State private var profileOpen = false
+  @State private var rePairOpen = false
+
+  private var pairingSheet: Binding<PairingSheet?> {
+    Binding(
+      get: {
+        if band.confirmPair { return .fresh }
+        if rePairOpen { return .reset }
+        return nil
+      },
+      set: { next in
+        if next == nil {
+          rePairOpen = false
+          if band.confirmPair { band.disconnect() }
+        }
+      }
+    )
+  }
 
   var body: some View {
-    Section {
-      if band.ready {
-        OperationStatus(band: band, scope: .profile)
-        LabeledContent("Huawei Band 10") {
-          if let battery = band.battery {
-            BatteryBadge(level: battery)
+    Form {
+      Section {
+        if band.ready {
+          OperationStatus(band: band, scope: .profile)
+          LabeledContent("Huawei Band 10") {
+            if let battery = band.battery {
+              BatteryBadge(level: battery)
+            }
+          }
+          if band.needsSetup {
+            Button(label("Complete account-free setup", "Hesapsız kurulumu tamamla")) {
+              showActivation = true
+            }.disabled(band.configuring || recording || band.working || band.locating)
+          }
+          Text(
+            band.notificationsAllowed
+              ? label(
+                "System notification sharing allowed",
+                "Sistem bildirimlerini paylaşma izni verildi"
+              )
+              : label(
+                "Allow notification sharing in Bluetooth settings",
+                "Bluetooth ayarlarından bildirim paylaşımına izin ver")
+          )
+          .font(.footnote)
+          if !band.musicStatus.isEmpty { Label(band.musicStatus, systemImage: "music.note") }
+          if band.volumeWarning {
+            Text(
+              label(
+                "Volume change not confirmed. Check the audio output on your iPhone.",
+                "Ses değişikliği doğrulanamadı. iPhone’daki ses çıkışını kontrol et."
+              ) + (band.volumeDiagnostic.isEmpty ? "" : " (\(band.volumeDiagnostic))")
+            )
+            .font(.footnote).foregroundStyle(.secondary)
+          }
+        } else if !band.busy {
+          Toggle(label("Reconnect automatically", "Otomatik yeniden bağlan"), isOn: $band.reconnect)
+        }
+        if !band.status.isEmpty {
+          Label(band.status, systemImage: band.confirmed ? "checkmark.circle.fill" : "info.circle")
+            .foregroundStyle(band.confirmed ? Color.green : Color.secondary)
+            .font(.subheadline)
+        }
+        if !band.pairingStages.isEmpty && !band.confirmed {
+          Text(band.pairingStages.joined(separator: " · "))
+            .font(.footnote.monospaced()).textSelection(.enabled)
+        }
+        if !band.diagnostic.isEmpty {
+          Text(band.diagnostic).font(.footnote.monospaced()).textSelection(.enabled)
+        }
+        ForEach(band.devices, id: \.identifier) { device in
+          Button((device.name ?? "Band 10") + " · " + device.identifier.uuidString.prefix(4)) {
+            band.select(device)
           }
         }
-        if band.needsSetup {
-          Button(label("Complete account-free setup", "Hesapsız kurulumu tamamla")) {
-            showActivation = true
-          }.disabled(band.configuring || recording || band.working || band.locating)
-            .alert(
-              label("Complete setup?", "Kurulum tamamlansın mı?"), isPresented: $showActivation
-            ) {
-              Button(label("Cancel", "Vazgeç"), role: .cancel) {}
-              Button(label("Accept and set up", "Kabul et ve kur")) { band.activate() }
-            } message: {
-              Text(
-                label(
-                  "Sync the clock and declare account-free use. This sends acceptance of Huawei’s user license, device information management and software update service statements to the band. Only continue if you agree. No account switch or reset.",
-                  "Saat eşitlenir ve hesapsız kullanım bildirilir. Huawei kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti beyanlarını kabul ettiğin bilekliğe iletilir. Yalnızca kabul ediyorsan devam et. Hesap değişmez, bileklik sıfırlanmaz."
-                ))
+        if band.busy {
+          Button(label("Disconnect", "Bağlantıyı kes"), role: .destructive) { band.disconnect() }
+        } else {
+          if band.offerRePair {
+            Button {
+              rePairOpen = true
+            } label: {
+              Label(
+                label("Pair reset band", "Sıfırlanmış bilekliği eşleştir"),
+                systemImage: "arrow.triangle.2.circlepath")
             }
-        }
-        Text(
-          band.notificationsAllowed
-            ? label(
-              "System notification sharing allowed",
-              "Sistem bildirimlerini paylaşma izni verildi"
-            )
-            : label(
-              "Allow notification sharing in Bluetooth settings",
-              "Bluetooth ayarlarından bildirim paylaşımına izin ver")
-        )
-        .font(.footnote)
-        if !band.musicStatus.isEmpty { Label(band.musicStatus, systemImage: "music.note") }
-        if band.volumeWarning {
-          Text(
-            label(
-              "Volume change not confirmed. Check the audio output on your iPhone.",
-              "Ses değişikliği doğrulanamadı. iPhone’daki ses çıkışını kontrol et."
-            ) + (band.volumeDiagnostic.isEmpty ? "" : " (\(band.volumeDiagnostic))")
-          )
-          .font(.footnote).foregroundStyle(.secondary)
-        }
-      } else if !band.busy {
-        Toggle(label("Reconnect automatically", "Otomatik yeniden bağlan"), isOn: $band.reconnect)
-      }
-      if !band.status.isEmpty {
-        Label(band.status, systemImage: band.confirmed ? "checkmark.circle.fill" : "info.circle")
-          .foregroundStyle(band.confirmed ? Color.green : Color.secondary)
-          .font(.subheadline)
-      }
-      if !band.pairingStages.isEmpty && !band.confirmed {
-        Text(band.pairingStages.joined(separator: " · "))
-          .font(.footnote.monospaced()).textSelection(.enabled)
-      }
-      if !band.diagnostic.isEmpty {
-        Text(band.diagnostic).font(.footnote.monospaced()).textSelection(.enabled)
-      }
-      ForEach(band.devices, id: \.identifier) { device in
-        Button((device.name ?? "Band 10") + " · " + device.identifier.uuidString.prefix(4)) {
-          band.select(device)
-        }
-      }
-      if band.busy {
-        Button(label("Disconnect", "Bağlantıyı kes"), role: .destructive) { band.disconnect() }
-      } else {
-        if band.offerRePair {
+          }
           Button {
-            profileOpen = true
+            band.scan()
           } label: {
             Label(
-              label("Pair reset band", "Sıfırlanmış bilekliği eşleştir"),
-              systemImage: "arrow.triangle.2.circlepath")
+              label("Find Band 10", "Band 10’u ara"),
+              systemImage: "applewatch.radiowaves.left.and.right")
           }
         }
-        Button {
-          band.scan()
-        } label: {
-          Label(
-            label("Find Band 10", "Band 10’u ara"),
-            systemImage: "applewatch.radiowaves.left.and.right")
+      } header: {
+        Text(label("Direct connection", "Doğrudan bağlantı"))
+      } footer: {
+        if !band.busy {
+          Text(
+            label(
+              "Calls, system notifications and music control are enabled automatically with iOS Bluetooth and media permissions.",
+              "Aramalar, sistem bildirimleri ve müzik kontrolü iOS Bluetooth ve medya izinleriyle otomatik olarak etkinleştirilir."
+            ))
         }
       }
-    } header: {
-      Text(label("Direct connection", "Doğrudan bağlantı"))
-    } footer: {
-      if !band.busy {
-        Text(
-          label(
-            "Calls, system notifications and music control are enabled automatically with iOS Bluetooth and media permissions.",
-            "Aramalar, sistem bildirimleri ve müzik kontrolü iOS Bluetooth ve medya izinleriyle otomatik olarak etkinleştirilir."
-          ))
-      }
     }
-    .sheet(isPresented: $profileOpen) {
-      PairingProfile(cancel: { profileOpen = false }, submit: { profile in
-        profileOpen = false
-        band.pair(with: profile, reset: true)
-      }, reset: true)
+    .alert(
+      label("Complete setup?", "Kurulum tamamlansın mı?"), isPresented: $showActivation
+    ) {
+      Button(label("Cancel", "Vazgeç"), role: .cancel) {}
+      Button(label("Accept and set up", "Kabul et ve kur")) { band.activate() }
+    } message: {
+      Text(
+        label(
+          "Sync the clock and declare account-free use. This sends acceptance of Huawei’s user license, device information management and software update service statements to the band. Only continue if you agree. No account switch or reset.",
+          "Saat eşitlenir ve hesapsız kullanım bildirilir. Huawei kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti beyanlarını kabul ettiğin bilekliğe iletilir. Yalnızca kabul ediyorsan devam et. Hesap değişmez, bileklik sıfırlanmaz."
+        ))
     }
-    .sheet(isPresented: $band.confirmPair) {
-      PairingProfile(cancel: { band.disconnect() }, submit: { profile in
-        band.confirmPair = false
-        band.pair(with: profile, reset: false)
-      }, reset: false)
+    .sheet(item: pairingSheet) { mode in
+      let initial =
+        band.unsavedProfile?.value
+        ?? (try? BandProfile.loadPreferred(
+          for: band.preferenceID,
+          fallbackID: UserDefaults.standard.string(forKey: "band")))
+      PairingProfile(
+        initial: initial,
+        cancel: {
+          if mode == .reset { rePairOpen = false } else { band.disconnect() }
+        },
+        submit: { profile in
+          if mode == .reset {
+            rePairOpen = false
+            band.pair(with: profile, reset: true)
+          } else {
+            band.confirmPair = false
+            band.pair(with: profile, reset: false)
+          }
+        },
+        reset: mode == .reset
+      )
     }
   }
 }
