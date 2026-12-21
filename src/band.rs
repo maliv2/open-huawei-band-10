@@ -334,6 +334,7 @@ pub struct Status {
     activity: Vec<Record>,
 }
 
+#[cfg(test)]
 pub async fn inspect(band: Band) -> Result<Status> {
     status_with_task(band, false, SessionTask::Battery).await
 }

@@ -1597,15 +1597,8 @@ fn scan(ui: &Rc<Ui>) {
                     let row = gtk::Box::new(gtk::Orientation::Vertical, 16);
                     let group = band_group(&row, tr!("Device", "Cihaz"));
                     let result = text("");
-                    let connect = gtk::Button::with_label(if band.paired {
-                        tr!("Pair via HiChain", "HiChain ile eşleştir")
-                    } else {
-                        tr!("Check status", "Durumu oku")
-                    });
-                    ui.scan_button
-                        .bind_property("sensitive", &connect, "sensitive")
-                        .sync_create()
-                        .build();
+                    let connect =
+                        gtk::Button::with_label(tr!("Pair via HiChain", "HiChain ile eşleştir"));
                     let device_row = action_row(
                         &group,
                         &band.name,
@@ -1624,8 +1617,11 @@ fn scan(ui: &Rc<Ui>) {
                     result
                         .bind_property("label", &device_row, "subtitle")
                         .build();
-                    let waiting = ui.device_busy.clone();
                     if band.paired {
+                        ui.scan_button
+                            .bind_property("sensitive", &connect, "sensitive")
+                            .sync_create()
+                            .build();
                         let features_box = gtk::Box::new(gtk::Orientation::Vertical, 16);
                         targets.push(BandSync {
                             supports_notifications: Rc::default(),
@@ -1646,15 +1642,11 @@ fn scan(ui: &Rc<Ui>) {
                         });
                         row.append(&features_box);
                     } else {
-                        connect.connect_clicked(move |_| {
-                            band_action(
-                                band.clone(),
-                                result.clone(),
-                                waiting.clone(),
-                                BandAction::Inspect,
-                                || {},
-                            );
-                        });
+                        connect.set_sensitive(false);
+                        connect.set_tooltip_text(Some(tr!(
+                            "Pair the band in Linux Bluetooth settings first, then scan again.",
+                            "Önce bilekliği Linux Bluetooth ayarlarından eşleştir, sonra tekrar ara."
+                        )));
                     }
                     ui.devices.append(&row);
                 }
@@ -1707,63 +1699,6 @@ fn retry_scan(ui: &Rc<Ui>) {
         }
     });
     ui.scan_retry.replace(Some(retry));
-}
-
-enum BandAction {
-    Inspect,
-}
-
-fn band_action(
-    band: band::Band,
-    result: gtk::Label,
-    waiting: Rc<Cell<bool>>,
-    action: BandAction,
-    on_success: impl FnOnce() + 'static,
-) {
-    if has_band_link() || waiting.replace(true) {
-        return;
-    }
-    result.set_text(tr!(
-        "Reading status over Bluetooth…",
-        "Bluetooth üzerinden durum okunuyor…"
-    ));
-    glib::spawn_future_local(async move {
-        let response = gio::spawn_blocking(move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()?;
-            match action {
-                BandAction::Inspect => runtime.block_on(band::inspect(band)),
-            }
-        })
-        .await;
-        waiting.set(false);
-        match response {
-            Ok(Ok(status)) => {
-                result.set_text(&tr_format!(
-                    "Battery {} · Firmware {}\n{}",
-                    "Pil {} · Yazılım {}\n{}",
-                    status
-                        .battery
-                        .map(|v| tr_format!("{v}%", "%{v}"))
-                        .unwrap_or_else(|| tr!("unavailable", "okunamadı").into()),
-                    status
-                        .firmware
-                        .unwrap_or_else(|| tr!("unavailable", "okunamadı").into()),
-                    status.huawei_message.unwrap_or_default()
-                ));
-                on_success();
-            }
-            Ok(Err(err)) => result.set_text(&tr_format!(
-                "Band operation failed. {err:#}",
-                "Bileklik işlemi tamamlanmadı. {err:#}"
-            )),
-            Err(_) => result.set_text(tr!(
-                "Bluetooth operation stopped.",
-                "Bluetooth işlemi sonlandırıldı."
-            )),
-        }
-    });
 }
 
 fn load_device_features(ui: &Rc<Ui>, target: BandSync) {
