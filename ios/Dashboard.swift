@@ -92,7 +92,7 @@ struct BatteryIcon: View {
   private var fillColor: Color {
     switch info.tone {
     case .critical: return .red
-    case .low: return .orange
+    case .low: return .yellow
     case .normal: return .green
     }
   }
@@ -710,7 +710,7 @@ struct DeviceTools: View {
             if let n = band.battery {
               let tone = BatteryLevel(n).tone
               BatteryBadge(level: n).foregroundStyle(
-                tone == .critical ? Color.red : (tone == .low ? .orange : .green)
+                tone == .critical ? Color.red : (tone == .low ? .yellow : .green)
               ).font(.headline.monospacedDigit())
             }
           }

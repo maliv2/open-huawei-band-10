@@ -1257,7 +1257,7 @@ struct BatteryLevel: Equatable {
 
   var tone: Tone {
     if percent <= 15 { return .critical }
-    if percent < 20 { return .low }
+    if percent <= 35 { return .low }
     return .normal
   }
 
