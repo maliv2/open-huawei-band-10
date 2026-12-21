@@ -1578,7 +1578,7 @@ async fn authenticate_channel(
             let id = hex::encode(hichain::random::<8>()?);
             // Verify that the credential store works before requesting the on-band approval.
             // Never overwrite a saved token until the new bind succeeds.
-            secrets::store("keyring-write-check", "ok").context(tr!(
+            secrets::verify_writable().context(tr!(
                 "Unlock your system keyring for HiChain.",
                 "HiChain için sistem anahtarlığını aç."
             ))?;

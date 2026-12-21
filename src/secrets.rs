@@ -55,3 +55,32 @@ pub fn store(account: &str, password: &str) -> Result<()> {
     );
     Ok(())
 }
+
+pub fn clear(account: &str) -> Result<()> {
+    let status = Command::new("secret-tool")
+        .args(["clear", "application", SERVICE, "purpose", account])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .context(tr!(
+            "Could not reach the system keyring.",
+            "Sistem anahtarlığına ulaşılamadı."
+        ))?;
+    if !status.success() && lookup(account)?.is_some() {
+        anyhow::bail!(tr!(
+            "Could not remove the item from the system keyring.",
+            "Kayıt sistem anahtarlığından silinemedi."
+        ));
+    }
+    Ok(())
+}
+
+pub fn verify_writable() -> Result<()> {
+    let mut probe = Zeroizing::new([0u8; 16]);
+    openssl::rand::rand_bytes(probe.as_mut())?;
+    let value = Zeroizing::new(hex::encode(*probe));
+    store("keyring-write-check", &value)?;
+    let _ = clear("keyring-write-check");
+    Ok(())
+}

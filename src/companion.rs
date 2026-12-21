@@ -596,7 +596,7 @@ fn parse_pair(value: &str) -> Result<(Ipv4Addr, String, Zeroizing<[u8; 32]>)> {
 pub fn forget() -> Result<()> {
     let _guard = KEYRING.lock().unwrap();
     if !cfg!(test) {
-        crate::secrets::store(ACCOUNT, "revoked")?;
+        crate::secrets::clear(ACCOUNT)?;
     }
     Ok(())
 }
