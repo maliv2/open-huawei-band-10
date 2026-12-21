@@ -103,10 +103,12 @@ struct BandSetting: Identifiable {
       BandSetting(label("Activity reminder · 08–22", "Hareket hatırlatıcısı · 08–22"), 7, 7),
     ]
   }
-  // Population-mean HRV feature baseline expected by Huawei's 0x20/0x09 (32/9) stress model
-  // (index 5 is mean/mode RR in ms, valid range 300...1500; indices 10..11 are reserved 0).
+  // HRV feature baseline expected by Huawei's 0x20/0x09 (32/9) stress model.
+  // Indices 0..4 and 6..9 use Huawei's population means; index 5 (mean/mode RR in ms,
+  // valid 300...1500, dominant weight -0.8153, std 130.6149) uses a resting 70 bpm (857.1 ms)
+  // baseline so resting/sleep readings around 53-60 bpm do not clamp to TruRelax's floor of 15.
   static let stressBaseline: [Float] = [
-    19.381, 5.5442, 184.1779, 33.4873, 32.975, 677.911, 0.4318, 147.9991, 208.3242, 37.636, 0, 0,
+    19.381, 5.5442, 184.1779, 33.4873, 32.975, 857.1, 0.4318, 147.9991, 208.3242, 37.636, 0, 0,
   ]
   static func stressCalibration(
     score: UInt8, meanRR: Float? = nil, timestamp: UInt32 = UInt32(Date().timeIntervalSince1970)

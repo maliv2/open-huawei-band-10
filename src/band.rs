@@ -3332,11 +3332,13 @@ async fn send_profile_on_channel(
     Ok(())
 }
 
-// Population-mean HRV feature baseline expected by Huawei's 0x20/0x09 stress model
-// (index 5 is mean/mode RR in ms, valid range 300..=1500; indices 10..=11 are reserved 0).
+// HRV feature baseline expected by Huawei's 0x20/0x09 stress model.
+// Indices 0..=4 and 6..=9 use Huawei's population means; index 5 (mean/mode RR in ms,
+// valid 300..=1500, dominant weight -0.8153, std 130.6149) uses a resting 70 bpm (857.1 ms)
+// baseline rather than the 677.911 ms (88.5 bpm) training mean so resting/sleep readings
+// around 53-60 bpm do not clamp to TruRelax's floor of 15. Indices 10..=11 are reserved 0.
 const STRESS_BASELINE_FEATURES: [f32; 12] = [
-    19.381, 5.5442, 184.1779, 33.4873, 32.975, 677.911, 0.4318, 147.9991, 208.3242, 37.636, 0.0,
-    0.0,
+    19.381, 5.5442, 184.1779, 33.4873, 32.975, 857.1, 0.4318, 147.9991, 208.3242, 37.636, 0.0, 0.0,
 ];
 
 fn stress_config_payload_with_seed(score: u8, features: &[f32; 12], timestamp: u32) -> Vec<u8> {
@@ -5437,10 +5439,21 @@ mod tests {
         assert!((0.0..=1000.0).contains(&features[2]));
         assert!((0.0..=100.0).contains(&features[3]));
         assert!((0.0..=200.0).contains(&features[4]));
-        assert!((300.0..=1500.0).contains(&features[5]));
+        assert!((800.0..=1000.0).contains(&features[5]));
         assert!((0.0..=2.0).contains(&features[6]));
         assert_eq!(features[10], 0.0);
         assert_eq!(features[11], 0.0);
+        // Verify TruRelax mode-0 score stays above the 15 floor at resting/sleep HR (53-60 bpm).
+        let base_s0 = (45.0_f64 - 1.0) * 7.0 / 98.0;
+        for resting_rr in [1000.0_f64, 1034.5, 1132.1] {
+            let s0 = (base_s0 + ((resting_rr - f64::from(features[5])) / 130.6149) * -0.8153)
+                .clamp(0.0, 7.0);
+            let score = (s0 * 98.0 / 7.0 + 1.0).round();
+            assert!(
+                score > 15.0,
+                "resting RR {resting_rr} ms would clamp to 15 (raw={score})"
+            );
+        }
         assert_eq!(
             find_tlv(&fields, 0x04).and_then(be_uint),
             Some(1_700_000_000)

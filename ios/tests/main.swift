@@ -529,6 +529,13 @@ do {
   check((0...1000).contains(decodedFeatures[2]) && (0...100).contains(decodedFeatures[3]))
   check((0...200).contains(decodedFeatures[4]) && decodedFeatures[5] == 850)
   check((0...2).contains(decodedFeatures[6]) && decodedFeatures[10] == 0 && decodedFeatures[11] == 0)
+  check((800...1000).contains(BandSetting.stressBaseline[5]))
+  for restingRR in [1000.0, 1034.5, 1132.1] {
+    let baseS0 = (45.0 - 1.0) * 7.0 / 98.0
+    let s0 = max(
+      0.0, min(7.0, baseS0 + ((restingRR - Double(BandSetting.stressBaseline[5])) / 130.6149) * -0.8153))
+    check((s0 * 98.0 / 7.0 + 1.0).rounded() > 15.0)
+  }
   let forecast = Forecast(
     current: .init(time: 1, temperature_2m: -3, weather_code: 71),
     hourly: .init(time: [2], temperature_2m: [0], weather_code: [0]),
