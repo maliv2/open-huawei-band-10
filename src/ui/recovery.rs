@@ -457,26 +457,20 @@ pub(super) fn prompt_activate(ui: Rc<Ui>, band: Band, feedback: gtk::Label) {
     }
     let dialog = adw::AlertDialog::new(
         Some(tr!(
-            "Activate band after factory reset",
-            "Sıfırlama sonrası bilekliği etkinleştir"
+            "Pair band via HiChain",
+            "Bilekliği HiChain ile eşleştir"
         )),
         Some(tr!(
-            "Use this only when the band is on the QR setup screen after a factory reset and already paired in Linux Bluetooth settings. It creates a new HiChain key, sets the clock, sends the account-free declaration (no account switch), and sends a one-time acceptance of Huawei’s three device statements (user license, device information management, and software update service).",
-            "Bunu yalnızca fabrika sıfırlaması sonrası bileklik QR kurulum ekranındayken ve Linux Bluetooth ayarlarından eşleştirildikten sonra kullan. Yeni HiChain anahtarı oluşturur, saati ayarlar, hesapsız kurulum bildirimini gönderir (hesap değişikliği yapmaz) ve Huawei’nin üç cihaz beyanının (kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti) kabulünü bir kez bildirir."
+            "Use this to set up your band with this computer (for a new band, after a factory reset, or when switching from a phone) once it is paired in Linux Bluetooth settings. It creates a new HiChain key, sets the clock, sends the account-free declaration (no account switch), and sends a one-time acceptance of Huawei’s three device statements (user license, device information management, and software update service).",
+            "Bilekliği Linux Bluetooth ayarlarından eşleştirdikten sonra bu bilgisayarla kurmak için kullan (yeni bileklik, fabrika sıfırlaması veya telefondan geçiş sonrası). Yeni HiChain anahtarı oluşturur, saati ayarlar, hesapsız kurulum bildirimini gönderir (hesap değişikliği yapmaz) ve Huawei’nin üç cihaz beyanının (kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti) kabulünü bir kez bildirir."
         )),
     );
     dialog.add_responses(&[
         ("cancel", tr!("Cancel", "Vazgeç")),
-        (
-            "fresh",
-            tr!("Activate from scratch", "Sıfırdan etkinleştir"),
-        ),
+        ("fresh", tr!("Pair from scratch", "Sıfırdan eşleştir")),
         (
             "restore",
-            tr!(
-                "Activate & restore backup…",
-                "Etkinleştir ve yedekten geri yükle…"
-            ),
+            tr!("Pair & restore backup…", "Eşleştir ve yedekten geri yükle…"),
         ),
     ]);
     dialog.set_response_appearance("fresh", adw::ResponseAppearance::Suggested);

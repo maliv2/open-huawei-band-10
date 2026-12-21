@@ -784,10 +784,19 @@ pub fn for_sync(
             Ok((Some(observation), warning))
         }
         Err(err) => {
-            let cached = config.last.filter(|observation| {
-                let age = chrono::Utc::now().timestamp() - observation.observed_at.timestamp();
-                (0..=3 * 3600).contains(&age)
-            });
+            let cached = config
+                .last
+                .filter(|observation| {
+                    let age = chrono::Utc::now().timestamp() - observation.observed_at.timestamp();
+                    (0..=3 * 3600).contains(&age)
+                })
+                .map(|mut observation| {
+                    if observation.latitude.is_none() || observation.longitude.is_none() {
+                        observation.latitude = Some(location.latitude);
+                        observation.longitude = Some(location.longitude);
+                    }
+                    observation
+                });
             let warning = if cached.is_some() {
                 tr_format!(
                     "Weather refresh failed. Using cached data. {err:#}",

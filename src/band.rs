@@ -338,10 +338,6 @@ pub async fn inspect(band: Band) -> Result<Status> {
     status_with_task(band, false, SessionTask::Battery).await
 }
 
-pub async fn pair(band: Band, fresh: bool) -> Result<Status> {
-    activate_after_reset(band, fresh, false, None).await
-}
-
 pub async fn activate_after_reset(
     band: Band,
     fresh: bool,
@@ -1246,6 +1242,8 @@ struct Channel {
     stream: Pin<Box<dyn Stream<Item = Vec<u8>>>>,
     options: bluer::gatt::remote::CharacteristicWriteRequest,
     slice_size: usize,
+    gps_location_supported: bool,
+    gps_coords: Option<(f64, f64)>,
 }
 
 impl Channel {
@@ -1328,6 +1326,19 @@ impl Channel {
                     &weather_ok_payload(),
                 )?)
                 .await?;
+                if self.gps_location_supported
+                    && let Ok(now) = u32::try_from(chrono::Utc::now().timestamp())
+                {
+                    let (lat, lon) = self.gps_coords.unwrap_or((0.0, 0.0));
+                    let _ = self
+                        .send(encrypted_packet(
+                            &key,
+                            SVC_GPS,
+                            GPS_CMD_LOCATION,
+                            &gps_location_payload(now, lat, lon),
+                        )?)
+                        .await;
+                }
             }
         } else if let Some(start) = parse_find_phone_event(service, command, data) {
             FIND_PHONE_EVENT.store(if start { 1 } else { 2 }, Ordering::Relaxed);
@@ -1549,6 +1560,8 @@ async fn authenticate_channel(
         writer,
         stream,
         slice_size: 20,
+        gps_location_supported: false,
+        gps_coords: None,
         options: CharacteristicWriteRequest {
             op_type: if flags.write {
                 WriteOp::Request
@@ -3866,9 +3879,27 @@ async fn setup_gps_on_channel(channel: &mut Channel, key: &[u8]) {
         &[GPS_CMD_CONFIG, GPS_CMD_REQUEST, GPS_CMD_LOCATION],
     )
     .await;
-    if cmds.contains(&GPS_CMD_CONFIG) {
-        let _ =
-            exchange_decrypted(channel, key, SVC_GPS, GPS_CMD_CONFIG, &gps_config_payload()).await;
+    if cmds.contains(&GPS_CMD_CONFIG)
+        && let Ok(reply) =
+            exchange_decrypted(channel, key, SVC_GPS, GPS_CMD_CONFIG, &gps_config_payload()).await
+        && fitness::fields(&reply)
+            .ok()
+            .and_then(|fields| find_tlv(&fields, 0x7f).and_then(be_uint))
+            == Some(0x0001_86a0)
+        && cmds.contains(&GPS_CMD_LOCATION)
+    {
+        channel.gps_location_supported = true;
+        if let Ok(now) = u32::try_from(chrono::Utc::now().timestamp()) {
+            let (lat, lon) = channel.gps_coords.unwrap_or((0.0, 0.0));
+            if let Ok(packet) = encrypted_packet(
+                key,
+                SVC_GPS,
+                GPS_CMD_LOCATION,
+                &gps_location_payload(now, lat, lon),
+            ) {
+                let _ = channel.send(packet).await;
+            }
+        }
     }
 }
 
@@ -3921,7 +3952,6 @@ fn weather_payload(
     basic: u32,
     extended: u32,
     uv_supported: bool,
-    extended_hourly: bool,
     updated_at: Option<i64>,
 ) -> Result<Vec<u8>> {
     let use_cn = extended & 0x04 != 0;
@@ -3951,11 +3981,8 @@ fn weather_payload(
         hichain::tlv(&mut range, 0x07, &clamped_high.to_be_bytes());
         hichain::tlv(&mut payload, 0x85, &range);
     }
-    if basic & 0x04 != 0
-        && let Some(pm25) = weather.pm25
-    {
-        hichain::tlv(&mut payload, 0x04, &pm25.to_be_bytes());
-    }
+    // Match iPhone's verified Band 10 schema: wind stays inside 0x81 only;
+    // air quality, humidity, and feels-like remain available in the desktop UI.
     if basic & 0x10 != 0 {
         hichain::tlv(&mut payload, 0x08, weather.location.as_bytes());
     }
@@ -3964,11 +3991,6 @@ fn weather_payload(
     }
     if basic & 0x40 != 0 {
         hichain::tlv(&mut payload, 0x0a, &[0]);
-    }
-    if basic & 0x80 != 0
-        && let Some(aqi) = weather.aqi
-    {
-        hichain::tlv(&mut payload, 0x0b, &aqi.to_be_bytes());
     }
     if extended & 0x01 != 0 {
         let timestamp = u32::try_from(
@@ -3983,17 +4005,6 @@ fn weather_payload(
     }
     if uv_supported && let Some(uv) = weather.uv_index {
         hichain::tlv(&mut payload, 0x0f, &[uv.min(15)]);
-    }
-    if extended_hourly {
-        if let Some(hum) = weather.humidity_pct {
-            hichain::tlv(&mut payload, 0x10, &[hum]);
-        }
-        if let Some(kmh) = weather.wind_kmh {
-            hichain::tlv(&mut payload, 0x11, &i32::from(kmh).to_be_bytes());
-        }
-        if let Some(feel) = weather.feels_like_c {
-            hichain::tlv(&mut payload, 0x12, &i32::from(feel).to_be_bytes());
-        }
     }
     Ok(payload)
 }
@@ -4134,14 +4145,7 @@ async fn send_weather_on_channel(
     let extended_hourly = expand
         .as_deref()
         .is_some_and(|reply| extended_capability(reply, 0xc0));
-    let payload = weather_payload(
-        weather,
-        basic,
-        extended,
-        uv_supported,
-        extended_hourly,
-        updated_at,
-    )?;
+    let payload = weather_payload(weather, basic, extended, uv_supported, updated_at)?;
     ensure!(
         !payload.is_empty(),
         tr!(
@@ -4159,25 +4163,26 @@ async fn send_weather_on_channel(
             )
         );
     }
-    // Send 18/07 coordinates right after 0F/01 so Band 10 updates moon illumination & cycle day.
+    // Match iPhone's verified sequence: send 18/07 coordinates fire-and-forget right after 0F/01
+    // so Band 10 updates moon illumination % and lunar cycle day.
     if let (Some(lat), Some(lon)) = (weather.latitude, weather.longitude)
         && lat.is_finite()
         && lon.is_finite()
         && (-90.0..=90.0).contains(&lat)
         && (-180.0..=180.0).contains(&lon)
-        && supported_commands(channel, key, SVC_GPS, &[GPS_CMD_LOCATION])
-            .await
-            .contains(&GPS_CMD_LOCATION)
-        && let Ok(now) = u32::try_from(chrono::Utc::now().timestamp())
     {
-        let _ = exchange_decrypted(
-            channel,
-            key,
-            SVC_GPS,
-            GPS_CMD_LOCATION,
-            &gps_location_payload(now, lat, lon),
-        )
-        .await;
+        channel.gps_coords = Some((lat, lon));
+        if channel.gps_location_supported
+            && let Ok(now) = u32::try_from(chrono::Utc::now().timestamp())
+            && let Ok(packet) = encrypted_packet(
+                key,
+                SVC_GPS,
+                GPS_CMD_LOCATION,
+                &gps_location_payload(now, lat, lon),
+            )
+        {
+            let _ = channel.send(packet).await;
+        }
     }
     if !weather.hourly.is_empty() || !weather.daily.is_empty() {
         ensure!(
@@ -5272,7 +5277,7 @@ mod tests {
             "condition":"snow", "observed_at":"2026-12-12T10:00:00+03:00"
         }"#,
         )?;
-        let payload = weather_payload(&weather, 0x79, 0x05, false, false, None)?;
+        let payload = weather_payload(&weather, 0x79, 0x05, false, None)?;
         let fields = fitness::fields(&payload)?;
         assert_eq!(find_tlv(&fields, 0x09), Some([254].as_slice()));
         assert_eq!(
@@ -5288,11 +5293,11 @@ mod tests {
         );
         assert_eq!(find_tlv(&fields, 0x0d), Some([0, 0, 0, 0].as_slice()));
         assert_eq!(
-            weather_payload(&weather, 0x20, 0, false, false, None)?,
+            weather_payload(&weather, 0x20, 0, false, None)?,
             [9, 1, 254]
         );
         let update = weather.observed_at.timestamp() + 10;
-        let payload = weather_payload(&weather, 0x79, 0x05, false, false, Some(update))?;
+        let payload = weather_payload(&weather, 0x79, 0x05, false, Some(update))?;
         assert_eq!(
             find_tlv(&fitness::fields(&payload)?, 0x0c).and_then(be_uint),
             Some(update as u32)
@@ -5304,14 +5309,14 @@ mod tests {
             "wind_kmh":20, "wind_deg":90, "pm25":14, "aqi":32, "uv_index":18
         }"#,
         )?;
-        let rich_payload = weather_payload(&rich, 0xff, 0x0f, true, false, None)?;
+        let rich_payload = weather_payload(&rich, 0xff, 0x0f, true, None)?;
         let rich_fields = fitness::fields(&rich_payload)?;
         let cond = fitness::fields(find_tlv(&rich_fields, 0x81).context("missing 0x81")?)?;
         assert_eq!(find_tlv(&cond, 0x02), Some([9].as_slice()));
         assert_eq!(find_tlv(&cond, 0x03).and_then(be_uint), Some(0x0204));
         assert_eq!(find_tlv(&rich_fields, 0x03), None);
-        assert_eq!(find_tlv(&rich_fields, 0x04).and_then(be_uint), Some(14));
-        assert_eq!(find_tlv(&rich_fields, 0x0b).and_then(be_uint), Some(32));
+        assert_eq!(find_tlv(&rich_fields, 0x04), None);
+        assert_eq!(find_tlv(&rich_fields, 0x0b), None);
         assert_eq!(find_tlv(&rich_fields, 0x0f), Some([15].as_slice()));
         // Verify basic & 1 gates tag 02 with global fallback when extended == 0,
         // and daily [low, high] clamps around current_c.
@@ -5321,7 +5326,7 @@ mod tests {
             "condition":"rain", "weather_code":65, "observed_at":"2026-12-12T10:00:00+03:00"
         }"#,
         )?;
-        let clamped_payload = weather_payload(&clamped, 0x39, 0x00, false, false, None)?;
+        let clamped_payload = weather_payload(&clamped, 0x39, 0x00, false, None)?;
         let clamped_fields = fitness::fields(&clamped_payload)?;
         let clamped_cond =
             fitness::fields(find_tlv(&clamped_fields, 0x81).context("missing 0x81")?)?;

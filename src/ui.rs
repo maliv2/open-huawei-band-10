@@ -1633,64 +1633,16 @@ fn scan(ui: &Rc<Ui>) {
                             result: result.clone(),
                             features: features_box.clone(),
                         });
-                        let window = ui.window.clone();
                         let pair_ui = Rc::downgrade(&ui);
+                        let (band, result) = (band.clone(), result.clone());
                         connect.connect_clicked(move |_| {
-                            if !pair_ui.upgrade().is_some_and(|ui| ui.setup_available()) {
+                            let Some(ui) = pair_ui.upgrade() else {
+                                return;
+                            };
+                            if !ui.setup_available() {
                                 return;
                             }
-                            let dialog = adw::AlertDialog::new(
-                                Some(tr!(
-                                    "Connect your band to the Linux app",
-                                    "Bilekliği Linux uygulamasına bağla"
-                                )),
-                                Some(tr!(
-                                    "Use Start for normal pairing. Only choose the reset option if you already reset your band. It requests a new key and tells the band on each connection that no Huawei account is used.",
-                                    "Normal eşleştirme için Başlat’ı seç. Sıfırlama sonrası eşleştirme seçeneğini yalnızca bilekliği zaten sıfırladıysan kullan. Yeni anahtar ister ve her bağlantıda bilekliğe Huawei hesabı kullanılmadığını bildirir."
-                                )),
-                            );
-                            dialog.add_responses(&[
-                                ("cancel", tr!("Cancel", "Vazgeç")),
-                                ("pair", tr!("Start", "Başlat")),
-                                (
-                                    "fresh",
-                                    tr!(
-                                        "Pair after factory reset",
-                                        "Sıfırlama sonrası eşleştir"
-                                    ),
-                                ),
-                            ]);
-                            dialog.set_response_appearance(
-                                "fresh",
-                                adw::ResponseAppearance::Destructive,
-                            );
-                            dialog.set_default_response(Some("cancel"));
-                            dialog.set_close_response("cancel");
-                            let (band, result, waiting) =
-                                (band.clone(), result.clone(), waiting.clone());
-                            let pair_ui = pair_ui.clone();
-                            dialog.connect_response(None, move |_, response| match response {
-                                "pair" => {
-                                    let Some(ui)=pair_ui.upgrade() else {return};
-                                    let (b,r,w,weak)=(band.clone(),result.clone(),waiting.clone(),pair_ui.clone());
-                                    pairing::prompt(&ui,move |profile| {
-                                        band_action(b,r,w,BandAction::Pair(profile),move || {
-                                            if let Some(ui)=weak.upgrade(){scan(&ui);}
-                                        });
-                                    });
-                                }
-                                "fresh" => {
-                                    if let Some(ui) = pair_ui.upgrade() {
-                                        recovery::prompt_activate(
-                                            ui,
-                                            band.clone(),
-                                            result.clone(),
-                                        );
-                                    }
-                                }
-                                _ => {}
-                            });
-                            dialog.present(Some(&window));
+                            recovery::prompt_activate(ui, band.clone(), result.clone());
                         });
                         row.append(&features_box);
                     } else {
@@ -1759,7 +1711,6 @@ fn retry_scan(ui: &Rc<Ui>) {
 
 enum BandAction {
     Inspect,
-    Pair(band::UserProfile),
 }
 
 fn band_action(
@@ -1772,17 +1723,10 @@ fn band_action(
     if has_band_link() || waiting.replace(true) {
         return;
     }
-    result.set_text(if !matches!(action, BandAction::Inspect) {
-        tr!(
-            "Setting up HiChain. Confirm the prompts on your band.",
-            "HiChain kuruluyor. Bileklik ekranındaki onayları kabul et."
-        )
-    } else {
-        tr!(
-            "Reading status over Bluetooth…",
-            "Bluetooth üzerinden durum okunuyor…"
-        )
-    });
+    result.set_text(tr!(
+        "Reading status over Bluetooth…",
+        "Bluetooth üzerinden durum okunuyor…"
+    ));
     glib::spawn_future_local(async move {
         let response = gio::spawn_blocking(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
@@ -1790,14 +1734,6 @@ fn band_action(
                 .build()?;
             match action {
                 BandAction::Inspect => runtime.block_on(band::inspect(band)),
-                BandAction::Pair(profile) => runtime.block_on(async {
-                    let status = band::pair(band.clone(), false).await?;
-                    pairing::send(band, profile).await.context(tr!(
-                        "Pairing completed. Retry the profile from settings.",
-                        "Eşleşme tamamlandı. Ayarlardan profili tekrar gönder."
-                    ))?;
-                    Ok(status)
-                }),
             }
         })
         .await;
