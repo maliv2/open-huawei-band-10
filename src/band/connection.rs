@@ -156,6 +156,7 @@ async fn initialize(
     if commands.contains(&0x35) {
         let _ = exchange_decrypted(channel, key, 1, 0x35, &[1, 1, 1]).await;
     }
+    setup_gps_on_channel(channel, key).await;
     if let Some(locale) = setup.and_then(|s| s.locale)
         && supported_commands(channel, key, 0x0c, &[1]).await == [1]
     {

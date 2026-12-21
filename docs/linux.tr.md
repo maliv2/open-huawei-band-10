@@ -46,7 +46,7 @@ Alarm kurmak, adım hedefini değiştirmek veya sağlık takibini ayarlamak içi
 | Hava durumu | Kadranlar |
 | :--- | :--- |
 | <img src="weather-tr.png" width="340" alt="İzmir için 12 °C sıcaklık, rüzgâr ve gün batımı bilgileri"> | <img src="watchface-tr.png" width="340" alt="Gece kadranının önizlemesi ve Yükle ve etkinleştir düğmesi"> |
-| **Bileklik → Hava durumu → Şehir seç** ile arama metnin veya seçtiğin konumun koordinatları [Open-Meteo](https://open-meteo.com/) hizmetine gönderilir. Tahminler açılışta, tam eşitlemede ve uygulama açıkken 30 dakikada bir yenilenir. | Eşitlemeden sonra **Kadranlar → .hwt seç…** ile güvendiğin bir Band 10 dosyasını (194 × 368) aç. Önizlemeyi kontrol edip **Yükle ve etkinleştir** düğmesine bas. Aktarım boyunca bilekliği yakında tut. |
+| **Bileklik → Hava durumu → Şehir seç** ile arama metnin veya seçtiğin konumun koordinatları hava tahmini, ay bilgileri ve kıyı gelgitleri için [Open-Meteo](https://open-meteo.com/) hizmetine gönderilir. Tahminler açılışta, tam eşitlemede ve uygulama açıkken 30 dakikada bir yenilenir. | Eşitlemeden sonra **Kadranlar → .hwt seç…** ile güvendiğin bir Band 10 dosyasını (194 × 368) aç. Önizlemeyi kontrol edip **Yükle ve etkinleştir** düğmesine bas. Aktarım boyunca bilekliği yakında tut. |
 
 **Kadranlar → Kadran mağazası → Keşfet** bölümünde seçtiğin site tarayıcıda açılır. [4PDA](https://4pda.to/forum/index.php?showtopic=1025248&st=560) topluluk dosyaları sunar. [GoTo.WF](https://goto.wf/band6) kurulum için Huawei Health kullanır. [Amazfit Watch Faces](https://amazfitwatchfaces.com/h-band-6/fresh) ve [HHBand6](https://t.me/s/HHBand6) eski Band 6 tasarımlarını listeler. Kurmadan önce Band 10 uyumluluğunu kontrol et. Bazı siteler üyelik veya ödeme isteyebilir.
 

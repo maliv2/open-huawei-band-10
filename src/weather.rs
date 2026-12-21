@@ -6,19 +6,27 @@ use std::{fs, io::Read, path::Path, process::Command};
 const GEOCODING_URL: &str = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_URL: &str = "https://api.open-meteo.com/v1/forecast";
 const AIR_QUALITY_URL: &str = "https://air-quality-api.open-meteo.com/v1/air-quality";
-const MAX_RESPONSE: usize = 64 * 1024;
+const MARINE_URL: &str = "https://marine-api.open-meteo.com/v1/marine";
+const MAX_RESPONSE: usize = 128 * 1024;
 // Some firmware acknowledges a new city before replacing the displayed forecast.
 pub const CITY_SEND_DELAYS: [u64; 3] = [0, 2, 5];
 pub const HOURLY_COUNT: usize = 24;
 pub const DAILY_COUNT: usize = 8;
+pub const MAX_TIDES: usize = 40;
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Observation {
     pub location: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latitude: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub longitude: Option<f64>,
     pub current_c: i8,
     pub low_c: Option<i8>,
     pub high_c: Option<i8>,
     pub condition: Condition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather_code: Option<u8>,
     pub observed_at: DateTime<FixedOffset>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feels_like_c: Option<i8>,
@@ -38,6 +46,15 @@ pub struct Observation {
     pub hourly: Vec<HourlyForecast>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub daily: Vec<DailyForecast>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tides: Vec<TideTurn>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct TideTurn {
+    pub timestamp: i64,
+    pub high: bool,
+    pub height_cm: i16,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -45,6 +62,8 @@ pub struct HourlyForecast {
     pub timestamp: i64,
     pub temperature_c: i8,
     pub condition: Condition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather_code: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub precip_pct: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -57,6 +76,8 @@ pub struct DailyForecast {
     pub low_c: i8,
     pub high_c: i8,
     pub condition: Condition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather_code: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sunrise: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,6 +141,61 @@ impl Condition {
             Self::Fog => 0x12,
             Self::Unknown => 0x63,
         }
+    }
+}
+
+/// Maps an Open-Meteo WMO code to Huawei's CN (`0F/06` bit 2) or Global icon table,
+/// falling back to the coarse `Condition` enum for legacy cached files without `weather_code`.
+pub fn huawei_icon(weather_code: Option<u8>, fallback: Condition, cn: bool) -> u8 {
+    match weather_code {
+        Some(0) => 0,
+        Some(1 | 2) => 1,
+        Some(3) => 2,
+        Some(45 | 48) => 18,
+        Some(51 | 53 | 55 | 61) => 7,
+        Some(56 | 57 | 66 | 67) => 19,
+        Some(63 | 81) => 8,
+        Some(65) => {
+            if cn {
+                9
+            } else {
+                8
+            }
+        }
+        Some(71 | 77) => {
+            if cn {
+                14
+            } else {
+                13
+            }
+        }
+        Some(73) => 15,
+        Some(75) => {
+            if cn {
+                16
+            } else {
+                15
+            }
+        }
+        Some(80) => 3,
+        Some(82) => {
+            if cn {
+                10
+            } else {
+                8
+            }
+        }
+        Some(85 | 86) => 13,
+        Some(95) => 4,
+        Some(96 | 99) => {
+            if cn {
+                5
+            } else {
+                4
+            }
+        }
+        Some(_) => 99,
+        None => fallback.huawei_icon(),
     }
 }
 
@@ -277,19 +353,45 @@ impl Forecast {
         };
         let start_hour =
             self.current.time - i64::from(observed_at.minute() * 60 + observed_at.second());
-        let mut hourly = Vec::new();
-        let mut current_uv = None;
-        for (index, ((timestamp, temperature), code)) in self
+        let future_hours: Vec<usize> = self
             .hourly
             .time
-            .into_iter()
-            .zip(self.hourly.temperature_2m)
-            .zip(self.hourly.weather_code)
+            .iter()
             .enumerate()
-            .filter(|(_, ((timestamp, _), _))| *timestamp >= start_hour)
+            .filter_map(|(i, &t)| (t > self.current.time).then_some(i))
+            .collect();
+        let hour_indices: Vec<usize> = if future_hours.len() >= HOURLY_COUNT {
+            future_hours.into_iter().take(HOURLY_COUNT).collect()
+        } else {
+            self.hourly
+                .time
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &t)| (t >= start_hour).then_some(i))
+                .take(HOURLY_COUNT)
+                .collect()
+        };
+        let current_uv = self
+            .hourly
+            .time
+            .iter()
+            .enumerate()
+            .filter(|&(_, &t)| t >= start_hour)
             .take(HOURLY_COUNT)
-        {
-            if let Some(temperature) = temperature {
+            .find_map(|(index, _)| {
+                self.hourly
+                    .uv_index
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .map(|v| v.round().clamp(0.0, 15.0) as u8)
+            });
+        let mut hourly = Vec::new();
+        for index in hour_indices {
+            let timestamp = self.hourly.time[index];
+            if let Some(temperature) = self.hourly.temperature_2m.get(index).copied().flatten() {
+                let code = self.hourly.weather_code.get(index).copied().flatten();
                 let precip_pct = self
                     .hourly
                     .precipitation_probability
@@ -305,21 +407,19 @@ impl Forecast {
                     .copied()
                     .flatten()
                     .filter(|v| v.is_finite() && *v >= 0.0)
-                    .map(|v| v.round().clamp(0.0, 20.0) as u8);
-                if current_uv.is_none() {
-                    current_uv = uv_index;
-                }
+                    .map(|v| v.round().clamp(0.0, 15.0) as u8);
                 hourly.push(HourlyForecast {
                     timestamp,
                     temperature_c: celsius(temperature)?,
                     condition: code.map_or(Condition::Unknown, Condition::from_wmo),
+                    weather_code: code,
                     precip_pct,
                     uv_index,
                 });
             }
         }
+        let minute_stamp = |t: i64| t.div_euclid(60) * 60;
         let mut daily = Vec::new();
-        let local_seconds = i64::from(observed_at.num_seconds_from_midnight());
         for (index, (((day_start, low), high), code)) in self
             .daily
             .time
@@ -333,8 +433,8 @@ impl Forecast {
             if let (Some(low), Some(high)) = (low, high)
                 && low <= high
             {
-                // Huawei uses one timestamp inside each forecast day, anchored to the observation time.
-                let timestamp = day_start.checked_add(local_seconds).context(tr!(
+                // Huawei Health anchors all eight daily forecast rows to 07:00 local time.
+                let timestamp = day_start.checked_add(7 * 3600).context(tr!(
                     "Invalid forecast time.",
                     "Hava durumu tahmin zamanı geçersiz."
                 ))?;
@@ -344,14 +444,16 @@ impl Forecast {
                     .get(index)
                     .copied()
                     .flatten()
-                    .filter(|&t| t > 0);
+                    .filter(|&t| t > 0)
+                    .map(minute_stamp);
                 let sunset = self
                     .daily
                     .sunset
                     .get(index)
                     .copied()
                     .flatten()
-                    .filter(|&t| t > 0);
+                    .filter(|&t| t > 0)
+                    .map(minute_stamp);
                 let (moonrise, moonset) =
                     moon_rise_set(day_start, location.latitude, location.longitude);
                 let moon_phase = Some(moon_phase_code(day_start + 43_200));
@@ -360,10 +462,11 @@ impl Forecast {
                     low_c: celsius(low)?,
                     high_c: celsius(high)?,
                     condition: code.map_or(Condition::Unknown, Condition::from_wmo),
+                    weather_code: code,
                     sunrise,
                     sunset,
-                    moonrise,
-                    moonset,
+                    moonrise: moonrise.map(minute_stamp),
+                    moonset: moonset.map(minute_stamp),
                     moon_phase,
                 });
             }
@@ -390,10 +493,13 @@ impl Forecast {
             .map(|v| (v.round() as u16).min(360));
         Ok(Observation {
             location: location.name.clone(),
+            latitude: Some(location.latitude),
+            longitude: Some(location.longitude),
             current_c: celsius(self.current.temperature_2m)?,
             low_c,
             high_c,
             condition: Condition::from_wmo(self.current.weather_code),
+            weather_code: Some(self.current.weather_code),
             observed_at,
             feels_like_c,
             humidity_pct,
@@ -404,6 +510,7 @@ impl Forecast {
             aqi: None,
             hourly,
             daily,
+            tides: Vec::new(),
         })
     }
 }
@@ -445,6 +552,127 @@ fn fetch_air_quality(location: &Location) -> (Option<u16>, Option<u16>) {
     }
 }
 
+#[derive(Deserialize)]
+struct MarineResponse {
+    latitude: f64,
+    longitude: f64,
+    hourly: MarineHourly,
+}
+
+#[derive(Deserialize)]
+struct MarineHourly {
+    time: Vec<i64>,
+    #[serde(default)]
+    sea_level_height_msl: Vec<Option<f64>>,
+}
+
+/// Detects coastal high/low tide turning points from hourly sea level samples.
+/// Returns empty for inland cities (> 20 km from the nearest marine grid cell).
+fn detect_tide_turns(
+    marine_lat: f64,
+    marine_lon: f64,
+    times: &[i64],
+    levels: &[Option<f64>],
+    location: &Location,
+    start: i64,
+    days: i64,
+) -> Vec<TideTurn> {
+    let rad = std::f64::consts::PI / 180.0;
+    let dlat = (marine_lat - location.latitude) * rad / 2.0;
+    let dlon = (marine_lon - location.longitude) * rad / 2.0;
+    let a = dlat.sin().powi(2)
+        + (marine_lat * rad).cos() * (location.latitude * rad).cos() * dlon.sin().powi(2);
+    if !(0.0..=1.0).contains(&a) || 12_742.0 * a.sqrt().asin() > 20.0 {
+        return Vec::new();
+    }
+    if times.len() != levels.len() || times.len() < 5 {
+        return Vec::new();
+    }
+    let span = days.max(1) * 86_400;
+    let mut turns: Vec<TideTurn> = Vec::new();
+    for i in 2..(times.len() - 2) {
+        let t = times[i];
+        if t < start || t >= start + span {
+            continue;
+        }
+        if !(-2..=2isize)
+            .all(|offset| times[(i as isize + offset) as usize] == t + offset as i64 * 3600)
+        {
+            continue;
+        }
+        let mut h = [0.0f64; 5];
+        let mut valid = true;
+        for (slot, offset) in h.iter_mut().zip(-2..=2isize) {
+            match levels[(i as isize + offset) as usize] {
+                Some(v) if v.is_finite() => *slot = v,
+                _ => {
+                    valid = false;
+                    break;
+                }
+            }
+        }
+        if !valid {
+            continue;
+        }
+        let max_h = h.into_iter().fold(f64::NEG_INFINITY, f64::max);
+        let min_h = h.into_iter().fold(f64::INFINITY, f64::min);
+        let high = h[2] > h[1] && h[2] >= h[3] && h[2] == max_h;
+        let low = h[2] < h[1] && h[2] <= h[3] && h[2] == min_h;
+        if !(high || low) || max_h - min_h < 0.0199 {
+            continue;
+        }
+        let height_cm = (h[2] * 100.0)
+            .round()
+            .clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16;
+        let turn = TideTurn {
+            timestamp: t,
+            high,
+            height_cm,
+        };
+        if let Some(prev) = turns.last_mut()
+            && prev.high == high
+        {
+            if (high && turn.height_cm > prev.height_cm)
+                || (!high && turn.height_cm < prev.height_cm)
+            {
+                *prev = turn;
+            }
+        } else {
+            turns.push(turn);
+        }
+    }
+    turns.truncate(MAX_TIDES);
+    turns
+}
+
+fn fetch_tides(location: &Location, tide_start: i64) -> Vec<TideTurn> {
+    let response: Result<MarineResponse> = get_json(
+        MARINE_URL,
+        &[
+            ("latitude", &location.latitude.to_string()),
+            ("longitude", &location.longitude.to_string()),
+            ("hourly", "sea_level_height_msl"),
+            ("cell_selection", "sea"),
+            ("timeformat", "unixtime"),
+            ("timezone", "auto"),
+            ("past_days", "1"),
+            ("forecast_days", "7"),
+        ],
+    );
+    match response {
+        Ok(marine) => detect_tide_turns(
+            marine.latitude,
+            marine.longitude,
+            &marine.hourly.time,
+            &marine.hourly.sea_level_height_msl,
+            location,
+            tide_start,
+            8,
+        ),
+        Err(_) => Vec::new(),
+    }
+}
+
 pub fn forecast(location: &Location) -> Result<Observation> {
     let response: Forecast = get_json(
         FORECAST_URL,
@@ -468,10 +696,18 @@ pub fn forecast(location: &Location) -> Result<Observation> {
             ("timeformat", "unixtime"),
         ],
     )?;
+    let first_day_start = response
+        .daily
+        .time
+        .first()
+        .copied()
+        .unwrap_or(response.current.time);
     let mut observation = response.observation(location)?;
     let (pm25, aqi) = fetch_air_quality(location);
     observation.pm25 = pm25;
     observation.aqi = aqi;
+    // Start yesterday so the band's tide curve spans before and after the current hour.
+    observation.tides = fetch_tides(location, first_day_start - 86_400);
     Ok(observation)
 }
 
@@ -489,7 +725,7 @@ fn get_json<T: serde::de::DeserializeOwned>(url: &str, params: &[(&str, &str)]) 
         "--max-time",
         "10",
         "--max-filesize",
-        "65536",
+        "131072",
         "--url",
         url,
     ]);
@@ -620,30 +856,57 @@ pub fn load(path: &Path) -> Result<Option<Observation>> {
     Ok(Some(weather))
 }
 
-/// Returns Huawei's 1..=8 moon phase code matching Gadgetbridge's `Weather.degreesToMoonPhase`.
-fn moon_phase_code(unix_secs: i64) -> u8 {
-    const NEW_MOON_EPOCH: f64 = 947_182_440.0; // 2000-01-06 18:14:00 UTC
-    const SYNODIC_MONTH_SECS: f64 = 29.530_588_67 * 86_400.0;
-    let cycle = ((unix_secs as f64 - NEW_MOON_EPOCH) / SYNODIC_MONTH_SECS).rem_euclid(1.0);
-    let deg = (cycle * 360.0).round() as i32;
-    const LEEWAY: i32 = 6;
-    if deg >= 360 - LEEWAY || deg <= LEEWAY {
-        1 // New moon
-    } else if deg < 90 - LEEWAY {
-        2 // Waxing crescent
-    } else if deg <= 90 + LEEWAY {
-        3 // First quarter
-    } else if deg < 180 - LEEWAY {
-        4 // Waxing gibbous
-    } else if deg <= 180 + LEEWAY {
-        5 // Full moon
-    } else if deg < 270 - LEEWAY {
-        6 // Waning gibbous
-    } else if deg <= 270 + LEEWAY {
-        7 // Third quarter
-    } else {
-        8 // Waning crescent
+/// Approximate geocentric lunar elongation in degrees (Meeus, chapters 25 & 47).
+fn moon_elongation_deg(unix_secs: f64) -> f64 {
+    let d = unix_secs / 86_400.0 - 10_957.5;
+    let rad = std::f64::consts::PI / 180.0;
+    let sun = (357.5291 + 0.985_600_28 * d) * rad;
+    let moon = (134.9634 + 13.064_993 * d) * rad;
+    let f = (93.2721 + 13.229_350 * d) * rad;
+    let mean = 297.8502 + 12.190_749_12 * d;
+    let twice = 2.0 * mean * rad;
+    let solar = 1.9146 * sun.sin() + 0.0200 * (2.0 * sun).sin();
+    let lunar = 6.289 * moon.sin()
+        + 1.274 * (twice - moon).sin()
+        + 0.658 * twice.sin()
+        + 0.214 * (2.0 * moon).sin()
+        - 0.185 * sun.sin()
+        - 0.114 * (2.0 * f).sin()
+        + 0.059 * (twice - 2.0 * moon).sin()
+        + 0.057 * (twice - sun - moon).sin()
+        + 0.053 * (twice + moon).sin()
+        + 0.046 * (twice - sun).sin();
+    (mean + lunar - solar).rem_euclid(360.0)
+}
+
+/// Returns `(illumination_pct, lunar_cycle_day)` for local display, matching Open Band 10 iOS.
+pub fn moon_details(unix_secs: i64, offset_secs: i32) -> (u8, u8) {
+    let now = unix_secs as f64;
+    let angle = moon_elongation_deg(now);
+    let fraction = (1.0 - (angle * std::f64::consts::PI / 180.0).cos()) / 2.0;
+    let mut start = now - angle / 360.0 * 29.530_588_67 * 86_400.0;
+    for _ in 0..6 {
+        let delta = moon_elongation_deg(start);
+        let signed = if delta > 180.0 { delta - 360.0 } else { delta };
+        start -= signed * 86_400.0 / 12.19;
     }
+    let offset = f64::from(offset_secs);
+    let today = ((now + offset) / 86_400.0).floor();
+    let first = ((start + offset) / 86_400.0).floor();
+    let illumination = (fraction * 100.0).round().clamp(0.0, 100.0) as u8;
+    let day = (1.0 + (today - first)).clamp(1.0, 30.0) as u8;
+    (illumination, day)
+}
+
+/// Returns Huawei's 1..=8 moon phase code matching `mlc.java` and Open Band 10 iOS.
+fn moon_phase_code(unix_secs: i64) -> u8 {
+    let deg = moon_elongation_deg(unix_secs as f64).round() as i32;
+    for (i, &limit) in [6, 83, 96, 173, 186, 263, 276, 353].iter().enumerate() {
+        if deg <= limit {
+            return (i + 1) as u8;
+        }
+    }
+    1
 }
 
 /// Low-precision lunar altitude (degrees) above the horizon at `(lat_deg, lon_deg)`.
@@ -666,27 +929,28 @@ fn moon_altitude_deg(unix_secs: f64, lat_deg: f64, lon_deg: f64) -> f64 {
     sin_alt.clamp(-1.0, 1.0).asin() / rad
 }
 
-/// Estimates moonrise and moonset Unix timestamps within `[day_start, day_start + 86400)`.
+/// Estimates moonrise within `[day_start, day_start + 86400)` and its paired following
+/// moonset (`0 < set - rise < 86400`), even when moonset falls on the next local date.
 fn moon_rise_set(day_start: i64, lat_deg: f64, lon_deg: f64) -> (Option<i64>, Option<i64>) {
     const STEP: i64 = 900; // 15-minute intervals
     const HORIZON: f64 = 0.125; // apparent lunar center altitude at rise/set (~0.125 deg)
-    let mut rise = None;
-    let mut set = None;
-    let mut prev_t = day_start;
-    let mut prev_alt = moon_altitude_deg(prev_t as f64, lat_deg, lon_deg) - HORIZON;
-    for k in 1..=96 {
-        let t = day_start + k * STEP;
-        let alt = moon_altitude_deg(t as f64, lat_deg, lon_deg) - HORIZON;
-        if prev_alt < 0.0 && alt >= 0.0 && rise.is_none() {
-            let frac = -prev_alt / (alt - prev_alt);
-            rise = Some(prev_t + (frac * STEP as f64).round() as i64);
-        } else if prev_alt >= 0.0 && alt < 0.0 && set.is_none() {
-            let frac = prev_alt / (prev_alt - alt);
-            set = Some(prev_t + (frac * STEP as f64).round() as i64);
+    let first_crossing = |start: i64, rising: bool| -> Option<i64> {
+        let mut prev_t = start;
+        let mut prev_alt = moon_altitude_deg(prev_t as f64, lat_deg, lon_deg) - HORIZON;
+        for k in 1..=96 {
+            let t = start + k * STEP;
+            let alt = moon_altitude_deg(t as f64, lat_deg, lon_deg) - HORIZON;
+            if (prev_alt < 0.0) != (alt < 0.0) && (alt >= 0.0) == rising {
+                let frac = -prev_alt / (alt - prev_alt);
+                return Some(prev_t + (frac * STEP as f64).round() as i64);
+            }
+            prev_t = t;
+            prev_alt = alt;
         }
-        prev_t = t;
-        prev_alt = alt;
-    }
+        None
+    };
+    let rise = first_crossing(day_start, true);
+    let set = first_crossing(rise.unwrap_or(day_start), false);
     (rise, set)
 }
 
@@ -732,10 +996,13 @@ mod tests {
         assert_eq!(observation.hourly[0].timestamp, 1759996800);
         assert_eq!(observation.hourly[1].temperature_c, 1);
         assert_eq!(observation.daily.len(), 2);
+        assert_eq!(observation.daily[0].timestamp, 1759957200 + 7 * 3600);
         assert_eq!(
             observation.daily[1].timestamp - observation.daily[0].timestamp,
             86400
         );
+        assert_eq!(observation.weather_code, Some(71));
+        assert_eq!(observation.daily[1].weather_code, Some(61));
         assert!(matches!(observation.daily[1].condition, Condition::Rain));
         assert_eq!(observation.daily[0].sunrise, Some(1759982400));
         assert_eq!(observation.daily[0].sunset, Some(1760022000));
@@ -744,19 +1011,125 @@ mod tests {
     }
 
     #[test]
-    fn moon_phase_and_rise_set_are_astronomically_plausible() {
+    fn huawei_icon_maps_full_wmo_cn_and_global_tables() {
+        for (wmo, cn, global) in [
+            (0, 0, 0),
+            (1, 1, 1),
+            (2, 1, 1),
+            (3, 2, 2),
+            (45, 18, 18),
+            (48, 18, 18),
+            (51, 7, 7),
+            (53, 7, 7),
+            (55, 7, 7),
+            (56, 19, 19),
+            (57, 19, 19),
+            (61, 7, 7),
+            (63, 8, 8),
+            (65, 9, 8),
+            (66, 19, 19),
+            (67, 19, 19),
+            (71, 14, 13),
+            (73, 15, 15),
+            (75, 16, 15),
+            (77, 14, 13),
+            (80, 3, 3),
+            (81, 8, 8),
+            (82, 10, 8),
+            (85, 13, 13),
+            (86, 13, 13),
+            (95, 4, 4),
+            (96, 5, 4),
+            (99, 5, 4),
+            (250, 99, 99),
+        ] {
+            assert_eq!(huawei_icon(Some(wmo), Condition::Unknown, true), cn);
+            assert_eq!(huawei_icon(Some(wmo), Condition::Unknown, false), global);
+        }
+        assert_eq!(huawei_icon(None, Condition::Snow, true), 15);
+        assert_eq!(huawei_icon(None, Condition::Rain, false), 8);
+    }
+
+    #[test]
+    fn moon_phase_details_and_paired_rise_set_match_astronomy() {
         // 2000-01-06 18:14 UTC is a known New Moon (code 1); ~14.77 days later is Full Moon (code 5).
         assert_eq!(moon_phase_code(947_182_440), 1);
         assert_eq!(moon_phase_code(947_182_440 + 1_275_720), 5);
-        // Mid-latitude day (Istanbul) should yield valid moonrise/moonset within the 24h window.
-        let day_start = 1_765_573_200i64; // 2025-12-13 00:00 +03:00
+        // USNO primary phases for December 2026 and lunar cycle day in UTC+3 vs UTC.
+        assert!(moon_details(1_796_777_520, 0).0 <= 1);
+        assert!((i16::from(moon_details(1_797_486_120, 0).0) - 50).abs() <= 1);
+        assert!(moon_details(1_798_075_680, 0).0 >= 99);
+        assert!((i16::from(moon_details(1_798_657_140, 0).0) - 50).abs() <= 1);
+        assert_eq!(moon_details(1_797_458_400, 10_800).1, 9);
+        assert_eq!(moon_details(1_797_458_400, 0).1, 8);
+        // Paired moonrise and following moonset must satisfy 0 < set - rise < 86400.
+        let day_start = 1_765_573_200i64;
         let (rise, set) = moon_rise_set(day_start, 41.01, 28.97);
-        assert!(rise.is_some() || set.is_some());
-        if let Some(r) = rise {
+        assert!(rise.is_some() && set.is_some());
+        if let (Some(r), Some(s)) = (rise, set) {
             assert!((day_start..day_start + 86_400).contains(&r));
+            assert!(s > r && s - r < 86_400);
         }
-        if let Some(s) = set {
-            assert!((day_start..day_start + 86_400).contains(&s));
-        }
+    }
+
+    #[test]
+    fn detect_tide_turns_finds_coastal_extrema_and_ignores_inland() {
+        let coast = Location {
+            name: "Brighton".into(),
+            latitude: 50.82,
+            longitude: -0.14,
+            admin1: None,
+            country: None,
+        };
+        let times: Vec<i64> = (0..10).map(|i| i * 3600).collect();
+        let levels = vec![
+            Some(0.0),
+            Some(1.0),
+            Some(2.0),
+            Some(2.0),
+            Some(1.0),
+            Some(0.0),
+            Some(-1.0),
+            Some(0.0),
+            Some(1.0),
+            Some(2.0),
+        ];
+        let turns = detect_tide_turns(50.79, -0.12, &times, &levels, &coast, 0, 2);
+        assert_eq!(
+            turns,
+            vec![
+                TideTurn {
+                    timestamp: 7200,
+                    high: true,
+                    height_cm: 200,
+                },
+                TideTurn {
+                    timestamp: 21600,
+                    high: false,
+                    height_cm: -100,
+                },
+            ]
+        );
+        let inland = Location {
+            name: "Inland".into(),
+            latitude: 52.0,
+            longitude: 0.0,
+            admin1: None,
+            country: None,
+        };
+        assert!(detect_tide_turns(50.79, -0.12, &times, &levels, &inland, 0, 2).is_empty());
+        let missing = vec![
+            Some(0.0),
+            Some(1.0),
+            Some(2.0),
+            Some(2.0),
+            None,
+            Some(0.0),
+            Some(-1.0),
+            Some(0.0),
+            Some(1.0),
+            Some(2.0),
+        ];
+        assert!(detect_tide_turns(50.79, -0.12, &times, &missing, &coast, 0, 2).is_empty());
     }
 }

@@ -3042,25 +3042,52 @@ fn weather_details(container: &gtk::Box, o: &weather::Observation, online: bool)
         add(i, name, value);
     }
     if let Some(day) = o.daily.first() {
-        let start = fields.len().next_multiple_of(2);
-        for (i, (label, time)) in [
+        let mut cursor = fields.len().next_multiple_of(2);
+        for (label, time) in [
             (tr!("Sunrise", "Gün doğumu"), day.sunrise),
             (tr!("Sunset", "Gün batımı"), day.sunset),
             (tr!("Moonrise", "Ay doğumu"), day.moonrise),
             (tr!("Moonset", "Ay batımı"), day.moonset),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        ] {
             if let Some(time) = time.and_then(|t| DateTime::from_timestamp(t, 0)) {
                 add(
-                    start + i,
+                    cursor,
                     label,
                     &time
                         .with_timezone(o.observed_at.offset())
                         .format("%H:%M")
                         .to_string(),
                 );
+                cursor += 1;
+            }
+        }
+        if day.moon_phase.is_some() {
+            let (illum, lunar_day) = weather::moon_details(
+                o.observed_at.timestamp(),
+                o.observed_at.offset().local_minus_utc(),
+            );
+            add(
+                cursor,
+                tr!("Moon", "Ay"),
+                &tr_format!("{illum}% · Day {lunar_day}", "%{illum} · {lunar_day}. gün"),
+            );
+            cursor += 1;
+        }
+        let now = o.observed_at.timestamp();
+        for (high, label) in [
+            (true, tr!("High tide", "Yüksek gelgit")),
+            (false, tr!("Low tide", "Alçak gelgit")),
+        ] {
+            if let Some(turn) = o
+                .tides
+                .iter()
+                .find(|t| t.timestamp >= now && t.high == high)
+                && let Some(time) = DateTime::from_timestamp(turn.timestamp, 0)
+            {
+                let clock = time.with_timezone(o.observed_at.offset()).format("%H:%M");
+                let metres = f64::from(turn.height_cm) / 100.0;
+                add(cursor, label, &format!("{clock} · {metres:+.2} m"));
+                cursor += 1;
             }
         }
     }

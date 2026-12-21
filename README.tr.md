@@ -10,7 +10,7 @@ Huawei Band 10’u Bluetooth ile **Linux bilgisayarına veya iPhone’una** bağ
 |---|---|---|
 | İndir | Ubuntu 24.04 için `.deb` veya Linux x86_64 için `.tar.gz` | iOS 16 ve üzeri · `OpenBand10-v…-unsigned.ipa` |
 | İlk adım | Linux Bluetooth ayarlarında eşleştir, ardından **Bileklik → HiChain ile eşleştir** seçeneğine bas. | **Kurulumdan önce IPA dosyasını imzala.** Cihaz kartını açıp **Band 10’u ara** seçeneğine dokun. |
-| Platforma özgü özellikler | Masaüstü paneli, Apple Sağlık XML içe aktarma ve şifreli yedekler | Açık hava antrenmanlarında GPS rotaları, konuma göre hava tahmini ve kıyılarda gelgit bilgisi |
+| Platforma özgü özellikler | Masaüstü paneli, Apple Sağlık XML içe aktarma ve şifreli yedekler | Açık hava antrenmanlarında GPS rotaları ve konuma göre hava tahmini |
 | Kılavuz | [Linux kurulumu ve derleme](docs/linux.tr.md) | [iPhone kurulumu ve imzalama](ios/README.tr.md) |
 
 Yeni eşleştirmede profil bilgilerini gir ve bileklikteki isteği onayla. Bileklik zaten iPhone’a bağlıysa yeniden eşleştirmeden Wi-Fi ile Linux’u ekleyebilirsin.
@@ -19,7 +19,7 @@ Yeni eşleştirmede profil bilgilerini gir ve bileklikteki isteği onayla. Bilek
 
 - Adım, mesafe, kalori, uyku evreleri ve antrenmanlarını incele. Nabız, kandaki oksijen ve stres düzeyindeki değişimleri takip et.
 - Nabız veya stres ölçümü başlat, alarm ve hedeflerini ayarla, uyumlu kadranları yükle.
-- Hava tahminini bilekliğe gönder, bildirimleri al ve müziği bileğinden yönet. Kullanılabilen özellikler izinlere ve bileklik yazılımına bağlıdır.
+- Hava tahminini, ay evrelerini ve kıyılarda gelgit bilgilerini bilekliğe gönder; bildirimleri al ve müziği bileğinden yönet. Kullanılabilen özellikler izinlere ve bileklik yazılımına bağlıdır.
 
 <p align="center">
   <img src="docs/today-tr.png" width="520" alt="Linux’ta günlük aktivite toplamları ve uyku evreleriyle Bugün ekranı">

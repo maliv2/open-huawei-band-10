@@ -27,6 +27,10 @@ use zeroize::Zeroizing;
 
 const GATT_BASE: u128 = 0x00000000_0000_1000_8000_00805f9b34fb;
 const SVC_WEATHER: u8 = 0x0f;
+const SVC_GPS: u8 = 0x18;
+const GPS_CMD_CONFIG: u8 = 0x04;
+const GPS_CMD_REQUEST: u8 = 0x06;
+const GPS_CMD_LOCATION: u8 = 0x07;
 
 fn short_uuid(characteristic: &bluer::Uuid, short: u16) -> bool {
     characteristic.as_u128() == GATT_BASE | (u128::from(short) << 96)
@@ -1245,7 +1249,7 @@ impl Channel {
         }
         if !matches!(
             (service, command),
-            (1, 0x10) | (SVC_WEATHER, 4) | (0x0b, 0x01) | (0x37, 0x01)
+            (1, 0x10) | (SVC_WEATHER, 4) | (SVC_GPS, GPS_CMD_REQUEST) | (0x0b, 0x01) | (0x37, 0x01)
         ) {
             return Ok(());
         }
@@ -1260,19 +1264,47 @@ impl Channel {
                 self.send(encrypted_packet(&key, 1, 0x10, &reply)?).await?;
             }
         } else if service == SVC_WEATHER {
-            if find_tlv(&fitness::fields(data)?, 0x7f).and_then(be_uint) == Some(0x186aa) {
-                WEATHER_REQUEST.store(true, Ordering::Relaxed);
-            } else {
-                let mut ack = Vec::new();
-                hichain::tlv(&mut ack, 1, &100_000u32.to_be_bytes());
-                self.send(packet(SVC_WEATHER, 4, &ack)).await?;
+            match parse_weather_event(data)? {
+                WeatherEvent::Refresh => {
+                    WEATHER_REQUEST.store(true, Ordering::Relaxed);
+                    self.send(encrypted_packet(
+                        &key,
+                        SVC_WEATHER,
+                        4,
+                        &weather_ok_payload(),
+                    )?)
+                    .await?;
+                }
+                WeatherEvent::Acknowledge => {
+                    self.send(encrypted_packet(
+                        &key,
+                        SVC_WEATHER,
+                        4,
+                        &weather_ok_payload(),
+                    )?)
+                    .await?;
+                }
+                WeatherEvent::Ignore => {}
+            }
+        } else if service == SVC_GPS {
+            if find_tlv(&fitness::fields(data)?, 0x01) == Some([2].as_slice()) {
+                self.send(encrypted_packet(
+                    &key,
+                    SVC_GPS,
+                    GPS_CMD_REQUEST,
+                    &weather_ok_payload(),
+                )?)
+                .await?;
             }
         } else if let Some(start) = parse_find_phone_event(service, command, data) {
             FIND_PHONE_EVENT.store(if start { 1 } else { 2 }, Ordering::Relaxed);
-            let mut ack = Vec::new();
-            hichain::tlv(&mut ack, 0x7f, &100_000u32.to_be_bytes());
-            self.send(encrypted_packet(&key, service, command, &ack)?)
-                .await?;
+            self.send(encrypted_packet(
+                &key,
+                service,
+                command,
+                &weather_ok_payload(),
+            )?)
+            .await?;
         }
         Ok(())
     }
@@ -3738,6 +3770,119 @@ fn wind_direction_code(degrees: u16) -> u8 {
     if val == 0 { 8 } else { val }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WeatherEvent {
+    Refresh,
+    Acknowledge,
+    Ignore,
+}
+
+fn weather_ok_payload() -> Vec<u8> {
+    let mut ack = Vec::new();
+    hichain::tlv(&mut ack, 0x7f, &100_000u32.to_be_bytes());
+    ack
+}
+
+fn parse_weather_event(data: &[u8]) -> Result<WeatherEvent> {
+    let fields = fitness::fields(data)?;
+    if find_tlv(&fields, 0x7f).and_then(be_uint) == Some(0x0001_86aa) {
+        return Ok(WeatherEvent::Refresh);
+    }
+    if matches!(find_tlv(&fields, 0x01), Some([1] | [2])) {
+        return Ok(WeatherEvent::Refresh);
+    }
+    if find_tlv(&fields, 0x01).and_then(be_uint) == Some(100_000)
+        || find_tlv(&fields, 0x7f).and_then(be_uint) == Some(100_000)
+    {
+        return Ok(WeatherEvent::Ignore);
+    }
+    Ok(WeatherEvent::Acknowledge)
+}
+
+fn gps_config_payload() -> Vec<u8> {
+    let mut payload = Vec::new();
+    hichain::tlv(&mut payload, 0x01, &[1; 8]);
+    hichain::tlv(&mut payload, 0x02, &[1]);
+    payload
+}
+
+/// Verified 18/07 location TLV: 01:4 BE Unix time, 02:8 LE IEEE-754 f64 lat, 03:8 LE IEEE-754 f64 lon.
+fn gps_location_payload(unix_secs: u32, latitude: f64, longitude: f64) -> Vec<u8> {
+    let lat = if latitude.is_finite() && (-90.0..=90.0).contains(&latitude) {
+        latitude
+    } else {
+        0.0
+    };
+    let lon = if longitude.is_finite() && (-180.0..=180.0).contains(&longitude) {
+        longitude
+    } else {
+        0.0
+    };
+    let mut payload = Vec::new();
+    hichain::tlv(&mut payload, 0x01, &unix_secs.to_be_bytes());
+    hichain::tlv(&mut payload, 0x02, &lat.to_le_bytes());
+    hichain::tlv(&mut payload, 0x03, &lon.to_le_bytes());
+    payload
+}
+
+async fn setup_gps_on_channel(channel: &mut Channel, key: &[u8]) {
+    let cmds = supported_commands(
+        channel,
+        key,
+        SVC_GPS,
+        &[GPS_CMD_CONFIG, GPS_CMD_REQUEST, GPS_CMD_LOCATION],
+    )
+    .await;
+    if cmds.contains(&GPS_CMD_CONFIG) {
+        let _ =
+            exchange_decrypted(channel, key, SVC_GPS, GPS_CMD_CONFIG, &gps_config_payload()).await;
+    }
+}
+
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// Verified 0F/0B coastal tide TLV (`docs/weather-protocol.md`):
+/// `81 -> 82 -> 84 (N x 85 { 06:4 BE Unix, 07:1 (1=low,2=high), 08:2 BE Int16 cm }) + 03 (<= 60B UTF-8 station)`.
+/// Inland / empty returns `[0x81, 0x00]`.
+fn weather_tide_payload(station: &str, tides: &[weather::TideTurn]) -> Vec<u8> {
+    let name = truncate_utf8(station.trim(), 60);
+    if tides.is_empty() || name.is_empty() {
+        return vec![0x81, 0x00];
+    }
+    let mut entries = Vec::new();
+    for turn in tides.iter().take(weather::MAX_TIDES) {
+        let Ok(stamp) = u32::try_from(turn.timestamp) else {
+            continue;
+        };
+        let mut item = Vec::new();
+        hichain::tlv(&mut item, 0x06, &stamp.to_be_bytes());
+        hichain::tlv(&mut item, 0x07, &[if turn.high { 2 } else { 1 }]);
+        hichain::tlv(&mut item, 0x08, &turn.height_cm.to_be_bytes());
+        hichain::tlv(&mut entries, 0x85, &item);
+    }
+    if entries.is_empty() {
+        return vec![0x81, 0x00];
+    }
+    // CRITICAL: 0x84 (tides) MUST appear BEFORE 0x03 (station name) inside 0x82.
+    let mut group = Vec::new();
+    hichain::tlv(&mut group, 0x84, &entries);
+    hichain::tlv(&mut group, 0x03, name.as_bytes());
+    let mut station_list = Vec::new();
+    hichain::tlv(&mut station_list, 0x82, &group);
+    let mut payload = Vec::new();
+    hichain::tlv(&mut payload, 0x81, &station_list);
+    payload
+}
+
 fn weather_payload(
     weather: &weather::Observation,
     basic: u32,
@@ -3746,20 +3891,17 @@ fn weather_payload(
     extended_hourly: bool,
     updated_at: Option<i64>,
 ) -> Result<Vec<u8>> {
+    let use_cn = extended & 0x04 != 0;
     let mut payload = Vec::new();
     let mut conditions = Vec::new();
-    if extended & 0x04 != 0 {
-        hichain::tlv(&mut conditions, 0x02, &[weather.condition.huawei_icon()]);
+    if basic & 0x01 != 0 {
+        let icon = weather::huawei_icon(weather.weather_code, weather.condition, use_cn);
+        hichain::tlv(&mut conditions, 0x02, &[icon]);
     }
-    let wind_word =
-        if basic & 0x02 != 0 && (weather.wind_kmh.is_some() || weather.wind_deg.is_some()) {
-            let speed = weather.wind_kmh.map_or(0, wind_beaufort);
-            let dir = weather.wind_deg.map_or(0, wind_direction_code);
-            Some((u16::from(dir) << 8) | u16::from(speed))
-        } else {
-            None
-        };
-    if let Some(wind) = wind_word {
+    if basic & 0x02 != 0 && (weather.wind_kmh.is_some() || weather.wind_deg.is_some()) {
+        let speed = weather.wind_kmh.map_or(0, wind_beaufort);
+        let dir = weather.wind_deg.map_or(0, wind_direction_code);
+        let wind = (u16::from(dir) << 8) | u16::from(speed);
         hichain::tlv(&mut conditions, 0x03, &wind.to_be_bytes());
     }
     if !conditions.is_empty() {
@@ -3768,13 +3910,13 @@ fn weather_payload(
     if basic & 0x08 != 0
         && let (Some(low), Some(high)) = (weather.low_c, weather.high_c)
     {
+        // Clamp daily [low, high] around current temp (mkv.java:337-342).
+        let clamped_low = low.min(weather.current_c);
+        let clamped_high = high.max(weather.current_c);
         let mut range = Vec::new();
-        hichain::tlv(&mut range, 0x06, &low.to_be_bytes());
-        hichain::tlv(&mut range, 0x07, &high.to_be_bytes());
+        hichain::tlv(&mut range, 0x06, &clamped_low.to_be_bytes());
+        hichain::tlv(&mut range, 0x07, &clamped_high.to_be_bytes());
         hichain::tlv(&mut payload, 0x85, &range);
-    }
-    if let Some(wind) = wind_word {
-        hichain::tlv(&mut payload, 0x03, &wind.to_be_bytes());
     }
     if basic & 0x04 != 0
         && let Some(pm25) = weather.pm25
@@ -3804,12 +3946,10 @@ fn weather_payload(
             "Hava durumu gözlem tarihi bileklik tarafından desteklenmiyor."
         ))?;
         hichain::tlv(&mut payload, 0x0c, &timestamp.to_be_bytes());
-    }
-    if extended & 0x02 != 0 {
-        hichain::tlv(&mut payload, 0x0e, b"Open-Meteo");
+        hichain::tlv(&mut payload, 0x0d, &[0, 0, 0, 0]);
     }
     if uv_supported && let Some(uv) = weather.uv_index {
-        hichain::tlv(&mut payload, 0x0f, &[uv]);
+        hichain::tlv(&mut payload, 0x0f, &[uv.min(15)]);
     }
     if extended_hourly {
         if let Some(hum) = weather.humidity_pct {
@@ -3833,18 +3973,22 @@ fn weather_forecast_payload(
     moon_phase: bool,
     extended_hourly: bool,
 ) -> Result<Vec<u8>> {
+    let use_cn = extended & 0x04 != 0;
+    let include_icons = basic & 0x01 != 0 || use_cn;
     let timestamp = |epoch: i64| {
         u32::try_from(epoch).map(u32::to_be_bytes).context(tr!(
             "Forecast time not supported by the band.",
             "Hava durumu tahmin zamanı bileklik tarafından desteklenmiyor."
         ))
     };
+    let minute_timestamp = |epoch: i64| timestamp(epoch.div_euclid(60) * 60);
     let mut hours = Vec::new();
     for forecast in weather.hourly.iter().take(weather::HOURLY_COUNT) {
         let mut item = Vec::new();
         hichain::tlv(&mut item, 0x03, &timestamp(forecast.timestamp)?);
-        if extended & 0x04 != 0 {
-            hichain::tlv(&mut item, 0x04, &[forecast.condition.huawei_icon()]);
+        if include_icons {
+            let icon = weather::huawei_icon(forecast.weather_code, forecast.condition, use_cn);
+            hichain::tlv(&mut item, 0x04, &[icon]);
         }
         if basic & 0x28 != 0 {
             hichain::tlv(&mut item, 0x05, &forecast.temperature_c.to_be_bytes());
@@ -3854,7 +3998,7 @@ fn weather_forecast_payload(
                 hichain::tlv(&mut item, 0x06, &[pop]);
             }
             if let Some(uv) = forecast.uv_index {
-                hichain::tlv(&mut item, 0x07, &[uv]);
+                hichain::tlv(&mut item, 0x07, &[uv.min(15)]);
             }
         }
         hichain::tlv(&mut hours, 0x82, &item);
@@ -3863,8 +4007,9 @@ fn weather_forecast_payload(
     for forecast in weather.daily.iter().take(weather::DAILY_COUNT) {
         let mut item = Vec::new();
         hichain::tlv(&mut item, 0x12, &timestamp(forecast.timestamp)?);
-        if extended & 0x04 != 0 {
-            hichain::tlv(&mut item, 0x13, &[forecast.condition.huawei_icon()]);
+        if include_icons {
+            let icon = weather::huawei_icon(forecast.weather_code, forecast.condition, use_cn);
+            hichain::tlv(&mut item, 0x13, &[icon]);
         }
         if basic & 0x08 != 0 {
             hichain::tlv(&mut item, 0x14, &forecast.high_c.to_be_bytes());
@@ -3872,16 +4017,16 @@ fn weather_forecast_payload(
         }
         if sun_rise_set {
             if let Some(sunrise) = forecast.sunrise {
-                hichain::tlv(&mut item, 0x16, &timestamp(sunrise)?);
+                hichain::tlv(&mut item, 0x16, &minute_timestamp(sunrise)?);
             }
             if let Some(sunset) = forecast.sunset {
-                hichain::tlv(&mut item, 0x17, &timestamp(sunset)?);
+                hichain::tlv(&mut item, 0x17, &minute_timestamp(sunset)?);
             }
             if let Some(moonrise) = forecast.moonrise {
-                hichain::tlv(&mut item, 0x1a, &timestamp(moonrise)?);
+                hichain::tlv(&mut item, 0x1a, &minute_timestamp(moonrise)?);
             }
             if let Some(moonset) = forecast.moonset {
-                hichain::tlv(&mut item, 0x1b, &timestamp(moonset)?);
+                hichain::tlv(&mut item, 0x1b, &minute_timestamp(moonset)?);
             }
         }
         if moon_phase && let Some(phase @ 1..=8) = forecast.moon_phase {
@@ -3909,22 +4054,13 @@ async fn send_weather_on_channel(
         channel,
         key,
         SVC_WEATHER,
-        &[0x02, 0x05, 0x06, 0x08, 0x09, 0x0a],
+        &[0x02, 0x05, 0x06, 0x08, 0x09, 0x0a, 0x0b],
     )
     .await;
-    if commands.contains(&0x09) {
-        let reply = exchange_weather(channel, key, 0x09, &[1, 1, 3]).await?;
-        let code = find_tlv(&fitness::fields(&reply)?, 0x7f).and_then(be_uint);
-        ensure!(
-            matches!(code, Some(0x0001_86a0 | 0x0001_86a3)),
-            tr!(
-                "Band did not start the weather session.",
-                "Bileklik hava durumu oturumunu başlatmadı."
-            )
-        );
-    }
+    // Huawei Health enables weather push (0F/09 = 3) unconditionally on connect.
+    let _ = exchange_weather(channel, key, 0x09, &[1, 1, 3]).await;
     if commands.contains(&0x05) {
-        exchange_weather(channel, key, 0x05, &[1, 1, 0]).await?;
+        let _ = exchange_weather(channel, key, 0x05, &[1, 1, 0]).await;
     }
     let reply = exchange_weather(channel, key, 0x02, &[1, 0]).await?;
     let basic = find_tlv(&fitness::fields(&reply)?, 0x01)
@@ -3990,6 +4126,26 @@ async fn send_weather_on_channel(
             )
         );
     }
+    // Send 18/07 coordinates right after 0F/01 so Band 10 updates moon illumination & cycle day.
+    if let (Some(lat), Some(lon)) = (weather.latitude, weather.longitude)
+        && lat.is_finite()
+        && lon.is_finite()
+        && (-90.0..=90.0).contains(&lat)
+        && (-180.0..=180.0).contains(&lon)
+        && supported_commands(channel, key, SVC_GPS, &[GPS_CMD_LOCATION])
+            .await
+            .contains(&GPS_CMD_LOCATION)
+        && let Ok(now) = u32::try_from(chrono::Utc::now().timestamp())
+    {
+        let _ = exchange_decrypted(
+            channel,
+            key,
+            SVC_GPS,
+            GPS_CMD_LOCATION,
+            &gps_location_payload(now, lat, lon),
+        )
+        .await;
+    }
     if !weather.hourly.is_empty() || !weather.daily.is_empty() {
         ensure!(
             commands.contains(&0x08),
@@ -4022,6 +4178,10 @@ async fn send_weather_on_channel(
             );
         }
     }
+    if commands.contains(&0x0b) {
+        let tides = weather_tide_payload(&weather.location, &weather.tides);
+        let _ = exchange_weather(channel, key, 0x0b, &tides).await;
+    }
     Ok(())
 }
 
@@ -4051,11 +4211,29 @@ async fn exchange_weather(
             if received == command {
                 return Ok(plain);
             }
-            let code = find_tlv(&fitness::fields(&plain)?, 0x7f).and_then(be_uint);
-            if code != Some(0x0001_86aa) {
-                let mut ack = Vec::new();
-                hichain::tlv(&mut ack, 1, &0x0001_86a0u32.to_be_bytes());
-                channel.send(packet(SVC_WEATHER, 0x04, &ack)).await?;
+            match parse_weather_event(&plain)? {
+                WeatherEvent::Refresh => {
+                    WEATHER_REQUEST.store(true, Ordering::Relaxed);
+                    channel
+                        .send(encrypted_packet(
+                            key,
+                            SVC_WEATHER,
+                            0x04,
+                            &weather_ok_payload(),
+                        )?)
+                        .await?;
+                }
+                WeatherEvent::Acknowledge => {
+                    channel
+                        .send(encrypted_packet(
+                            key,
+                            SVC_WEATHER,
+                            0x04,
+                            &weather_ok_payload(),
+                        )?)
+                        .await?;
+                }
+                WeatherEvent::Ignore => {}
             }
         }
         anyhow::bail!(tr!(
@@ -5061,7 +5239,7 @@ mod tests {
             "condition":"snow", "observed_at":"2026-12-12T10:00:00+03:00"
         }"#,
         )?;
-        let payload = weather_payload(&weather, 0x78, 0x05, false, false, None)?;
+        let payload = weather_payload(&weather, 0x79, 0x05, false, false, None)?;
         let fields = fitness::fields(&payload)?;
         assert_eq!(find_tlv(&fields, 0x09), Some([254].as_slice()));
         assert_eq!(
@@ -5075,12 +5253,13 @@ mod tests {
             find_tlv(&fields, 0x0c).and_then(be_uint),
             Some(weather.observed_at.timestamp() as u32)
         );
+        assert_eq!(find_tlv(&fields, 0x0d), Some([0, 0, 0, 0].as_slice()));
         assert_eq!(
             weather_payload(&weather, 0x20, 0, false, false, None)?,
             [9, 1, 254]
         );
         let update = weather.observed_at.timestamp() + 10;
-        let payload = weather_payload(&weather, 0x78, 0x05, false, false, Some(update))?;
+        let payload = weather_payload(&weather, 0x79, 0x05, false, false, Some(update))?;
         assert_eq!(
             find_tlv(&fitness::fields(&payload)?, 0x0c).and_then(be_uint),
             Some(update as u32)
@@ -5088,15 +5267,115 @@ mod tests {
         let rich: weather::Observation = serde_json::from_str(
             r#"{
             "location":"Deneme", "current_c":18, "low_c":12, "high_c":22,
-            "condition":"clear", "observed_at":"2026-12-12T10:00:00+03:00",
-            "wind_kmh":20, "wind_deg":90, "pm25":14, "aqi":32
+            "condition":"clear", "weather_code":65, "observed_at":"2026-12-12T10:00:00+03:00",
+            "wind_kmh":20, "wind_deg":90, "pm25":14, "aqi":32, "uv_index":18
         }"#,
         )?;
-        let rich_payload = weather_payload(&rich, 0xff, 0x07, false, false, None)?;
+        let rich_payload = weather_payload(&rich, 0xff, 0x0f, true, false, None)?;
         let rich_fields = fitness::fields(&rich_payload)?;
-        assert_eq!(find_tlv(&rich_fields, 0x03).and_then(be_uint), Some(0x0204));
+        let cond = fitness::fields(find_tlv(&rich_fields, 0x81).context("missing 0x81")?)?;
+        assert_eq!(find_tlv(&cond, 0x02), Some([9].as_slice()));
+        assert_eq!(find_tlv(&cond, 0x03).and_then(be_uint), Some(0x0204));
+        assert_eq!(find_tlv(&rich_fields, 0x03), None);
         assert_eq!(find_tlv(&rich_fields, 0x04).and_then(be_uint), Some(14));
         assert_eq!(find_tlv(&rich_fields, 0x0b).and_then(be_uint), Some(32));
+        assert_eq!(find_tlv(&rich_fields, 0x0f), Some([15].as_slice()));
+        // Verify basic & 1 gates tag 02 with global fallback when extended == 0,
+        // and daily [low, high] clamps around current_c.
+        let clamped: weather::Observation = serde_json::from_str(
+            r#"{
+            "location":"Deneme", "current_c":12, "low_c":15, "high_c":10,
+            "condition":"rain", "weather_code":65, "observed_at":"2026-12-12T10:00:00+03:00"
+        }"#,
+        )?;
+        let clamped_payload = weather_payload(&clamped, 0x39, 0x00, false, false, None)?;
+        let clamped_fields = fitness::fields(&clamped_payload)?;
+        let clamped_cond =
+            fitness::fields(find_tlv(&clamped_fields, 0x81).context("missing 0x81")?)?;
+        assert_eq!(find_tlv(&clamped_cond, 0x02), Some([8].as_slice()));
+        assert_eq!(
+            find_tlv(&clamped_fields, 0x85),
+            Some([6, 1, 12, 7, 1, 12].as_slice())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn weather_tide_payload_orders_tides_before_station_and_clips_utf8() -> Result<()> {
+        assert_eq!(weather_tide_payload("Inland", &[]), [0x81, 0x00]);
+        let turns = vec![
+            weather::TideTurn {
+                timestamp: 7200,
+                high: true,
+                height_cm: 200,
+            },
+            weather::TideTurn {
+                timestamp: 21600,
+                high: false,
+                height_cm: -100,
+            },
+        ];
+        let payload = weather_tide_payload("Brighton", &turns);
+        let outer = fitness::fields(&payload)?;
+        let group = fitness::fields(find_tlv(&outer, 0x81).context("missing 0x81")?)?;
+        let station_children = fitness::fields(find_tlv(&group, 0x82).context("missing 0x82")?)?;
+        // CRITICAL: 0x84 (tides) MUST precede 0x03 (station name).
+        let tags: Vec<u8> = station_children.iter().map(|(tag, _)| *tag).collect();
+        assert_eq!(tags, [0x84, 0x03]);
+        assert_eq!(
+            find_tlv(&station_children, 0x03),
+            Some(b"Brighton".as_slice())
+        );
+        let entries = fitness::fields(find_tlv(&station_children, 0x84).context("missing 0x84")?)?;
+        assert_eq!(entries.len(), 2);
+        let first = fitness::fields(entries[0].1)?;
+        let second = fitness::fields(entries[1].1)?;
+        assert_eq!(find_tlv(&first, 0x06).and_then(be_uint), Some(7200));
+        assert_eq!(find_tlv(&first, 0x07), Some([2].as_slice()));
+        assert_eq!(find_tlv(&first, 0x08), Some([0x00, 0xC8].as_slice()));
+        assert_eq!(find_tlv(&second, 0x06).and_then(be_uint), Some(21600));
+        assert_eq!(find_tlv(&second, 0x07), Some([1].as_slice()));
+        assert_eq!(find_tlv(&second, 0x08), Some([0xFF, 0x9C].as_slice()));
+
+        // Multi-byte UTF-8 station name clips cleanly at <= 60 bytes on char boundary.
+        let long_name = "ğ".repeat(40);
+        let clipped = weather_tide_payload(&long_name, &turns);
+        let c_outer = fitness::fields(&clipped)?;
+        let c_group = fitness::fields(find_tlv(&c_outer, 0x81).context("missing 0x81")?)?;
+        let c_station = fitness::fields(find_tlv(&c_group, 0x82).context("missing 0x82")?)?;
+        let name_bytes = find_tlv(&c_station, 0x03).context("missing 0x03")?;
+        assert_eq!(name_bytes.len(), 60);
+        assert!(std::str::from_utf8(name_bytes).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn gps_payloads_and_weather_events_match_verified_protocol() -> Result<()> {
+        assert_eq!(
+            gps_config_payload(),
+            [1, 8, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1]
+        );
+        let loc = gps_location_payload(1_797_480_000, 48.65, -2.02);
+        let fields = fitness::fields(&loc)?;
+        assert_eq!(
+            find_tlv(&fields, 0x01).and_then(be_uint),
+            Some(1_797_480_000)
+        );
+        let lat_bytes: [u8; 8] = find_tlv(&fields, 0x02).context("missing lat")?.try_into()?;
+        let lon_bytes: [u8; 8] = find_tlv(&fields, 0x03).context("missing lon")?.try_into()?;
+        assert!((f64::from_le_bytes(lat_bytes) - 48.65).abs() < 1e-9);
+        assert!((f64::from_le_bytes(lon_bytes) - (-2.02)).abs() < 1e-9);
+
+        let mut req_code = Vec::new();
+        hichain::tlv(&mut req_code, 0x7f, &0x0001_86aau32.to_be_bytes());
+        assert_eq!(parse_weather_event(&req_code)?, WeatherEvent::Refresh);
+        assert_eq!(parse_weather_event(&[1, 1, 1])?, WeatherEvent::Refresh);
+        assert_eq!(parse_weather_event(&[1, 1, 2])?, WeatherEvent::Refresh);
+        assert_eq!(
+            parse_weather_event(&weather_ok_payload())?,
+            WeatherEvent::Ignore
+        );
+        assert_eq!(parse_weather_event(&[])?, WeatherEvent::Acknowledge);
         Ok(())
     }
 
@@ -5227,8 +5506,9 @@ mod tests {
         assert_eq!(find_tlv(&day, 0x15), Some([252].as_slice()));
         assert_eq!(find_tlv(&day, 0x16).and_then(be_uint), Some(1760068800));
         assert_eq!(find_tlv(&day, 0x17).and_then(be_uint), Some(1760108400));
-        assert_eq!(find_tlv(&day, 0x1a).and_then(be_uint), Some(1760050000));
-        assert_eq!(find_tlv(&day, 0x1b).and_then(be_uint), Some(1760090000));
+        // Sun/moon timestamps are aligned to exact minutes (docs/weather-protocol.md).
+        assert_eq!(find_tlv(&day, 0x1a).and_then(be_uint), Some(1760049960));
+        assert_eq!(find_tlv(&day, 0x1b).and_then(be_uint), Some(1760089980));
         assert_eq!(find_tlv(&day, 0x1e), Some([5].as_slice()));
         Ok(())
     }

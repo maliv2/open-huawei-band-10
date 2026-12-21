@@ -10,7 +10,7 @@ Connect your Huawei Band 10 to **Linux or iPhone** over Bluetooth. Each app work
 |---|---|---|
 | Download | Ubuntu 24.04 `.deb` or Linux x86_64 `.tar.gz` | iOS 16+ · `OpenBand10-v…-unsigned.ipa` |
 | First step | Pair in Linux Bluetooth settings, then choose **Band → Pair via HiChain**. | **Sign the IPA before installing.** Open the device card and tap **Find Band 10**. |
-| Platform features | Desktop panel, Apple Health XML import and encrypted backups | Outdoor GPS routes, location-based forecasts and coastal tides |
+| Platform features | Desktop panel, Apple Health XML import and encrypted backups | Outdoor GPS routes and location-based forecasts |
 | Instructions | [Linux setup and build guide](docs/linux.md) | [iPhone setup and signing](ios/README.md) |
 
 For a new pairing, enter your profile and confirm on the band. If the band already connects to your iPhone, use Wi-Fi to add Linux without pairing the band again.
@@ -19,7 +19,7 @@ For a new pairing, enter your profile and confirm on the band. If the band alrea
 
 - Review steps, distance, calories, sleep stages and workouts. Track heart rate, blood oxygen and stress over time.
 - Start a heart rate or stress measurement, set alarms and goals, and install compatible watch faces.
-- Send weather forecasts to the band, receive notifications and control music from your wrist. Availability depends on permissions and firmware.
+- Send weather forecasts, moon phases and coastal tides to the band, receive notifications and control music from your wrist. Availability depends on permissions and firmware.
 
 <p align="center">
   <img src="docs/today-en.png" width="520" alt="Linux Today screen with activity totals and a sleep timeline">

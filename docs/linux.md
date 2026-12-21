@@ -46,7 +46,7 @@ Open **Band** to edit alarms, set a step goal or adjust health tracking. Expand 
 | Weather | Watch faces |
 | :--- | :--- |
 | <img src="weather-en.png" width="340" alt="Expanded weather for İzmir showing 12 °C, wind and sunset"> | <img src="watchface-en.png" width="340" alt="Preview of the Gece watch face with the Install and activate button"> |
-| **Band → Weather → Choose city** sends your search or coordinates to [Open-Meteo](https://open-meteo.com/). Forecasts refresh at launch, on full sync and every 30 minutes while open. | After syncing, open **Watch faces → Choose .hwt…**. Select a trusted Band 10 file (194 × 368), review the preview and choose **Install & activate**. Keep the band nearby. |
+| **Band → Weather → Choose city** sends your search or coordinates to [Open-Meteo](https://open-meteo.com/) for forecasts, lunar data and coastal tides. Forecasts refresh at launch, on full sync and every 30 minutes while open. | After syncing, open **Watch faces → Choose .hwt…**. Select a trusted Band 10 file (194 × 368), review the preview and choose **Install & activate**. Keep the band nearby. |
 
 **Watch faces → Watch face store → Browse** opens a directory of external sites. [4PDA](https://4pda.to/forum/index.php?showtopic=1025248&st=560) hosts community files. [GoTo.WF](https://goto.wf/band6) uses Huawei Health for installation. [Amazfit Watch Faces](https://amazfitwatchfaces.com/h-band-6/fresh) and [HHBand6](https://t.me/s/HHBand6) list older Band 6 designs. Check Band 10 compatibility before installing. Some sites require an account or payment.
 
