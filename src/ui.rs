@@ -4425,6 +4425,43 @@ fn zone_key(band: &band::Band) -> String {
     format!("heart_rate_zones.{}", hex::encode(identity))
 }
 
+fn zone_custom_key(band: &band::Band) -> String {
+    let identity = openssl::sha::sha256(band.address.to_string().as_bytes());
+    format!("heart_rate_zones_custom.{}", hex::encode(identity))
+}
+
+fn age_based_zones(db: &rusqlite::Connection) -> band::HeartRateZonesConfig {
+    archive::preference(db, "profile.birth")
+        .ok()
+        .flatten()
+        .and_then(|s| chrono::NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok())
+        .and_then(|birth| chrono::Local::now().date_naive().years_since(birth))
+        .and_then(|years| u8::try_from(years).ok())
+        .filter(|&age| (5..=120).contains(&age))
+        .map(band::HeartRateZonesConfig::for_age)
+        .unwrap_or_default()
+}
+
+fn effective_heart_rate_zones(
+    db: &rusqlite::Connection,
+    band: &band::Band,
+) -> band::HeartRateZonesConfig {
+    let custom = archive::preference(db, &zone_custom_key(band))
+        .ok()
+        .flatten()
+        .is_some_and(|v| v == "on");
+    if custom
+        && let Some(saved) = archive::preference(db, &zone_key(band))
+            .ok()
+            .flatten()
+            .and_then(|json| serde_json::from_str::<band::HeartRateZonesConfig>(&json).ok())
+        && saved.validate().is_ok()
+    {
+        return saved;
+    }
+    age_based_zones(db)
+}
+
 fn render_heart_rate_zones(
     band: &band::Band,
     waiting: &Rc<Cell<bool>>,
@@ -4435,12 +4472,51 @@ fn render_heart_rate_zones(
         return;
     }
     let pref_key = zone_key(band);
-    let saved: band::HeartRateZonesConfig = archive_path()
+    let custom_key = zone_custom_key(band);
+    let (is_custom, saved) = archive_path()
         .ok()
         .and_then(|path| archive::open(&path).ok())
-        .and_then(|db| archive::preference(&db, &pref_key).ok().flatten())
-        .and_then(|json| serde_json::from_str(&json).ok())
-        .unwrap_or_default();
+        .map(|db| {
+            let custom = archive::preference(&db, &custom_key)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v == "on");
+            let cfg = effective_heart_rate_zones(&db, band);
+            (custom, cfg)
+        })
+        .unwrap_or_else(|| (false, band::HeartRateZonesConfig::default()));
+
+    let custom_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let custom_label = text(tr!("Edit manually", "Elle düzenle"));
+    custom_label.set_hexpand(true);
+    let custom_switch = gtk::Switch::new();
+    custom_switch.set_active(is_custom);
+    custom_switch.set_valign(gtk::Align::Center);
+    custom_row.append(&custom_label);
+    custom_row.append(&custom_switch);
+    container.append(&custom_row);
+
+    let summary = text(&tr_format!(
+        "Automatic from profile age · Warm-up {}–{}, Fat-burning {}–{}, Aerobic {}–{}, Anaerobic {}–{}, Extreme {}–{} bpm (sent on every sync).",
+        "Profil yaşına göre otomatik · Isınma {}–{}, Yağ yakımı {}–{}, Aerobik {}–{}, Anaerobik {}–{}, Maksimum {}–{} atım/dk (her eşitlemede gönderilir).",
+        saved.zone1,
+        saved.zone2.saturating_sub(1),
+        saved.zone2,
+        saved.zone3.saturating_sub(1),
+        saved.zone3,
+        saved.zone4.saturating_sub(1),
+        saved.zone4,
+        saved.zone5.saturating_sub(1),
+        saved.zone5,
+        saved.max_hr
+    ));
+    summary.add_css_class("dim-label");
+    summary.set_visible(!is_custom);
+    container.append(&summary);
+
+    let manual_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    manual_box.set_visible(is_custom);
+    container.append(&manual_box);
 
     let warn_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let warn_label = text(tr!("High heart rate warning", "Yüksek nabız uyarısı"));
@@ -4450,7 +4526,7 @@ fn render_heart_rate_zones(
     warn_switch.set_valign(gtk::Align::Center);
     warn_row.append(&warn_label);
     warn_row.append(&warn_switch);
-    container.append(&warn_row);
+    manual_box.append(&warn_row);
 
     let spin_row = |label: &str, value: u8, min: f64, max: f64| {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -4460,7 +4536,7 @@ fn render_heart_rate_zones(
         spin.set_value(f64::from(value));
         row.append(&title);
         row.append(&spin);
-        container.append(&row);
+        manual_box.append(&row);
         spin
     };
 
@@ -4520,6 +4596,45 @@ fn render_heart_rate_zones(
     send.add_css_class("suggested-action");
     let reset = gtk::Button::with_label(tr!("Reset to defaults", "Varsayılana sıfırla"));
     {
+        let manual_box = manual_box.clone();
+        let summary = summary.clone();
+        let reset = reset.clone();
+        let custom_key = custom_key.clone();
+        let warn_switch = warn_switch.clone();
+        let limit_spin = limit_spin.clone();
+        let z1_spin = z1_spin.clone();
+        let z2_spin = z2_spin.clone();
+        let z3_spin = z3_spin.clone();
+        let z4_spin = z4_spin.clone();
+        let z5_spin = z5_spin.clone();
+        let max_spin = max_spin.clone();
+        custom_switch.connect_active_notify(move |sw| {
+            let active = sw.is_active();
+            manual_box.set_visible(active);
+            reset.set_visible(active);
+            summary.set_visible(!active);
+            if !active {
+                let defaults = archive_path()
+                    .ok()
+                    .and_then(|path| archive::open(&path).ok())
+                    .map(|db| {
+                        let _ = archive::set_preference(&db, &custom_key, "off");
+                        age_based_zones(&db)
+                    })
+                    .unwrap_or_default();
+                warn_switch.set_active(defaults.warning_enabled);
+                limit_spin.set_value(f64::from(defaults.warning_limit));
+                z1_spin.set_value(f64::from(defaults.zone1));
+                z2_spin.set_value(f64::from(defaults.zone2));
+                z3_spin.set_value(f64::from(defaults.zone3));
+                z4_spin.set_value(f64::from(defaults.zone4));
+                z5_spin.set_value(f64::from(defaults.zone5));
+                max_spin.set_value(f64::from(defaults.max_hr));
+            }
+        });
+    }
+    reset.set_visible(is_custom);
+    {
         let warn_switch = warn_switch.clone();
         let limit_spin = limit_spin.clone();
         let z1_spin = z1_spin.clone();
@@ -4530,7 +4645,11 @@ fn render_heart_rate_zones(
         let max_spin = max_spin.clone();
         let feedback = feedback.clone();
         reset.connect_clicked(move |_| {
-            let defaults = band::HeartRateZonesConfig::default();
+            let defaults = archive_path()
+                .ok()
+                .and_then(|path| archive::open(&path).ok())
+                .map(|db| age_based_zones(&db))
+                .unwrap_or_default();
             warn_switch.set_active(defaults.warning_enabled);
             limit_spin.set_value(f64::from(defaults.warning_limit));
             z1_spin.set_value(f64::from(defaults.zone1));
@@ -4547,7 +4666,7 @@ fn render_heart_rate_zones(
     }
     let band = band.clone();
     let waiting = waiting.clone();
-    let extended = support.hr_zones_extended;
+    let transport = band::HeartRateZonesTransport::from_support(support);
     let feedback_click = feedback.clone();
     send.connect_clicked(move |button| {
         if waiting.replace(true) {
@@ -4573,22 +4692,29 @@ fn render_heart_rate_zones(
             "Sending heart rate zones…",
             "Nabız bölgeleri gönderiliyor…"
         ));
-        let (band, waiting, button, feedback, pref_key) = (
+        let (band, waiting, button, feedback, pref_key, custom_key, is_custom_now) = (
             band.clone(),
             waiting.clone(),
             button.clone(),
             feedback_click.clone(),
             pref_key.clone(),
+            custom_key.clone(),
+            custom_switch.is_active(),
         );
         glib::spawn_future_local(async move {
             let response = gio::spawn_blocking(move || -> Result<bool> {
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()?;
-                runtime.block_on(band::send_heart_rate_zones(band, config, extended))?;
+                runtime.block_on(band::send_heart_rate_zones(band, config, transport))?;
                 let saved = archive_path()
                     .and_then(|path| archive::open(&path))
                     .and_then(|db| {
+                        archive::set_preference(
+                            &db,
+                            &custom_key,
+                            if is_custom_now { "on" } else { "off" },
+                        )?;
                         let json = serde_json::to_string(&config)?;
                         archive::set_preference(&db, &pref_key, &json)
                     })
@@ -5061,25 +5187,57 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                     let reconnect = !band::connected() || band::session_expired();
                     let mut all = runtime.block_on(band::sync_all(band.clone(), weather))?;
                     all.warnings.extend(weather_error);
-                    if reconnect
-                        && all
-                            .features
-                            .as_ref()
-                            .is_some_and(|f| f.measurement_support.disconnect_alert)
+                    if let Some(support) = all.features.as_ref().map(|f| &f.measurement_support)
+                        && let Ok(db) = archive::open(&current.path)
                     {
-                        let setting = band::MeasurementSetting::DisconnectAlert;
-                        let key = measurement_key(&band, setting);
-                        let saved = archive::open(&current.path)
-                            .and_then(|db| archive::preference(&db, &key));
-                        if let Ok(Some(value)) = saved
-                            && value == "on"
-                            && let Err(err) =
-                                runtime.block_on(band::set_measurement_setting(band, setting, true))
-                        {
-                            all.warnings.push(tr_format!(
-                                "Could not reapply the disconnect alert. {err:#}",
-                                "Kopma uyarısı yenilenemedi. {err:#}"
-                            ));
+                        if support.hr_zones {
+                            let config = effective_heart_rate_zones(&db, &band);
+                            let transport = band::HeartRateZonesTransport::from_support(support);
+                            if let Err(err) = runtime.block_on(band::send_heart_rate_zones(
+                                band.clone(),
+                                config,
+                                transport,
+                            )) {
+                                all.warnings.push(tr_format!(
+                                    "Could not sync heart rate zones. {err:#}",
+                                    "Nabız bölgeleri eşitlenemedi. {err:#}"
+                                ));
+                            }
+                        }
+                        if reconnect {
+                            use band::MeasurementSetting::*;
+                            let saved_switches = [
+                                (TruSleep, support.trusleep),
+                                (AutoHeartRate, support.auto_hr),
+                                (AutoSpo2, support.auto_spo2),
+                                (AutoStress, support.auto_stress),
+                                (ActivityReminder, support.activity_reminder),
+                                (ActivateOnLift, support.activate_on_lift),
+                                (DoNotDisturb, support.dnd),
+                                (RotateWrist, support.rotate_wrist),
+                                (DisconnectAlert, support.disconnect_alert),
+                                (DndNotWorn, support.dnd_not_worn),
+                            ];
+                            for (setting, supported) in saved_switches {
+                                if !supported {
+                                    continue;
+                                }
+                                let key = measurement_key(&band, setting);
+                                if let Ok(Some(value)) = archive::preference(&db, &key)
+                                    && matches!(value.as_str(), "on" | "off")
+                                    && let Err(err) =
+                                        runtime.block_on(band::set_measurement_setting(
+                                            band.clone(),
+                                            setting,
+                                            value == "on",
+                                        ))
+                                {
+                                    all.warnings.push(tr_format!(
+                                        "Could not reapply saved band setting. {err:#}",
+                                        "Kayıtlı bileklik ayarı yenilenemedi. {err:#}"
+                                    ));
+                                }
+                            }
                         }
                     }
                     all

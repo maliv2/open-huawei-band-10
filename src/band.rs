@@ -470,6 +470,7 @@ pub struct MeasurementSupport {
     pub step_goal: bool,
     pub hr_zones: bool,
     pub hr_zones_extended: bool,
+    pub hr_zones_p2p: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -500,6 +501,21 @@ impl Default for HeartRateZonesConfig {
 }
 
 impl HeartRateZonesConfig {
+    pub fn for_age(age: u8) -> Self {
+        let max_hr = 220u8.saturating_sub(age).clamp(100, 220);
+        let pct = |p: u16| ((u16::from(max_hr) * p + 50) / 100) as u8;
+        Self {
+            warning_enabled: true,
+            warning_limit: max_hr,
+            zone1: pct(50),
+            zone2: pct(60),
+            zone3: pct(70),
+            zone4: pct(80),
+            zone5: pct(90),
+            max_hr,
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         ensure!(
             (100..=220).contains(&self.warning_limit),
@@ -522,6 +538,25 @@ impl HeartRateZonesConfig {
             )
         );
         Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeartRateZonesTransport {
+    P2pTrack,
+    Extended,
+    Simple,
+}
+
+impl HeartRateZonesTransport {
+    pub fn from_support(support: &MeasurementSupport) -> Self {
+        if support.hr_zones_p2p {
+            Self::P2pTrack
+        } else if support.hr_zones_extended {
+            Self::Extended
+        } else {
+            Self::Simple
+        }
     }
 }
 
@@ -636,7 +671,7 @@ enum SessionTask {
         info: bool,
         goal: bool,
     },
-    SetHeartRateZones(HeartRateZonesConfig, bool),
+    SetHeartRateZones(HeartRateZonesConfig, HeartRateZonesTransport),
     SetLanguage(&'static str, bool),
     SendWeather(weather::Observation),
     FindDevice {
@@ -869,13 +904,13 @@ pub async fn send_profile(band: Band, profile: UserProfile, info: bool, goal: bo
 pub async fn send_heart_rate_zones(
     band: Band,
     config: HeartRateZonesConfig,
-    extended: bool,
+    transport: HeartRateZonesTransport,
 ) -> Result<()> {
     config.validate()?;
     status_with_task(
         band,
         false,
-        SessionTask::SetHeartRateZones(config, extended),
+        SessionTask::SetHeartRateZones(config, transport),
     )
     .await?;
     Ok(())
@@ -1862,8 +1897,8 @@ async fn execute_task(
             send_profile_on_channel(channel, key, &profile, info, goal).await?;
             return Ok((None, None, Vec::new()));
         }
-        SessionTask::SetHeartRateZones(config, extended) => {
-            send_heart_rate_zones_on_channel(channel, key, &config, extended).await?;
+        SessionTask::SetHeartRateZones(config, transport) => {
+            send_heart_rate_zones_on_channel(channel, key, &config, transport).await?;
             return Ok((None, None, Vec::new()));
         }
         SessionTask::SetLanguage(locale, imperial) => {
@@ -2401,6 +2436,9 @@ async fn read_features_on_channel(channel: &mut Channel, key: &[u8]) -> Result<D
     let locale_cmds = supported_commands(channel, key, SVC_LOCALE, &[LOCALE_CMD_SET]).await;
     let heart = supported_commands(channel, key, 0x19, &[0x01]).await;
     features.live_heart_rate = heart.contains(&0x01);
+    let hr_zones_p2p = expand
+        .as_deref()
+        .is_some_and(|reply| extended_capability(reply, 0x36));
     features.measurement_support = MeasurementSupport {
         language: locale_cmds.contains(&LOCALE_CMD_SET),
         trusleep: fitness_cmds.contains(&0x16),
@@ -2426,8 +2464,9 @@ async fn read_features_on_channel(channel: &mut Channel, key: &[u8]) -> Result<D
             .as_deref()
             .is_some_and(|reply| extended_capability(reply, 0xb3)),
         step_goal: fitness_cmds.contains(&0x01),
-        hr_zones: fitness_cmds.contains(&0x21) || fitness_cmds.contains(&0x13),
+        hr_zones: hr_zones_p2p || fitness_cmds.contains(&0x21) || fitness_cmds.contains(&0x13),
         hr_zones_extended: fitness_cmds.contains(&0x21),
+        hr_zones_p2p,
     };
     if let Ok(alarms) = read_alarms_on_channel(channel, key).await {
         features.alarms_read = true;
@@ -3254,6 +3293,40 @@ async fn set_display_choice_on_channel(
     Ok(())
 }
 
+const DEFAULT_REST_HR: u8 = 60;
+const P2P_TRACK_MODULE: &str = "hw.unitedevice.track";
+const P2P_HEALTH_PACKAGE: &str = "hw.watch.health.p2p";
+const P2P_TRACK_HEADER_LEN: usize = 36;
+
+fn hrr_thresholds(max_hr: u8, rest_hr: u8) -> (u8, [u8; 5]) {
+    let rest = rest_hr.min(max_hr.saturating_sub(10));
+    let reserve = u16::from(max_hr.saturating_sub(rest));
+    let pct = |p: u16| (u16::from(rest) + (reserve * p + 50) / 100).min(219) as u8;
+    (rest, [pct(59), pct(74), pct(84), pct(88), pct(95)])
+}
+
+fn lthr_thresholds(max_hr: u8, rest_hr: u8) -> (u8, [u8; 5]) {
+    let rest = rest_hr.min(max_hr.saturating_sub(10));
+    let reserve = u16::from(max_hr.saturating_sub(rest));
+    let lthr = (u16::from(rest) + (reserve * 85 + 50) / 100).min(219) as u8;
+    let pct = |p: u16| ((u16::from(lthr) * p + 50) / 100).min(219) as u8;
+    (lthr, [pct(102), pct(97), pct(89), pct(80), pct(67)])
+}
+
+fn sport_shifted_zones(config: &HeartRateZonesConfig, correction: u8) -> [u8; 6] {
+    let z1 = config.zone1.saturating_sub(correction).max(40);
+    let z2 = config.zone2.saturating_sub(correction).max(z1 + 1);
+    let z3 = config.zone3.saturating_sub(correction).max(z2 + 1);
+    let z4 = config.zone4.saturating_sub(correction).max(z3 + 1);
+    let z5 = config.zone5.saturating_sub(correction).max(z4 + 1);
+    let max_hr = config
+        .max_hr
+        .saturating_sub(correction)
+        .max(z5 + 1)
+        .min(220);
+    [z1, z2, z3, z4, z5, max_hr]
+}
+
 fn heart_rate_zones_payload(config: &HeartRateZonesConfig, extended: bool) -> Result<Vec<u8>> {
     config.validate()?;
     let mut inner = Vec::new();
@@ -3267,20 +3340,122 @@ fn heart_rate_zones_payload(config: &HeartRateZonesConfig, extended: bool) -> Re
     hichain::tlv(&mut inner, 0x07, &[config.max_hr]);
     hichain::tlv(&mut inner, 0x0b, &[config.max_hr]);
     if extended {
+        let (rest, hrr) = hrr_thresholds(config.max_hr, DEFAULT_REST_HR);
+        for (i, &val) in hrr.iter().enumerate() {
+            hichain::tlv(&mut inner, 0x0d + i as u8, &[val]);
+        }
         // 0 = MHR calculation method
         hichain::tlv(&mut inner, 0x0a, &[0]);
+        hichain::tlv(&mut inner, 0x0c, &[rest]);
     }
     let mut req = Vec::new();
     hichain::tlv(&mut req, 0x81, &inner);
     Ok(req)
 }
 
+fn heart_rate_zones_p2p_data(config: &HeartRateZonesConfig, message_id: u32) -> Result<Vec<u8>> {
+    config.validate()?;
+    let mut tlv = Vec::new();
+    let warn_en = u8::from(config.warning_enabled);
+    let warn_limit = config.warning_limit;
+
+    // Upright (running / walking) MHR, HRR and LTHR
+    hichain::tlv(&mut tlv, 0x02, &[config.zone1]);
+    hichain::tlv(&mut tlv, 0x03, &[config.zone2]);
+    hichain::tlv(&mut tlv, 0x04, &[config.zone3]);
+    hichain::tlv(&mut tlv, 0x05, &[config.zone4]);
+    hichain::tlv(&mut tlv, 0x06, &[config.zone5]);
+    hichain::tlv(&mut tlv, 0x07, &[config.max_hr]);
+    hichain::tlv(&mut tlv, 0x08, &[warn_en]);
+    hichain::tlv(&mut tlv, 0x09, &[warn_limit]);
+    hichain::tlv(&mut tlv, 0x0a, &[0]); // MHR calculation method
+    hichain::tlv(&mut tlv, 0x0b, &[config.max_hr]);
+    let (rest, hrr) = hrr_thresholds(config.max_hr, DEFAULT_REST_HR);
+    hichain::tlv(&mut tlv, 0x0c, &[rest]);
+    for (i, &val) in hrr.iter().enumerate() {
+        hichain::tlv(&mut tlv, 0x0d + i as u8, &[val]);
+    }
+    let (lthr, lthr_zones) = lthr_thresholds(config.max_hr, DEFAULT_REST_HR);
+    hichain::tlv(&mut tlv, 0x3f, &[lthr]);
+    for (i, &val) in lthr_zones.iter().enumerate() {
+        hichain::tlv(&mut tlv, 0x40 + i as u8, &[val]);
+    }
+
+    // Sitting (cycling, -6), Swimming (-10), Other (-5)
+    for (correction, base_tag) in [(6u8, 0x12u8), (10u8, 0x21u8), (5u8, 0x30u8)] {
+        let zones = sport_shifted_zones(config, correction);
+        let (s_rest, s_hrr) = hrr_thresholds(zones[5], DEFAULT_REST_HR);
+        hichain::tlv(&mut tlv, base_tag, &[warn_en]);
+        hichain::tlv(&mut tlv, base_tag + 1, &[0]); // MHR method
+        hichain::tlv(&mut tlv, base_tag + 2, &[warn_limit]);
+        for (i, &val) in zones.iter().enumerate() {
+            hichain::tlv(&mut tlv, base_tag + 3 + i as u8, &[val]);
+        }
+        hichain::tlv(&mut tlv, base_tag + 9, &[s_rest]);
+        for (i, &val) in s_hrr.iter().enumerate() {
+            hichain::tlv(&mut tlv, base_tag + 10 + i as u8, &[val]);
+        }
+    }
+
+    let total_len = (P2P_TRACK_HEADER_LEN + tlv.len()) as u32;
+    let mut packet = Vec::with_capacity(total_len as usize);
+    packet.extend_from_slice(&2u32.to_le_bytes()); // session / type
+    packet.extend_from_slice(&1u32.to_le_bytes()); // version
+    packet.extend_from_slice(&total_len.to_le_bytes());
+    packet.extend_from_slice(&0u32.to_le_bytes());
+    packet.extend_from_slice(&message_id.to_le_bytes());
+    packet.extend_from_slice(&[0u8; 16]);
+    packet.extend_from_slice(&tlv);
+    Ok(packet)
+}
+
+fn heart_rate_zones_p2p_payload(config: &HeartRateZonesConfig, seq: u16) -> Result<Vec<u8>> {
+    let data = heart_rate_zones_p2p_data(config, u32::from(seq))?;
+    Ok(p2p_command_payload(
+        2,
+        seq,
+        P2P_TRACK_MODULE,
+        P2P_HEALTH_PACKAGE,
+        Some("UniteDeviceManagement"),
+        Some("SystemApp"),
+        Some(&data),
+        None,
+    ))
+}
+
 async fn send_heart_rate_zones_on_channel(
     channel: &mut Channel,
     key: &[u8],
     config: &HeartRateZonesConfig,
-    extended: bool,
+    transport: HeartRateZonesTransport,
 ) -> Result<()> {
+    if transport == HeartRateZonesTransport::P2pTrack {
+        let seq = 1u16;
+        let req = heart_rate_zones_p2p_payload(config, seq)?;
+        channel
+            .send(encrypted_packet(key, SVC_P2P, P2P_CMD, &req)?)
+            .await?;
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while Instant::now() < deadline {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            let Some(msg) = recv_p2p(channel, key, rem).await? else {
+                break;
+            };
+            if msg.seq == seq && msg.cmd == 3 {
+                let code = msg.code & 0xff;
+                ensure!(
+                    code == 0xca,
+                    tr_format!(
+                        "Band rejected heart rate zone settings (P2P 0x{code:02X}).",
+                        "Bileklik nabız bölgesi ayarlarını reddetti (P2P 0x{code:02X})."
+                    )
+                );
+                return Ok(());
+            }
+        }
+        return Ok(());
+    }
+    let extended = transport == HeartRateZonesTransport::Extended;
     let command = if extended { 0x21 } else { 0x13 };
     let req = heart_rate_zones_payload(config, extended)?;
     let plain = exchange_decrypted(channel, key, 0x07, command, &req).await?;
@@ -5499,6 +5674,45 @@ mod tests {
         assert_eq!(find_tlv(&inner, 0x06), Some([171].as_slice()));
         assert_eq!(find_tlv(&inner, 0x07), Some([190].as_slice()));
         assert_eq!(find_tlv(&inner, 0x0a), Some([0].as_slice()));
+        assert_eq!(find_tlv(&inner, 0x0c), Some([60].as_slice()));
+        assert_eq!(find_tlv(&inner, 0x0d), Some([137].as_slice()));
+        assert_eq!(find_tlv(&inner, 0x11), Some([184].as_slice()));
+
+        let age30 = HeartRateZonesConfig::for_age(30);
+        assert_eq!(age30.max_hr, 190);
+        assert_eq!(age30.zone1, 95);
+        assert_eq!(age30.zone5, 171);
+
+        let p2p = heart_rate_zones_p2p_payload(&age30, 1)?;
+        let p2p_fields = fitness::fields(&p2p)?;
+        assert_eq!(find_tlv(&p2p_fields, 0x01), Some([2].as_slice()));
+        assert_eq!(find_tlv(&p2p_fields, 0x02), Some([0, 1].as_slice()));
+        assert_eq!(
+            find_tlv(&p2p_fields, 0x03),
+            Some(b"hw.unitedevice.track".as_slice())
+        );
+        assert_eq!(
+            find_tlv(&p2p_fields, 0x04),
+            Some(b"hw.watch.health.p2p".as_slice())
+        );
+        assert_eq!(
+            find_tlv(&p2p_fields, 0x05),
+            Some(b"UniteDeviceManagement".as_slice())
+        );
+        assert_eq!(find_tlv(&p2p_fields, 0x06), Some(b"SystemApp".as_slice()));
+        let track_data = find_tlv(&p2p_fields, 0x07).context("missing P2P data")?;
+        assert!(track_data.len() > P2P_TRACK_HEADER_LEN);
+        assert_eq!(&track_data[0..4], &2u32.to_le_bytes());
+        assert_eq!(&track_data[4..8], &1u32.to_le_bytes());
+        assert_eq!(&track_data[8..12], &(track_data.len() as u32).to_le_bytes());
+        let zones_tlv = fitness::fields(&track_data[P2P_TRACK_HEADER_LEN..])?;
+        assert_eq!(find_tlv(&zones_tlv, 0x02), Some([95].as_slice()));
+        assert_eq!(find_tlv(&zones_tlv, 0x07), Some([190].as_slice()));
+        assert_eq!(find_tlv(&zones_tlv, 0x0c), Some([60].as_slice()));
+        assert_eq!(find_tlv(&zones_tlv, 0x1a), Some([184].as_slice())); // sitting max - 6
+        assert_eq!(find_tlv(&zones_tlv, 0x29), Some([180].as_slice())); // swimming max - 10
+        assert_eq!(find_tlv(&zones_tlv, 0x38), Some([185].as_slice())); // other max - 5
+        assert!(find_tlv(&zones_tlv, 0x3f).is_some()); // LTHR threshold
 
         let invalid = HeartRateZonesConfig {
             zone3: 160,
@@ -5506,6 +5720,7 @@ mod tests {
             ..config
         };
         assert!(heart_rate_zones_payload(&invalid, false).is_err());
+        assert!(heart_rate_zones_p2p_payload(&invalid, 1).is_err());
         Ok(())
     }
 

@@ -301,7 +301,7 @@ async fn restore(b: Band, path: PathBuf, keep_profile: bool) -> Result<String> {
                 && band::send_heart_rate_zones(
                     b.clone(),
                     serde_json::from_str(zones)?,
-                    s.hr_zones_extended,
+                    band::HeartRateZonesTransport::from_support(s),
                 )
                 .await
                 .is_ok(),

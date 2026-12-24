@@ -963,19 +963,135 @@ struct BandProfile: Codable, Equatable {
 
 struct Zones: Codable {
   var limits: Bytes = [95, 114, 133, 152, 171, 190]
-  var warning = false
+  var warning = true
   var threshold: UInt8 = 180
+  static let defaultRestHR: UInt8 = 60
+
+  static func forAge(_ age: Int) -> Zones {
+    let clampedAge = min(max(age, 5), 120)
+    let maxHR = UInt8(min(max(220 - clampedAge, 100), 220))
+    func pct(_ p: Int) -> UInt8 { UInt8((Int(maxHR) * p + 50) / 100) }
+    return Zones(
+      limits: [pct(50), pct(60), pct(70), pct(80), pct(90), maxHR],
+      warning: true,
+      threshold: maxHR)
+  }
+
+  static func supportsP2PTrack(_ capabilities: Bytes) -> Bool {
+    capabilities.indices.contains(6) && (capabilities[6] & 0x40) != 0
+  }
+
+  static func saved(for id: String?) -> Zones? {
+    guard let id, let data = UserDefaults.standard.data(forKey: "zones." + id),
+      let config = try? JSONDecoder().decode(Zones.self, from: data), config.valid
+    else { return nil }
+    return config
+  }
+
+  static func isCustom(for id: String?) -> Bool {
+    guard let id else { return false }
+    return UserDefaults.standard.bool(forKey: "zonesCustom." + id)
+  }
+
+  @MainActor static func ageFromProfile(for id: String?) -> Int? {
+    let profile = id.flatMap {
+      try? BandProfile.loadPreferred(
+        for: $0, fallbackID: UserDefaults.standard.string(forKey: "band"))
+    } ?? (try? BandProfile.loadLocal())
+    guard let profile else { return nil }
+    let cal = Calendar(identifier: .gregorian)
+    let years = cal.dateComponents(
+      [.year], from: cal.startOfDay(for: profile.birth), to: cal.startOfDay(for: Date())
+    ).year
+    guard let years, (5...120).contains(years) else { return nil }
+    return years
+  }
+
+  @MainActor static func effective(for id: String?) -> Zones {
+    if isCustom(for: id), let saved = saved(for: id) { return saved }
+    if let age = ageFromProfile(for: id) { return forAge(age) }
+    return Zones()
+  }
+
   var valid: Bool {
     limits.count == 6 && limits[0] >= 40 && limits[5] <= 220
       && zip(limits, limits.dropFirst()).allSatisfy { $0 < $1 } && (100...220).contains(threshold)
   }
+
+  private static func hrrThresholds(maxHR: UInt8, restHR: UInt8) -> (UInt8, [UInt8]) {
+    let rest = min(restHR, maxHR > 10 ? maxHR - 10 : 0)
+    let reserve = Int(maxHR) - Int(rest)
+    func pct(_ p: Int) -> UInt8 { UInt8(min(219, Int(rest) + (reserve * p + 50) / 100)) }
+    return (rest, [pct(59), pct(74), pct(84), pct(88), pct(95)])
+  }
+
+  private static func lthrThresholds(maxHR: UInt8, restHR: UInt8) -> (UInt8, [UInt8]) {
+    let rest = min(restHR, maxHR > 10 ? maxHR - 10 : 0)
+    let reserve = Int(maxHR) - Int(rest)
+    let lthr = min(219, Int(rest) + (reserve * 85 + 50) / 100)
+    func pct(_ p: Int) -> UInt8 { UInt8(min(219, (lthr * p + 50) / 100)) }
+    return (UInt8(lthr), [pct(102), pct(97), pct(89), pct(80), pct(67)])
+  }
+
+  private func sportShifted(_ correction: UInt8) -> [UInt8] {
+    var out = [UInt8]()
+    for (i, v) in limits.enumerated() {
+      let shifted = v > correction ? v - correction : 0
+      let floorVal: UInt8 = i == 0 ? 40 : out[i - 1] + 1
+      let ceilingVal: UInt8 = i == 5 ? 220 : 219
+      out.append(min(ceilingVal, max(floorVal, shifted)))
+    }
+    return out
+  }
+
   func payload(extended: Bool) throws -> Bytes {
     guard valid else { throw BandError.packet }
     var f: Bytes = [8, 1, warning ? 1 : 0, 9, 1, threshold]
     for (i, n) in limits.enumerated() { f += [UInt8(i + 2), 1, n] }
     f += [11, 1, limits[5]]
-    if extended { f += [10, 1, 0] }
+    if extended {
+      let (rest, hrr) = Self.hrrThresholds(maxHR: limits[5], restHR: Self.defaultRestHR)
+      for (i, n) in hrr.enumerated() { f += [UInt8(0x0d + i), 1, n] }
+      f += [10, 1, 0, 12, 1, rest]
+    }
     return Wire.tlv(129, f)
+  }
+
+  func p2pTrackData(messageID: UInt32 = 1) throws -> Bytes {
+    guard valid else { throw BandError.packet }
+    var tlv = Bytes()
+    let warnEn: UInt8 = warning ? 1 : 0
+    for (i, n) in limits.enumerated() { tlv += [UInt8(i + 2), 1, n] }
+    tlv += [0x08, 1, warnEn, 0x09, 1, threshold, 0x0a, 1, 0, 0x0b, 1, limits[5]]
+    let (rest, hrr) = Self.hrrThresholds(maxHR: limits[5], restHR: Self.defaultRestHR)
+    tlv += [0x0c, 1, rest]
+    for (i, n) in hrr.enumerated() { tlv += [UInt8(0x0d + i), 1, n] }
+    let (lthr, lthrZones) = Self.lthrThresholds(maxHR: limits[5], restHR: Self.defaultRestHR)
+    tlv += [0x3f, 1, lthr]
+    for (i, n) in lthrZones.enumerated() { tlv += [UInt8(0x40 + i), 1, n] }
+    for (correction, base) in [(UInt8(6), UInt8(0x12)), (UInt8(10), UInt8(0x21)), (UInt8(5), UInt8(0x30))] {
+      let shifted = sportShifted(correction)
+      let (sRest, sHrr) = Self.hrrThresholds(maxHR: shifted[5], restHR: Self.defaultRestHR)
+      tlv += [base, 1, warnEn, base + 1, 1, 0, base + 2, 1, threshold]
+      for (i, n) in shifted.enumerated() { tlv += [base + 3 + UInt8(i), 1, n] }
+      tlv += [base + 9, 1, sRest]
+      for (i, n) in sHrr.enumerated() { tlv += [base + 10 + UInt8(i), 1, n] }
+    }
+    func le32(_ v: UInt32) -> Bytes {
+      [UInt8(v & 0xff), UInt8((v >> 8) & 0xff), UInt8((v >> 16) & 0xff), UInt8((v >> 24) & 0xff)]
+    }
+    let total = UInt32(36 + tlv.count)
+    return le32(2) + le32(1) + le32(total) + le32(0) + le32(messageID) + Bytes(repeating: 0, count: 16) + tlv
+  }
+
+  func p2pTrackPayload(seq: UInt16 = 1) throws -> Bytes {
+    let data = try p2pTrackData(messageID: UInt32(seq))
+    return [1, 1, 2, 2, 2, UInt8(seq >> 8), UInt8(seq & 0xff)]
+      + Wire.tlv(3, Bytes("hw.unitedevice.track".utf8))
+      + Wire.tlv(4, Bytes("hw.watch.health.p2p".utf8))
+      + Wire.tlv(5, Bytes("UniteDeviceManagement".utf8))
+      + Wire.tlv(6, Bytes("SystemApp".utf8))
+      + Wire.tlv(7, data)
   }
 }
 

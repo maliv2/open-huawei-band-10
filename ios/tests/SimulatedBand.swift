@@ -23,7 +23,9 @@ extension Metric { func display(_ n: Int) -> String { String(n) } }
   var weatherPacketDetails = ""
   var weatherCommands: Set<UInt8>?
   var wristSupported: Bool?
+  var needsPreferenceSync = false
   var ready = true
+  func checkSchedule() {}
   var congested = false
   var working = false
   var progress = ""

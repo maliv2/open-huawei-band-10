@@ -36,6 +36,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   @Published var wristSupported: Bool?
   private var schedule = ConnectionSchedule()
   private(set) var pendingSync = false
+  var needsPreferenceSync = true
   func checkSchedule() {
     guard confirmed, !needsSetup else { return }
     if let (target, profile) = pairingProfile {
@@ -53,10 +54,17 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       requestBandWeather()
     }
     // A short background window may end before a full archive read finishes.
-    guard pendingSync, canSync,
-      UIApplication.shared.applicationState == .active || !weatherBusy else { return }
-    pendingSync = false
-    sync()
+    if pendingSync, canSync,
+      UIApplication.shared.applicationState == .active || !weatherBusy
+    {
+      pendingSync = false
+      sync()
+      return
+    }
+    if needsPreferenceSync, canSync {
+      needsPreferenceSync = false
+      syncSavedPreferences()
+    }
   }
   func openInventory(_ scope: OperationContext) async {
     guard let source = preferenceID else { return }
@@ -258,6 +266,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     interrupt()
     schedule.disconnect()
     pendingSync = false
+    needsPreferenceSync = true
     RefreshDelegate.schedule(nil)
     wristSupported = nil
     faces = []

@@ -1,7 +1,7 @@
 import Foundation
 
 enum OperationContext: Equatable {
-  case device, sync, measurement, alarms, faces, weather, display, notification, profile,
+  case device, sync, measurement, alarms, faces, weather, display, notification, profile, zones,
     backup, clock, find
   case setting(String, Bool)
   func requestedValue(for id: String) -> Bool? {
@@ -447,7 +447,66 @@ struct BandSetting: Identifiable {
         try job.ensureActive()
         self.wristSupported = flags?.contains(26)
       }
+      if let id = self.preferenceID {
+        try job.ensureActive()
+        if self.needsPreferenceSync {
+          self.needsPreferenceSync = false
+          try await self.reapplySavedPreferences(using: job, id: id)
+        }
+        try job.ensureActive()
+        try? await self.sendZones(Zones.effective(for: id), using: job, id: id, custom: nil)
+      }
       return label("Read", "Okunan") + " · \(total)"
+    }
+  }
+
+  func syncSavedPreferences() {
+    guard let id = self.preferenceID else { return }
+    run(context: .device) { job in
+      try await self.reapplySavedPreferences(using: job, id: id)
+      try job.ensureActive()
+      try? await self.sendZones(Zones.effective(for: id), using: job, id: id, custom: nil)
+      Task { @MainActor in self.checkSchedule() }
+      return label("Settings synced", "Ayarlar eşitlendi")
+    }
+  }
+
+  private func reapplySavedPreferences(using job: BandSync, id: String) async throws {
+    let defaults = UserDefaults.standard
+    for item in BandSetting.all where item.service != 55 && item.command != 12 {
+      guard let on = defaults.object(forKey: "setting." + id + "." + item.id) as? Bool else {
+        continue
+      }
+      try job.ensureActive()
+      do {
+        try await job.require(item.service, [item.command])
+        _ = try await job.ask(item.service, item.command, item.data(on))
+      } catch {
+        try job.ensureActive()
+      }
+    }
+    for alert in MonitorAlert.allCases {
+      guard let value = defaults.object(forKey: "alert.\(id).\(alert.rawValue)") as? Int else {
+        continue
+      }
+      try job.ensureActive()
+      do {
+        let data = try alert.payload(value)
+        try await job.require(7, [alert.rawValue])
+        _ = try await job.ask(7, alert.rawValue, data)
+      } catch {
+        try job.ensureActive()
+      }
+    }
+    if let goal = defaults.object(forKey: "goal." + id) as? Int, (500...50000).contains(goal) {
+      try job.ensureActive()
+      do {
+        try await job.require(7, [1])
+        let field: Bytes = [3, 1, 1, 4, 1, 0] + Wire.tlv(5, Wire.big(UInt32(goal)))
+        _ = try await job.ask(7, 1, Wire.tlv(129, Wire.tlv(130, field)))
+      } catch {
+        try job.ensureActive()
+      }
     }
   }
 
@@ -541,6 +600,12 @@ extension DirectBand {
       if service == 7 && command == 2, let id = self.preferenceID,
         Wire.integer(reply[127]) == 100000 {
         UserDefaults.standard.set(true, forKey: "profileSent." + id)
+        if !Zones.isCustom(for: id), let age = (try? Wire.fields(payload))?[3]?.first {
+          let defaults = Zones.forAge(Int(age))
+          if (try? await self.sendZones(defaults, using: job, id: id, custom: false)) != nil {
+            return label("Profile and heart rate zones synced", "Profil ve nabız bölgeleri eşitlendi")
+          }
+        }
       }
       if service == 7 && command == 1, let id = self.preferenceID {
         let block = try Wire.fields(payload)
@@ -552,6 +617,38 @@ extension DirectBand {
       return label("Confirmed by band", "Bileklik onayladı")
     }
   }
+  func sendZones(_ zones: Zones, using job: BandSync, id: String?, custom: Bool? = nil) async throws {
+    if Zones.supportsP2PTrack(deviceCapabilities) {
+      let reply = try await job.ask(52, 1, try zones.p2pTrackPayload())
+      if reply[1] == [3] {
+        let code = Wire.integer(reply[8]) ?? 0
+        guard (code & 0xff) == 0xca else { throw SyncFailure.declined(code) }
+      }
+    } else {
+      let commands = try await job.commands(7, [19, 33])
+      let ext = commands.contains(33)
+      guard ext || commands.contains(19) else { throw BandError.unsupported }
+      let reply = try await job.ask(7, ext ? 33 : 19, try zones.payload(extended: ext))
+      guard reply.isEmpty || Wire.integer(reply[127]) == 100000 else { throw BandError.packet }
+    }
+    if let id {
+      if let custom {
+        UserDefaults.standard.set(custom, forKey: "zonesCustom." + id)
+      }
+      if custom != false, let encoded = try? JSONEncoder().encode(zones) {
+        UserDefaults.standard.set(encoded, forKey: "zones." + id)
+      }
+    }
+    UserDefaults.standard.set(Data(zones.limits), forKey: "zoneLimits")
+  }
+
+  func applyZones(_ zones: Zones, custom: Bool) {
+    run(context: .zones) { job in
+      try await self.sendZones(zones, using: job, id: self.preferenceID, custom: custom)
+      return label("Heart rate zones updated", "Nabız bölgeleri güncellendi")
+    }
+  }
+
   func changeAlarm(_ change: BandAlarm? = nil, delete: Bool = false) {
     let previous = alarms
     run(context: .alarms) { job in

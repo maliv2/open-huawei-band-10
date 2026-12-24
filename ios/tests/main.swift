@@ -566,9 +566,43 @@ do {
   check((try? transfer.handle(255, [1: [51], 2: transfer.version])) == nil)
   check(try transfer.handle(255, [1: transfer.name, 2: transfer.version]).count == 1)
   var zones = Zones()
-  check(try Wire.fields(Wire.fields(zones.payload(extended: true))[129]!)[10] == [0])
+  let extInner = try Wire.fields(Wire.fields(zones.payload(extended: true))[129]!)
+  check(extInner[10] == [0] && extInner[12] == [60] && extInner[13] == [137] && extInner[17] == [184])
+  let age30 = Zones.forAge(30)
+  check(age30.limits == [95, 114, 133, 152, 171, 190] && age30.threshold == 190)
+  var trackCaps = Bytes(repeating: 0, count: 8)
+  check(!Zones.supportsP2PTrack(trackCaps))
+  trackCaps[6] = 0x40
+  check(Zones.supportsP2PTrack(trackCaps))
+  let p2pFields = try Wire.fields(age30.p2pTrackPayload())
+  check(p2pFields[1] == [2] && p2pFields[2] == [0, 1])
+  check(p2pFields[3] == Bytes("hw.unitedevice.track".utf8))
+  check(p2pFields[4] == Bytes("hw.watch.health.p2p".utf8))
+  check(p2pFields[5] == Bytes("UniteDeviceManagement".utf8))
+  check(p2pFields[6] == Bytes("SystemApp".utf8))
+  let trackData = p2pFields[7] ?? []
+  check(trackData.count > 36 && Array(trackData[0..<8]) == [2, 0, 0, 0, 1, 0, 0, 0])
+  let trackTlv = try Wire.fields(Array(trackData.dropFirst(36)))
+  check(trackTlv[2] == [95] && trackTlv[7] == [190] && trackTlv[12] == [60])
+  check(trackTlv[0x1a] == [184] && trackTlv[0x29] == [180] && trackTlv[0x38] == [185] && trackTlv[0x3f] != nil)
   zones.limits[1] = 40
   check((try? zones.payload(extended: false)) == nil)
+  check((try? zones.p2pTrackPayload()) == nil)
+  do {
+    let zid = "zones-test-\(UUID().uuidString)"
+    defer {
+      UserDefaults.standard.removeObject(forKey: "zones." + zid)
+      UserDefaults.standard.removeObject(forKey: "zonesCustom." + zid)
+    }
+    var customZones = Zones(limits: [80, 100, 120, 140, 160, 185], warning: true, threshold: 175)
+    UserDefaults.standard.set(try JSONEncoder().encode(customZones), forKey: "zones." + zid)
+    UserDefaults.standard.set(false, forKey: "zonesCustom." + zid)
+    check(Zones.effective(for: zid).limits != customZones.limits)
+    UserDefaults.standard.set(true, forKey: "zonesCustom." + zid)
+    check(Zones.effective(for: zid).limits == customZones.limits)
+    customZones.limits[0] = 85
+    check(customZones.valid)
+  }
   check(Find.phone(11, [1: [1]]) == true && Find.phone(11, [1: [0]]) == false)
   check(try Find.phone(55, Wire.fields(Find.payload(true))) == nil)
   let dictionary =

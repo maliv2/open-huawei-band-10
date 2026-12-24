@@ -309,11 +309,102 @@ extension Zones {
       label("Anaerobic", "Anaerobik"), label("Extreme", "Ekstrem"),
     ]
   }
-  static func saved(for id: String?) -> Zones? {
-    guard let id, let data = UserDefaults.standard.data(forKey: "zones." + id),
-      let config = try? JSONDecoder().decode(Zones.self, from: data), config.valid
-    else { return nil }
-    return config
+}
+
+struct ZonesScreen: View {
+  @ObservedObject var band: DirectBand
+  @State private var custom = false
+  @State private var zones = Zones()
+  @State private var confirm = false
+  private var profileID: String? {
+    band.preferenceID ?? UserDefaults.standard.string(forKey: "band")
+  }
+
+  private func zoneRange(_ i: Int) -> String {
+    i < 5
+      ? "\(zones.limits[i])–\(max(Int(zones.limits[i]), Int(zones.limits[i + 1]) - (i == 4 ? 0 : 1))) bpm"
+      : "\(zones.limits[i]) bpm"
+  }
+
+  var body: some View {
+    Form {
+      OperationStatus(band: band, scope: .zones)
+      Section {
+        Toggle(label("Edit manually", "Elle düzenle"), isOn: $custom)
+          .onChange(of: custom) { enabled in
+            if !enabled {
+              zones = Zones.forAge(Zones.ageFromProfile(for: profileID) ?? 30)
+              if let id = profileID {
+                UserDefaults.standard.set(false, forKey: "zonesCustom." + id)
+              }
+            }
+          }
+      } footer: {
+        Text(label(
+          "By default, zones are calculated from your profile age and sent automatically on every sync. Enable manual editing to customize thresholds.",
+          "Varsayılan olarak bölgeler profil yaşına göre hesaplanır ve her eşitlemede otomatik gönderilir. Sınırları değiştirmek için elle düzenlemeyi aç."
+        ))
+      }
+      if custom {
+        Section(label("High heart rate warning", "Yüksek nabız uyarısı")) {
+          Toggle(label("Warning enabled", "Uyarı açık"), isOn: $zones.warning)
+          Stepper(
+            label("Threshold", "Eşik") + " · \(zones.threshold) bpm",
+            value: $zones.threshold, in: 100...220
+          ).disabled(!zones.warning)
+        }
+        Section(label("Workout zones", "Antrenman bölgeleri")) {
+          ForEach(0..<6, id: \.self) { i in
+            let title = i == 5 ? label("Maximum", "Maksimum") : Zones.names[i]
+            Stepper(value: $zones.limits[i], in: 40...220) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(zoneRange(i)).font(.caption).foregroundStyle(.secondary)
+              }
+            }
+          }
+          if !zones.valid {
+            Text(label("Values must increase in order (40 ≤ Z1 < Z2 < Z3 < Z4 < Z5 < Max ≤ 220).",
+                       "Değerler artan sırada olmalı (40 ≤ B1 < B2 < B3 < B4 < B5 < Maks ≤ 220)."))
+              .font(.footnote).foregroundStyle(.red)
+          }
+        }
+        Section {
+          Button(label("Calculate from profile age", "Profil yaşına göre hesapla")) {
+            zones = Zones.forAge(Zones.ageFromProfile(for: profileID) ?? 30)
+          }
+          Button(label("Send to band", "Bilekliğe gönder")) { confirm = true }
+            .disabled(!band.canSync || !zones.valid)
+            .confirmationDialog(
+              label("Send heart rate zones to the band?", "Nabız bölgeleri bilekliğe gönderilsin mi?"),
+              isPresented: $confirm, titleVisibility: .visible
+            ) {
+              Button(label("Send", "Gönder")) { band.applyZones(zones, custom: true) }
+            }
+        }
+      } else {
+        Section(label("Automatic zones", "Otomatik bölgeler")) {
+          LabeledContent(
+            label("High heart rate warning", "Yüksek nabız uyarısı"),
+            value: "\(zones.threshold) bpm")
+          ForEach(0..<6, id: \.self) { i in
+            LabeledContent(
+              i == 5 ? label("Maximum", "Maksimum") : Zones.names[i],
+              value: zoneRange(i))
+          }
+        }
+        Section {
+          Button(label("Send to band now", "Şimdi bilekliğe gönder")) {
+            band.applyZones(zones, custom: false)
+          }.disabled(!band.canSync || !zones.valid)
+        }
+      }
+    }
+    .navigationTitle(label("Heart rate zones", "Nabız bölgeleri"))
+    .task(id: profileID) {
+      custom = Zones.isCustom(for: profileID)
+      zones = Zones.effective(for: profileID)
+    }
   }
 }
 
@@ -444,15 +535,7 @@ struct DeviceBackupView: View {
       }
       if let zones = snapshot.zones {
         do {
-          let commands = try await job.commands(7, [19, 33])
-          let ext = commands.contains(33)
-          guard ext || commands.contains(19),
-            try await job.ask(7, ext ? 33 : 19, zones.payload(extended: ext))[127] != nil
-          else { throw BandError.packet }
-          if let id = band.preferenceID {
-            UserDefaults.standard.set(try JSONEncoder().encode(zones), forKey: "zones." + id)
-          }
-          UserDefaults.standard.set(Data(zones.limits), forKey: "zoneLimits")
+          try await band.sendZones(zones, using: job, id: band.preferenceID, custom: true)
         } catch { failed.append(label("Zones", "Bölgeler")) }
       }
       if let name = snapshot.face {

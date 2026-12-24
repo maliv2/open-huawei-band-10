@@ -644,7 +644,7 @@ struct WorkoutDetail: View {
       }
       WorkoutMetrics(
         row: row, readings: readings,
-        saved: Zones.saved(for: band.preferenceID ?? UserDefaults.standard.string(forKey: "band")))
+        saved: Zones.effective(for: band.preferenceID ?? UserDefaults.standard.string(forKey: "band")))
     }.navigationTitle(row.workoutName)
   }
 }
@@ -777,6 +777,11 @@ struct DeviceTools: View {
         ProfileScreen(band: band)
       } label: {
         item(label("Profile and goals", "Profil ve hedefler"), "person.fill", .teal)
+      }
+      NavigationLink {
+        ZonesScreen(band: band)
+      } label: {
+        item(label("Heart rate zones", "Nabız bölgeleri"), "heart.fill", .pink)
       }
     }
     settings(label("Health monitoring", "Sağlık takibi"), health: true)
