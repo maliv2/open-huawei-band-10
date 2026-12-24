@@ -2,20 +2,20 @@
 
 **English** · [Türkçe](README.tr.md) · [Download the latest release](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
-Connect your Huawei Band 10 to **Linux or iPhone** over Bluetooth. Each app works on its own, keeps your history on your device and needs no Huawei account. If you use both, you can sync them over Wi-Fi.
+Connect your Huawei Band 10 to **Linux, iPhone or Android** over Bluetooth. Each app works on its own, keeps your history on your device and needs no Huawei account. If you use Linux alongside your phone, you can sync them over Wi-Fi.
 
 ## Choose your app
 
-| | Huawei Band Linux | Open Band 10 for iPhone |
-|---|---|---|
-| Download | Ubuntu 24.04 `.deb` or Linux x86_64 `.tar.gz` | iOS 16+ · `OpenBand10-v…-unsigned.ipa` |
-| First step | Pair in Linux Bluetooth settings, then choose **Band → Pair via HiChain**. | **Sign the IPA before installing.** Open the device card and tap **Find Band 10**. |
-| Platform features | Desktop panel, Apple Health XML import and encrypted backups | Outdoor GPS routes and location-based forecasts |
-| Instructions | [Linux setup and build guide](docs/linux.md) | [iPhone setup and signing](ios/README.md) |
+| | Huawei Band Linux | Open Band 10 for iPhone | Open Band 10 for Android |
+|---|---|---|---|
+| Download | Ubuntu 24.04 `.deb` or Linux x86_64 `.tar.gz` | iOS 16+ · `OpenBand10-v…-unsigned.ipa` | Android 8.0+ · `OpenBand10-v….apk` |
+| First step | Pair in Linux Bluetooth settings, then choose **Band → Pair via HiChain**. | **Sign the IPA before installing.** Open the device card and tap **Find Band 10**. | Install the APK directly, open the device card and tap **Find Band 10**. |
+| Platform features | Desktop panel, Apple Health XML import and encrypted backups | Outdoor GPS routes and location-based forecasts | Outdoor GPS routes, notification forwarding, universal music control and offline QR sync (no Google Play Services) |
+| Instructions | [Linux setup and build guide](docs/linux.md) | [iPhone setup and signing](ios/README.md) | [Android setup and build guide](android/README.md) |
 
-For a new pairing, enter your profile and confirm on the band. If the band already connects to your iPhone, use Wi-Fi to add Linux without pairing the band again.
+For a new pairing, enter your profile and confirm on the band. If the band already connects to your iPhone or Android phone, use Wi-Fi to add Linux without pairing the band again.
 
-## What both apps do
+## What all apps do
 
 - Review steps, distance, calories, sleep stages and workouts. Track heart rate, blood oxygen and stress over time.
 - Start a heart rate or stress measurement, set alarms and goals, and install compatible watch faces.
@@ -28,7 +28,7 @@ For a new pairing, enter your profile and confirm on the band. If the band alrea
 
 ## Storage footprint
 
-Both apps are designed to stay lightweight and fast without bloating your device:
+All three apps are designed to stay lightweight and fast without bloating your device:
 
 - **~149× smaller base app size than the official app (99.3% smaller):** On iPhone, **Open Band 10** has a base app size of **4.7 MB** compared to **701.3 MB** for **HUAWEI Health: Europe**, while handling daily sync, health history, sleep stages, workouts, GPS routes, weather, watch faces, alarms, notifications and music controls locally.
 - **Optimized local data storage:**
@@ -51,11 +51,11 @@ Both apps are designed to stay lightweight and fast without bloating your device
   <br><em>Left: HUAWEI Health (701.3 MB app) · Middle: Open Band 10 before (4.7 MB app, 2.6 MB data) · Right: Open Band 10 optimized (4.7 MB app, 1.4 MB data)</em>
 </p>
 
-## Use both together
+## Use with Linux over Wi-Fi
 
-Keep the band connected to your iPhone. On the same trusted network, open **Band → iPhone · Wi-Fi → Start Wi-Fi session** on Linux. On iPhone, open **Band → Linux PC** and scan the QR code within three minutes.
+Keep the band connected to your iPhone or Android phone. On the same trusted network, open **Band → Phone · Wi-Fi → Start Wi-Fi session** on Linux. On your phone, open **Band → Linux PC** and scan the QR code within three minutes.
 
-The encrypted session fills gaps in recent history on both devices and copies saved GPS routes to Linux. Keep the iPhone app open to start a measurement from your desktop. Linux stores history and routes in unencrypted local databases.
+The encrypted session fills gaps in recent history on both devices and copies saved GPS routes to Linux. Keep the phone app open to start a measurement from your desktop. Linux stores history and routes in unencrypted local databases.
 
 [Privacy and security](SECURITY.md) · [Roadmap](ROADMAP.md) · [Credits](NOTICE) · [AGPL-3.0-or-later](LICENSE)
 

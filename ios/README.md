@@ -21,7 +21,7 @@ Open Band 10 connects directly to your Huawei Band 10 over Bluetooth. You can sy
 
 ## Connect to Linux over Wi-Fi
 
-Keep the band connected to the iPhone. Follow the [Wi-Fi setup steps](../README.md#use-both-together) on a trusted network. Keep the QR code private. The PC can request measurements, sync, send weather and change supported settings while the phone app is open.
+Keep the band connected to the iPhone. Follow the [Wi-Fi setup steps](../README.md#use-with-linux-over-wi-fi) on a trusted network. Keep the QR code private. The PC can request measurements, sync, send weather and change supported settings while the phone app is open.
 
 Sync fills gaps from the last 30 days and refreshes the latest day during a session. Existing local values take priority. Edits and deletions stay local. Saved routes are copied to Linux automatically. To revoke access, choose **Forget PC** on iPhone and **Forget iPhone** on Linux.
 

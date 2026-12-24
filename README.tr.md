@@ -2,20 +2,20 @@
 
 [English](README.md) · **Türkçe** · [Son sürümü indir](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
-Huawei Band 10’u Bluetooth ile **Linux bilgisayarına veya iPhone’una** bağla. Her iki uygulama da tek başına çalışır, geçmişini cihazında saklar ve Huawei hesabı gerektirmez. İkisini birlikte kullanıyorsan Wi-Fi üzerinden eşitleyebilirsin.
+Huawei Band 10’u Bluetooth ile **Linux bilgisayarına, iPhone’una veya Android telefonuna** bağla. Üç uygulama da tek başına çalışır, geçmişini cihazında saklar ve Huawei hesabı gerektirmez. Telefonunla birlikte Linux kullanıyorsan Wi-Fi üzerinden eşitleyebilirsin.
 
 ## Uygulamanı seç
 
-| | Huawei Band Linux | iPhone için Open Band 10 |
-|---|---|---|
-| İndir | Ubuntu 24.04 için `.deb` veya Linux x86_64 için `.tar.gz` | iOS 16 ve üzeri · `OpenBand10-v…-unsigned.ipa` |
-| İlk adım | Linux Bluetooth ayarlarında eşleştir, ardından **Bileklik → HiChain ile eşleştir** seçeneğine bas. | **Kurulumdan önce IPA dosyasını imzala.** Cihaz kartını açıp **Band 10’u ara** seçeneğine dokun. |
-| Platforma özgü özellikler | Masaüstü paneli, Apple Sağlık XML içe aktarma ve şifreli yedekler | Açık hava antrenmanlarında GPS rotaları ve konuma göre hava tahmini |
-| Kılavuz | [Linux kurulumu ve derleme](docs/linux.tr.md) | [iPhone kurulumu ve imzalama](ios/README.tr.md) |
+| | Huawei Band Linux | iPhone için Open Band 10 | Android için Open Band 10 |
+|---|---|---|---|
+| İndir | Ubuntu 24.04 için `.deb` veya Linux x86_64 için `.tar.gz` | iOS 16 ve üzeri · `OpenBand10-v…-unsigned.ipa` | Android 8.0 ve üzeri · `OpenBand10-v….apk` |
+| İlk adım | Linux Bluetooth ayarlarında eşleştir, ardından **Bileklik → HiChain ile eşleştir** seçeneğine bas. | **Kurulumdan önce IPA dosyasını imzala.** Cihaz kartını açıp **Band 10’u ara** seçeneğine dokun. | APK dosyasını doğrudan kur, cihaz kartını açıp **Band 10’u ara** seçeneğine dokun. |
+| Platforma özgü özellikler | Masaüstü paneli, Apple Sağlık XML içe aktarma ve şifreli yedekler | Açık hava antrenmanlarında GPS rotaları ve konuma göre hava tahmini | Açık hava GPS rotaları, bildirim iletme, tüm uygulamalarda müzik kontrolü ve Google Play Hizmetleri olmadan çevrimdışı QR eşitleme |
+| Kılavuz | [Linux kurulumu ve derleme](docs/linux.tr.md) | [iPhone kurulumu ve imzalama](ios/README.tr.md) | [Android kurulumu ve derleme](android/README.tr.md) |
 
-Yeni eşleştirmede profil bilgilerini gir ve bileklikteki isteği onayla. Bileklik zaten iPhone’a bağlıysa yeniden eşleştirmeden Wi-Fi ile Linux’u ekleyebilirsin.
+Yeni eşleştirmede profil bilgilerini gir ve bileklikteki isteği onayla. Bileklik zaten iPhone veya Android telefonuna bağlıysa yeniden eşleştirmeden Wi-Fi ile Linux’u ekleyebilirsin.
 
-## İki uygulamada da neler yapabilirsin?
+## Üç uygulamada da neler yapabilirsin?
 
 - Adım, mesafe, kalori, uyku evreleri ve antrenmanlarını incele. Nabız, kandaki oksijen ve stres düzeyindeki değişimleri takip et.
 - Nabız veya stres ölçümü başlat, alarm ve hedeflerini ayarla, uyumlu kadranları yükle.
@@ -28,7 +28,7 @@ Yeni eşleştirmede profil bilgilerini gir ve bileklikteki isteği onayla. Bilek
 
 ## Depolama alanı
 
-Her iki uygulama da cihazı yormadan, çok düşük depolama kullanımıyla çalışacak şekilde tasarlandı:
+Üç uygulama da cihazı yormadan, çok düşük depolama kullanımıyla çalışacak şekilde tasarlandı:
 
 - **Resmî uygulamaya göre ~149 kat daha küçük temel uygulama boyutu (%99,3 daha küçük):** iPhone’da **Open Band 10** uygulamasının temel boyutu yalnızca **4,7 MB** iken **HUAWEI Health: Europe** uygulamasının temel boyutu **701,3 MB** — günlük eşitleme, sağlık geçmişi, uyku evreleri, antrenmanlar, GPS rotaları, hava durumu, kadranlar, alarmlar, bildirimler ve müzik kontrolü tamamen yerel olarak sağlanıyor.
 - **Optimize edilmiş yerel veri depolaması:**
@@ -51,11 +51,11 @@ Her iki uygulama da cihazı yormadan, çok düşük depolama kullanımıyla çal
   <br><em>Sol: HUAWEI Health (701,3 MB uygulama) · Orta: Open Band 10 öncesi (4,7 MB uygulama, 2,6 MB veri) · Sağ: Open Band 10 optimize (4,7 MB uygulama, 1,4 MB veri)</em>
 </p>
 
-## İkisini birlikte kullan
+## Telefon ve Linux’u Wi-Fi ile birlikte kullan
 
-Bileklik iPhone’a bağlı kalsın. İki cihaz da güvendiğin aynı ağdayken Linux’ta **Bileklik → iPhone · Wi-Fi → Wi-Fi oturumu başlat** seçeneğine bas. iPhone’da **Bileklik → Linux PC** bölümünden QR kodunu üç dakika içinde okut.
+Bileklik iPhone veya Android telefonuna bağlı kalsın. İki cihaz da güvendiğin aynı ağdayken Linux’ta **Bileklik → Telefon · Wi-Fi → Wi-Fi oturumu başlat** seçeneğine bas. Telefonunda **Bileklik → Linux PC** bölümünden QR kodunu üç dakika içinde okut.
 
-Şifreli bağlantı, iki cihazdaki yakın tarihli eksik kayıtları tamamlar ve kayıtlı GPS rotalarını Linux’a kopyalar. Masaüstünden ölçüm başlatmak için iPhone uygulamasını açık tut. Linux, geçmişi ve rotaları yerel veritabanlarında şifresiz saklar.
+Şifreli bağlantı, iki cihazdaki yakın tarihli eksik kayıtları tamamlar ve kayıtlı GPS rotalarını Linux’a kopyalar. Masaüstünden ölçüm başlatmak için telefon uygulamasını açık tut. Linux, geçmişi ve rotaları yerel veritabanlarında şifresiz saklar.
 
 [Gizlilik ve güvenlik](SECURITY.md) · [Yol haritası](ROADMAP.tr.md) · [Katkılar](NOTICE) · [AGPL-3.0-or-later](LICENSE)
 
