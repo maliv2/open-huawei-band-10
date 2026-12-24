@@ -26,6 +26,29 @@ Yeni eşleştirmede profil bilgilerini gir ve bileklikteki isteği onayla. Bilek
   <br><em>Örnek verilerle Huawei Band Linux</em>
 </p>
 
+## Depolama alanı
+
+Her iki uygulama da cihazı yormadan, çok düşük depolama kullanımıyla çalışacak şekilde tasarlandı:
+
+- **Resmî uygulamaya göre ~150 kat daha küçük (%99,3 daha az alan):** iPhone’da **Open Band 10** toplamda yalnızca **6,1 MB** (4,7 MB uygulama + 1,4 MB belge ve veri) yer kaplarken, **HUAWEI Health: Europe** toplam **918,8 MB** (701,3 MB uygulama + 217,5 MB veri) kaplıyor — günlük eşitleme, sağlık geçmişi, uyku evreleri, antrenmanlar, GPS rotaları, hava durumu, kadranlar, alarmlar, bildirimler ve müzik kontrolü tamamen yerel olarak sağlanıyor.
+- **Optimize edilmiş yerel depolama:**
+  - **iOS:** Sağlık arşivinin delta-varint + LZFSE sıkıştırmalı ikili biçime geçirilmesiyle iOS’taki toplam *Belgeler ve Veriler* alanı **2,6 MB → 1,4 MB’a (~%46 azalma)** düştü; sağlık arşivi dosyasının kendisi **~40–65 kat** küçüldü.
+  - **Linux:** `health.sqlite` şemasının normalize edilmesi ve `routes.sqlite` içindeki GPS rotalarının gün bazlı sıkıştırılmasıyla yerel veritabanı boyutu **~8,7 kat (~%88,6 daha az)** küçüldü (ör. iki haftalık kesintisiz kullanımda 2,66 MB → ~304 KB).
+  - Eski sürümlerdeki veriler ilk açılışta otomatik ve kayıpsız olarak yeni biçime dönüştürülür.
+
+| Uygulama | Uygulama Boyutu | Belgeler ve Veriler | Toplam |
+|---|---:|---:|---:|
+| HUAWEI Health: Europe (17.0.103) | 701,3 MB | 217,5 MB | **918,8 MB** |
+| Open Band 10 (optimizasyon öncesi) | 4,7 MB | 2,6 MB | **7,3 MB** |
+| **Open Band 10 (optimize edilmiş)** | **4,7 MB** | **1,4 MB** | **6,1 MB** |
+
+<p align="center">
+  <img src="docs/storage-huawei-health.jpg" width="240" alt="HUAWEI Health: Europe iOS depolama ekranı: 701,3 MB uygulama ve 217,5 MB veri">
+  <img src="docs/storage-open-band-before.jpg" width="240" alt="Optimizasyon öncesi Open Band 10 iOS depolama ekranı: 4,7 MB uygulama ve 2,6 MB veri">
+  <img src="docs/storage-open-band-after.jpg" width="240" alt="Optimizasyon sonrası Open Band 10 iOS depolama ekranı: 4,7 MB uygulama ve 1,4 MB veri">
+  <br><em>Sol: HUAWEI Health (918,8 MB) · Orta: Open Band 10 öncesi (7,3 MB) · Sağ: Open Band 10 optimize (6,1 MB)</em>
+</p>
+
 ## İkisini birlikte kullan
 
 Bileklik iPhone’a bağlı kalsın. İki cihaz da güvendiğin aynı ağdayken Linux’ta **Bileklik → iPhone · Wi-Fi → Wi-Fi oturumu başlat** seçeneğine bas. iPhone’da **Bileklik → Linux PC** bölümünden QR kodunu üç dakika içinde okut.

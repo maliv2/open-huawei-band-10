@@ -1388,3 +1388,37 @@ do {
   check(capped.markdown.contains("1 MB AI upload limit"))
   print("AI health export checks passed")
 }
+
+// Compact binary local archive codec checks.
+do {
+  var rows = [Sample]()
+  let base = 1_795_000_000
+  for i in 0..<2000 {
+    let t = base + i * 60
+    rows.append(Sample(kind: .pulse, start: t, end: t, value: 65 + (i % 25)))
+    rows.append(Sample(kind: .steps, start: t, end: t + 60, value: (i % 3) * 12))
+    rows.append(Sample(kind: .energy, start: t, end: t + 60, value: 120 + (i % 40)))
+  }
+  rows.append(
+    Sample(
+      kind: .workout, start: base + 3600, end: base + 5400, value: 1,
+      details: [6: 310, 7: 4800, 101: 128, 102: 162], imported: false, estimated: true))
+  rows.append(
+    Sample(kind: .oxygen, start: base + 7200, end: base + 7200, value: 98, imported: true, estimated: false))
+
+  let expected = Sample.merged([], rows)
+  let jsonBytes = try JSONEncoder().encode(expected).count
+  let compact = SampleArchiveCodec.encode(expected)
+  check(compact.count * 10 < jsonBytes)
+  let decoded = try SampleArchiveCodec.decode(compact)
+  check(decoded == expected)
+
+  // Empty archive round-trip.
+  check(try SampleArchiveCodec.decode(SampleArchiveCodec.encode([])) == [])
+
+  // Corrupt/truncated payloads must fail cleanly.
+  check((try? SampleArchiveCodec.decode(Data())) == nil)
+  check((try? SampleArchiveCodec.decode(Data([0x48, 0x42, 0x32, 0x00, 0x00]))) == nil)
+  check((try? SampleArchiveCodec.decode(compact.dropLast())) == nil)
+  print("Sample archive codec checks passed (JSON \(jsonBytes) B -> compact \(compact.count) B)")
+}

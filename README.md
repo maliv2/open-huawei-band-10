@@ -26,6 +26,29 @@ For a new pairing, enter your profile and confirm on the band. If the band alrea
   <br><em>Huawei Band Linux with sample data</em>
 </p>
 
+## Storage footprint
+
+Both apps are designed to stay lightweight and fast without bloating your device:
+
+- **~150× smaller than the official app (99.3% less storage):** On iPhone, **Open Band 10** takes **6.1 MB total** (4.7 MB app + 1.4 MB documents & data) compared to **918.8 MB** (701.3 MB app + 217.5 MB data) for **HUAWEI Health: Europe**, while handling daily sync, health history, sleep stages, workouts, GPS routes, weather, watch faces, alarms, notifications and music controls locally.
+- **Optimized local storage:**
+  - **iOS:** Switching the local health archive to a delta-varint + LZFSE binary format cut iOS Documents & Data from **2.6 MB → 1.4 MB (~46% less)** — and compressed the health archive file itself by **~40–65×**.
+  - **Linux:** Normalizing `health.sqlite` and compressing day-bucketed GPS routes in `routes.sqlite` reduced local database size by **~8.7× (~88.6% less)** (e.g., 2.66 MB → ~304 KB for two weeks of continuous tracking).
+  - Existing data from earlier versions is automatically migrated and verified on first launch with zero data loss.
+
+| App | App Size | Documents & Data | Total |
+|---|---:|---:|---:|
+| HUAWEI Health: Europe (17.0.103) | 701.3 MB | 217.5 MB | **918.8 MB** |
+| Open Band 10 (before optimization) | 4.7 MB | 2.6 MB | **7.3 MB** |
+| **Open Band 10 (optimized)** | **4.7 MB** | **1.4 MB** | **6.1 MB** |
+
+<p align="center">
+  <img src="docs/storage-huawei-health.jpg" width="240" alt="HUAWEI Health: Europe iOS storage showing 701.3 MB app size and 217.5 MB documents and data">
+  <img src="docs/storage-open-band-before.jpg" width="240" alt="Open Band 10 iOS storage before optimization showing 4.7 MB app size and 2.6 MB documents and data">
+  <img src="docs/storage-open-band-after.jpg" width="240" alt="Open Band 10 iOS storage after optimization showing 4.7 MB app size and 1.4 MB documents and data">
+  <br><em>Left: HUAWEI Health (918.8 MB) · Middle: Open Band 10 before (7.3 MB) · Right: Open Band 10 optimized (6.1 MB)</em>
+</p>
+
 ## Use both together
 
 Keep the band connected to your iPhone. On the same trusted network, open **Band → iPhone · Wi-Fi → Start Wi-Fi session** on Linux. On iPhone, open **Band → Linux PC** and scan the QR code within three minutes.

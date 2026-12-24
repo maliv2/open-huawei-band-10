@@ -11,6 +11,7 @@ anyhow = "1"
 bluer = { version = "0.17", features = ["bluetoothd"] }
 chrono = { version = "0.4", features = ["serde"] }
 csv = "1"
+flate2 = "1"
 futures-util = "0.3"
 getrandom = "0.3"
 hex = "0.4"

@@ -287,14 +287,7 @@ fn format_datetime(ts: i64) -> String {
 }
 
 fn latest_record_timestamp(db: &Connection) -> Result<Option<i64>> {
-    Ok(db.query_row(
-        "SELECT MAX(start) FROM records WHERE NOT (value=?1 AND kind GLOB ?2)",
-        rusqlite::params![
-            TRUSLEEP_MISSING.to_string(),
-            format!("{BAND_TRUSLEEP_KIND}*")
-        ],
-        |row| row.get(0),
-    )?)
+    crate::archive::latest_record_timestamp(db)
 }
 
 pub fn generate_from_db(db: &Connection, range: AiRange) -> Result<AiExportReport> {

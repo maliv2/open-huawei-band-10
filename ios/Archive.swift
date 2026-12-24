@@ -13,17 +13,33 @@ private actor Store {
     var attrs = URLResourceValues()
     attrs.isExcludedFromBackup = true
     try folder.setResourceValues(attrs)
-    let url = folder.appending(path: "v1.json")
+    let compactURL = folder.appending(path: "v2.bin")
+    let legacyURL = folder.appending(path: "v1.json")
     if cache == nil {
-      cache =
-        fm.fileExists(atPath: url.path)
-        ? try JSONDecoder().decode([Sample].self, from: Data(contentsOf: url)) : []
+      if fm.fileExists(atPath: compactURL.path) {
+        cache = try SampleArchiveCodec.decode(Data(contentsOf: compactURL))
+      } else if fm.fileExists(atPath: legacyURL.path) {
+        let migrated = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: legacyURL))
+        let canonical = Sample.merged([], migrated)
+        let encoded = SampleArchiveCodec.encode(canonical)
+        let verified = try SampleArchiveCodec.decode(encoded)
+        guard verified == canonical else { throw BandError.packet }
+        try encoded.write(
+          to: compactURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try? fm.removeItem(at: legacyURL)
+        cache = verified
+      } else {
+        cache = []
+      }
     }
     if !additions.isEmpty {
-      let updated = Sample.merged(cache ?? [], additions, overwrite: overwrite)
-      try JSONEncoder().encode(updated).write(
-        to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-      cache = updated
+      let current = cache ?? []
+      let updated = Sample.merged(current, additions, overwrite: overwrite)
+      if updated != current {
+        try SampleArchiveCodec.encode(updated).write(
+          to: compactURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        cache = updated
+      }
     }
     return cache ?? []
   }

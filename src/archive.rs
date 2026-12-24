@@ -7,6 +7,8 @@ use serde::Serialize;
 use std::{collections::HashMap, fs::File, io::BufReader, path::Path};
 
 const ARCHIVE_ID: i32 = 0x48424c31;
+const SCHEMA_V1: i32 = 1;
+const SCHEMA_V2: i32 = 2;
 
 #[derive(Clone, Serialize)]
 pub struct Record {
@@ -52,17 +54,31 @@ pub fn open(path: &Path) -> Result<Connection> {
             Err(err) => return Err(err.into()),
         }
     }
-    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let mut db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;")?;
     verify(&db, false)?;
+    if schema_version(&db)? == SCHEMA_V1 {
+        upgrade_v1_to_v2(&mut db)?;
+    }
     Ok(db)
 }
 
 #[cfg(test)]
-fn open_encrypted(path: &Path, password: &str) -> Result<Connection> {
-    let db = Connection::open(path)?;
-    key(&db, password)?;
-    initialize(db)
+fn initialize_v1(db: Connection) -> Result<Connection> {
+    db.execute_batch(
+        "BEGIN;
+        CREATE TABLE records (
+            source TEXT NOT NULL, kind TEXT NOT NULL, start INTEGER NOT NULL,
+            end INTEGER NOT NULL, unit TEXT NOT NULL, value TEXT NOT NULL,
+            PRIMARY KEY(source, kind, start, end, unit, value)
+        ) WITHOUT ROWID;
+        CREATE INDEX records_by_time ON records(start);
+        CREATE TABLE preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+        PRAGMA application_id=1212304433;
+        PRAGMA user_version=1;
+        COMMIT;",
+    )?;
+    Ok(db)
 }
 
 fn initialize(db: Connection) -> Result<Connection> {
@@ -74,21 +90,30 @@ fn initialize(db: Connection) -> Result<Connection> {
         ))?;
     if id == 0 {
         db.execute_batch(
-            "BEGIN;
+            "PRAGMA page_size=4096;
+            PRAGMA auto_vacuum=INCREMENTAL;
+            BEGIN;
+            CREATE TABLE strings (
+                id INTEGER PRIMARY KEY,
+                val TEXT NOT NULL UNIQUE
+            );
             CREATE TABLE records (
-                source TEXT NOT NULL, kind TEXT NOT NULL, start INTEGER NOT NULL,
-                end INTEGER NOT NULL, unit TEXT NOT NULL, value TEXT NOT NULL,
-                PRIMARY KEY(source, kind, start, end, unit, value)
+                start INTEGER NOT NULL,
+                duration INTEGER NOT NULL,
+                source_id INTEGER NOT NULL,
+                kind_id INTEGER NOT NULL,
+                unit_id INTEGER NOT NULL,
+                value TEXT NOT NULL,
+                PRIMARY KEY(start, source_id, kind_id, duration, unit_id, value)
             ) WITHOUT ROWID;
-            CREATE INDEX records_by_time ON records(start);
             CREATE TABLE preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
             PRAGMA application_id=1212304433;
-            PRAGMA user_version=1;
+            PRAGMA user_version=2;
             COMMIT;",
         )?;
     } else {
         ensure!(
-            id == ARCHIVE_ID && schema_version(&db)? == 1,
+            id == ARCHIVE_ID && matches!(schema_version(&db)?, SCHEMA_V1 | SCHEMA_V2),
             tr!(
                 "Unsupported archive format.",
                 "Arşiv biçimi desteklenmiyor."
@@ -98,6 +123,63 @@ fn initialize(db: Connection) -> Result<Connection> {
     Ok(db)
 }
 
+fn upgrade_v1_to_v2(db: &mut Connection) -> Result<()> {
+    let tx = db.transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE strings (
+            id INTEGER PRIMARY KEY,
+            val TEXT NOT NULL UNIQUE
+        );
+        INSERT OR IGNORE INTO strings(val)
+            SELECT DISTINCT source FROM records
+            UNION SELECT DISTINCT kind FROM records
+            UNION SELECT DISTINCT unit FROM records;
+        CREATE TABLE records_v2 (
+            start INTEGER NOT NULL,
+            duration INTEGER NOT NULL,
+            source_id INTEGER NOT NULL,
+            kind_id INTEGER NOT NULL,
+            unit_id INTEGER NOT NULL,
+            value TEXT NOT NULL,
+            PRIMARY KEY(start, source_id, kind_id, duration, unit_id, value)
+        ) WITHOUT ROWID;
+        INSERT OR IGNORE INTO records_v2 (start, duration, source_id, kind_id, unit_id, value)
+            SELECT r.start, r.end - r.start, s.id, k.id, u.id, r.value
+            FROM records r
+            JOIN strings s ON s.val = r.source
+            JOIN strings k ON k.val = r.kind
+            JOIN strings u ON u.val = r.unit;
+        DROP TABLE records;
+        ALTER TABLE records_v2 RENAME TO records;
+        PRAGMA user_version=2;",
+    )?;
+    tx.commit()?;
+    db.execute_batch("PRAGMA auto_vacuum=INCREMENTAL; VACUUM;")?;
+    Ok(())
+}
+
+struct StringInterner {
+    cache: HashMap<String, i64>,
+}
+
+impl StringInterner {
+    fn new() -> Self {
+        Self {
+            cache: HashMap::new(),
+        }
+    }
+
+    fn intern(&mut self, db: &Connection, text: &str) -> Result<i64> {
+        if let Some(&id) = self.cache.get(text) {
+            return Ok(id);
+        }
+        db.execute("INSERT OR IGNORE INTO strings(val) VALUES (?1)", [text])?;
+        let id: i64 = db.query_row("SELECT id FROM strings WHERE val=?1", [text], |r| r.get(0))?;
+        self.cache.insert(text.to_owned(), id);
+        Ok(id)
+    }
+}
+
 fn schema_version(db: &Connection) -> Result<i32> {
     Ok(db.pragma_query_value(None, "user_version", |row| row.get(0))?)
 }
@@ -105,8 +187,29 @@ fn schema_version(db: &Connection) -> Result<i32> {
 // Older databases and encrypted backups may still contain the placeholder.
 // Leave the original rows intact, but never expose them as measurements.
 pub fn record_count(db: &Connection) -> Result<i64> {
+    let sql = if schema_version(db)? == SCHEMA_V1 {
+        "SELECT count(*) FROM records WHERE NOT (value=?1 AND kind GLOB ?2)"
+    } else {
+        "SELECT count(*) FROM records r JOIN strings k ON k.id=r.kind_id WHERE NOT (r.value=?1 AND k.val GLOB ?2)"
+    };
     Ok(db.query_row(
-        "SELECT count(*) FROM records WHERE NOT (value=?1 AND kind GLOB ?2)",
+        sql,
+        params![
+            TRUSLEEP_MISSING.to_string(),
+            format!("{BAND_TRUSLEEP_KIND}*")
+        ],
+        |row| row.get(0),
+    )?)
+}
+
+pub fn latest_record_timestamp(db: &Connection) -> Result<Option<i64>> {
+    let sql = if schema_version(db)? == SCHEMA_V1 {
+        "SELECT MAX(start) FROM records WHERE NOT (value=?1 AND kind GLOB ?2)"
+    } else {
+        "SELECT MAX(r.start) FROM records r JOIN strings k ON k.id=r.kind_id WHERE NOT (r.value=?1 AND k.val GLOB ?2)"
+    };
+    Ok(db.query_row(
+        sql,
         params![
             TRUSLEEP_MISSING.to_string(),
             format!("{BAND_TRUSLEEP_KIND}*")
@@ -164,9 +267,12 @@ pub fn display_records(db: &Connection, start: i64, end: i64) -> Result<Vec<Reco
 }
 
 pub fn records(db: &Connection, start: i64, end: i64) -> Result<Vec<Record>> {
-    let mut statement = db.prepare(
-        "SELECT source, kind, start, end, unit, value FROM records WHERE start < ?2 AND (start >= ?1 OR ((kind = ?3 OR kind GLOB ?4) AND end > ?1)) AND NOT (value=?5 AND kind GLOB ?4) ORDER BY start DESC",
-    )?;
+    let sql = if schema_version(db)? == SCHEMA_V1 {
+        "SELECT source, kind, start, end, unit, value FROM records WHERE start < ?2 AND (start >= ?1 OR ((kind = ?3 OR kind GLOB ?4) AND end > ?1)) AND NOT (value=?5 AND kind GLOB ?4) ORDER BY start DESC"
+    } else {
+        "SELECT s.val, k.val, r.start, r.start + r.duration, u.val, r.value FROM records r JOIN strings s ON s.id=r.source_id JOIN strings k ON k.id=r.kind_id JOIN strings u ON u.id=r.unit_id WHERE r.start < ?2 AND (r.start >= ?1 OR ((k.val = ?3 OR k.val GLOB ?4) AND r.start + r.duration > ?1)) AND NOT (r.value=?5 AND k.val GLOB ?4) ORDER BY r.start DESC"
+    };
+    let mut statement = db.prepare(sql)?;
     let mut rows = statement
         .query_map(
             params![
@@ -226,7 +332,10 @@ pub fn apple_xml(db: &mut Connection, path: &Path) -> Result<usize> {
     let mut root_closed = false;
     let tx = db.transaction()?;
     let mut inserted = 0;
-    let mut statement = tx.prepare("INSERT OR IGNORE INTO records VALUES (?1,?2,?3,?4,?5,?6)")?;
+    let mut interner = StringInterner::new();
+    let mut statement = tx.prepare(
+        "INSERT OR IGNORE INTO records (start, duration, source_id, kind_id, unit_id, value) VALUES (?1,?2,?3,?4,?5,?6)",
+    )?;
     loop {
         match xml.read_event_into(&mut buf)? {
             Event::Eof => break,
@@ -287,8 +396,17 @@ pub fn apple_xml(db: &mut Connection, path: &Path) -> Result<usize> {
                         !kind.is_empty(),
                         tr!("Missing record type.", "Kayıt türü eksik.")
                     );
-                    inserted +=
-                        statement.execute(params![source, kind, start, end, unit, value])?;
+                    let source_id = interner.intern(&tx, source)?;
+                    let kind_id = interner.intern(&tx, kind)?;
+                    let unit_id = interner.intern(&tx, unit)?;
+                    inserted += statement.execute(params![
+                        start,
+                        end - start,
+                        source_id,
+                        kind_id,
+                        unit_id,
+                        value
+                    ])?;
                 }
             }
             _ => {}
@@ -324,22 +442,32 @@ pub fn migrate_local(legacy: &Path, destination: &Path, password: &str) -> Resul
     ))?;
     let temp = tempfile::NamedTempFile::new_in(parent)?;
     let mut local = initialize(Connection::open(temp.path())?)?;
+    let source_v1 = schema_version(&source)? == SCHEMA_V1;
     let read = source.transaction()?;
     let write = local.transaction()?;
     {
-        let mut source_records =
-            read.prepare("SELECT source, kind, start, end, unit, value FROM records")?;
+        let query = if source_v1 {
+            "SELECT source, kind, start, end, unit, value FROM records"
+        } else {
+            "SELECT s.val, k.val, r.start, r.start + r.duration, u.val, r.value FROM records r JOIN strings s ON s.id=r.source_id JOIN strings k ON k.id=r.kind_id JOIN strings u ON u.id=r.unit_id"
+        };
+        let mut source_records = read.prepare(query)?;
         let mut records = source_records.query([])?;
-        let mut insert = write.prepare("INSERT INTO records VALUES (?1,?2,?3,?4,?5,?6)")?;
+        let mut interner = StringInterner::new();
+        let mut insert = write.prepare(
+            "INSERT OR IGNORE INTO records (start, duration, source_id, kind_id, unit_id, value) VALUES (?1,?2,?3,?4,?5,?6)",
+        )?;
         while let Some(row) = records.next()? {
-            insert.execute(params![
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, i64>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, String>(4)?,
-                row.get::<_, String>(5)?
-            ])?;
+            let s: String = row.get(0)?;
+            let k: String = row.get(1)?;
+            let st: i64 = row.get(2)?;
+            let en: i64 = row.get(3)?;
+            let u: String = row.get(4)?;
+            let v: String = row.get(5)?;
+            let sid = interner.intern(&write, &s)?;
+            let kid = interner.intern(&write, &k)?;
+            let uid = interner.intern(&write, &u)?;
+            insert.execute(params![st, en - st, sid, kid, uid, v])?;
         }
         let mut source_preferences = read.prepare("SELECT name, value FROM preferences")?;
         let mut preferences = source_preferences.query([])?;
@@ -361,7 +489,7 @@ pub fn migrate_local(legacy: &Path, destination: &Path, password: &str) -> Resul
 fn verify(db: &Connection, integrity_check: bool) -> Result<()> {
     let id: i32 = db.pragma_query_value(None, "application_id", |row| row.get(0))?;
     ensure!(
-        id == ARCHIVE_ID && schema_version(db)? == 1,
+        id == ARCHIVE_ID && matches!(schema_version(db)?, SCHEMA_V1 | SCHEMA_V2),
         tr!(
             "Unsupported archive format.",
             "Arşiv biçimi desteklenmiyor."
@@ -411,10 +539,11 @@ pub fn backup_with_settings(
         params![path, password],
     )?;
     let saved: Result<()> = (|| {
+        let version = schema_version(db)?;
         db.query_row("SELECT sqlcipher_export('portable')", [], |_| Ok(()))?;
-        db.execute_batch(
-            "PRAGMA portable.application_id=1212304433; PRAGMA portable.user_version=1;",
-        )?;
+        db.execute_batch(&format!(
+            "PRAGMA portable.application_id=1212304433; PRAGMA portable.user_version={version};"
+        ))?;
         // Filesystem-specific preferences are local to the current installation.
         db.execute("DELETE FROM portable.preferences", [])?;
         if let Some(json) = settings {
@@ -455,22 +584,25 @@ pub fn restore(db: &mut Connection, source: &Path, password: &str) -> Result<usi
     let rows = records(&backup, i64::MIN, i64::MAX)?;
     let tx = db.transaction()?;
     let mut added = 0;
+    let mut interner = StringInterner::new();
     let missing = TRUSLEEP_MISSING.to_string();
     let sleep_pattern = format!("{BAND_TRUSLEEP_KIND}*");
     for row in rows {
+        let source_id = interner.intern(&tx, &row.source)?;
+        let kind_id = interner.intern(&tx, &row.kind)?;
+        let unit_id = interner.intern(&tx, &row.unit)?;
+        let duration = row.end - row.start;
         // A device sample may have been corrected since this backup was made.
         if row.source.starts_with("HUAWEI Band 10 (") && tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM records WHERE source=?1 AND kind=?2 AND start=?3 AND end=?4 AND unit=?5 AND NOT (value=?6 AND kind GLOB ?7))",
-            params![row.source, row.kind, row.start, row.end, row.unit, missing, sleep_pattern],
+            "SELECT EXISTS(SELECT 1 FROM records r JOIN strings k ON k.id=r.kind_id WHERE r.start=?1 AND r.source_id=?2 AND r.kind_id=?3 AND r.duration=?4 AND r.unit_id=?5 AND NOT (r.value=?6 AND k.val GLOB ?7))",
+            params![row.start, source_id, kind_id, duration, unit_id, missing, sleep_pattern],
             |r| r.get::<_, bool>(0),
         )? {
             continue;
         }
         added += tx.execute(
-            "INSERT OR IGNORE INTO records VALUES (?1,?2,?3,?4,?5,?6)",
-            params![
-                row.source, row.kind, row.start, row.end, row.unit, row.value
-            ],
+            "INSERT OR IGNORE INTO records (start, duration, source_id, kind_id, unit_id, value) VALUES (?1,?2,?3,?4,?5,?6)",
+            params![row.start, duration, source_id, kind_id, unit_id, row.value],
         )?;
     }
     tx.commit()?;
@@ -563,26 +695,25 @@ pub fn automatic_backup(db: &Connection, password: &str) -> Result<bool> {
 pub fn save_activity(db: &mut Connection, records: &[Record]) -> Result<usize> {
     let tx = db.transaction()?;
     let mut changes = 0;
+    let mut deleted = 0;
+    let mut interner = StringInterner::new();
     for record in records {
         if record.kind.starts_with(BAND_TRUSLEEP_KIND)
             && record.value.parse() == Ok(TRUSLEEP_MISSING)
         {
             continue;
         }
-        tx.execute(
-            "DELETE FROM records WHERE source=?1 AND kind=?2 AND start=?3 AND end=?4 AND unit=?5 AND value<>?6",
-            params![record.source, record.kind, record.start, record.end, record.unit, record.value],
+        let source_id = interner.intern(&tx, &record.source)?;
+        let kind_id = interner.intern(&tx, &record.kind)?;
+        let unit_id = interner.intern(&tx, &record.unit)?;
+        let duration = record.end - record.start;
+        deleted += tx.execute(
+            "DELETE FROM records WHERE start=?1 AND source_id=?2 AND kind_id=?3 AND duration=?4 AND unit_id=?5 AND value<>?6",
+            params![record.start, source_id, kind_id, duration, unit_id, record.value],
         )?;
         changes += tx.execute(
-            "INSERT OR IGNORE INTO records VALUES (?1,?2,?3,?4,?5,?6)",
-            params![
-                record.source,
-                record.kind,
-                record.start,
-                record.end,
-                record.unit,
-                record.value
-            ],
+            "INSERT OR IGNORE INTO records (start, duration, source_id, kind_id, unit_id, value) VALUES (?1,?2,?3,?4,?5,?6)",
+            params![record.start, duration, source_id, kind_id, unit_id, record.value],
         )?;
     }
     // A corrected value changes the archive even if the row count is unchanged.
@@ -590,6 +721,9 @@ pub fn save_activity(db: &mut Connection, records: &[Record]) -> Result<usize> {
         tx.execute("DELETE FROM preferences WHERE name='last_backup_count'", [])?;
     }
     tx.commit()?;
+    if deleted > 0 {
+        let _ = db.execute_batch("PRAGMA incremental_vacuum(16);");
+    }
     Ok(changes)
 }
 
@@ -597,13 +731,56 @@ pub fn save_activity(db: &mut Connection, records: &[Record]) -> Result<usize> {
 mod tests {
     use super::*;
 
+    fn insert_raw(
+        db: &Connection,
+        source: &str,
+        kind: &str,
+        start: i64,
+        end: i64,
+        unit: &str,
+        value: &str,
+    ) -> Result<()> {
+        let mut interner = StringInterner::new();
+        let sid = interner.intern(db, source)?;
+        let kid = interner.intern(db, kind)?;
+        let uid = interner.intern(db, unit)?;
+        db.execute(
+            "INSERT OR IGNORE INTO records (start, duration, source_id, kind_id, unit_id, value) VALUES (?1,?2,?3,?4,?5,?6)",
+            params![start, end - start, sid, kid, uid, value],
+        )?;
+        Ok(())
+    }
+
     #[test]
     fn estimates_are_reversible_display_only() -> Result<()> {
         let db = initialize(Connection::open_in_memory()?)?;
-        db.execute_batch("INSERT INTO records VALUES
-          ('HUAWEI Band 10 (test)','HuaweiBandWorkout',100,170,'summary','Run · 45 kcal · 100 m'),
-          ('HUAWEI Band 10 (test)','HKQuantityTypeIdentifierActiveEnergyBurned',120,180,'kcal','34.000'),
-          ('Apple','HKQuantityTypeIdentifierActiveEnergyBurned',120,180,'kcal','9.000');")?;
+        insert_raw(
+            &db,
+            "HUAWEI Band 10 (test)",
+            "HuaweiBandWorkout",
+            100,
+            170,
+            "summary",
+            "Run · 45 kcal · 100 m",
+        )?;
+        insert_raw(
+            &db,
+            "HUAWEI Band 10 (test)",
+            "HKQuantityTypeIdentifierActiveEnergyBurned",
+            120,
+            180,
+            "kcal",
+            "34.000",
+        )?;
+        insert_raw(
+            &db,
+            "Apple",
+            "HKQuantityTypeIdentifierActiveEnergyBurned",
+            120,
+            180,
+            "kcal",
+            "9.000",
+        )?;
         set_preference(
             &db,
             "energy.estimate.v1",
@@ -663,19 +840,18 @@ mod tests {
             "HuaweiBandTruSleepHrvBaselineMax",
             BAND_TRUSLEEP_HRV_KIND,
         ] {
-            db.execute(
-                "INSERT INTO records VALUES (?1,?2,90,120,'ms','4294967295')",
-                params![source, kind],
-            )?;
+            insert_raw(&db, source, kind, 90, 120, "ms", "4294967295")?;
         }
-        db.execute(
-            "INSERT INTO records VALUES (?1,'HuaweiBandTruSleepHrvDayToBaseline',90,120,'raw','6')",
-            [source],
+        insert_raw(
+            &db,
+            source,
+            "HuaweiBandTruSleepHrvDayToBaseline",
+            90,
+            120,
+            "raw",
+            "6",
         )?;
-        db.execute(
-            "INSERT INTO records VALUES (?1,?2,90,120,'stage_code','1')",
-            params![source, BAND_TRUSLEEP_KIND],
-        )?;
+        insert_raw(&db, source, BAND_TRUSLEEP_KIND, 90, 120, "stage_code", "1")?;
         let rows = records(&db, 100, 200)?;
         assert_eq!(rows.len(), 2);
         assert_eq!(record_count(&db)?, 2);
@@ -724,18 +900,25 @@ mod tests {
     fn history_includes_sleep_crossing_the_selected_day_boundary() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let db = open(&dir.path().join("local.sqlite"))?;
-        db.execute(
-            "INSERT INTO records VALUES ('Band',?1,90,120,'stage_code','6')",
-            [crate::fitness::BAND_SLEEP_KIND],
+        insert_raw(
+            &db,
+            "Band",
+            crate::fitness::BAND_SLEEP_KIND,
+            90,
+            120,
+            "stage_code",
+            "6",
         )?;
-        db.execute(
-            "INSERT INTO records VALUES ('Band',?1,95,125,'stage_code','2')",
-            [crate::fitness::BAND_TRUSLEEP_KIND],
+        insert_raw(
+            &db,
+            "Band",
+            crate::fitness::BAND_TRUSLEEP_KIND,
+            95,
+            125,
+            "stage_code",
+            "2",
         )?;
-        db.execute(
-            "INSERT INTO records VALUES ('Band','steps',90,120,'count','40')",
-            [],
-        )?;
+        insert_raw(&db, "Band", "steps", 90, 120, "count", "40")?;
         assert_eq!(records(&db, 100, 200)?.len(), 2);
         assert_eq!(records(&db, 120, 200)?.len(), 1);
         assert!(records(&db, 125, 200)?.is_empty());
@@ -743,10 +926,7 @@ mod tests {
             crate::fitness::BAND_TRUSLEEP_HEART_KIND,
             crate::fitness::BAND_TRUSLEEP_OXYGEN_KIND,
         ] {
-            db.execute(
-                "INSERT INTO records VALUES ('Band',?1,80,110,'count','90')",
-                [kind],
-            )?;
+            insert_raw(&db, "Band", kind, 80, 110, "count", "90")?;
         }
         assert_eq!(records(&db, 100, 200)?.len(), 4);
         assert_eq!(records(&db, 110, 200)?.len(), 2);
@@ -759,7 +939,9 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let legacy = dir.path().join("archive.sqlite");
         let plain = dir.path().join("health.sqlite");
-        let db = open_encrypted(&legacy, "legacy password")?;
+        let db = Connection::open(&legacy)?;
+        key(&db, "legacy password")?;
+        let db = initialize_v1(db)?;
         db.execute(
             "INSERT INTO records VALUES ('Band','steps',1,2,'count','40')",
             [],
@@ -902,6 +1084,77 @@ mod tests {
         let mut db = open(&dir.path().join("local.sqlite"))?;
         assert!(apple_xml(&mut db, &xml).is_err());
         assert!(records(&db, 0, i64::MAX)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn upgrades_v1_archive_to_v2_and_shrinks_footprint() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("health.sqlite");
+        {
+            let db = initialize_v1(Connection::open(&path)?)?;
+            let mut stmt = db.prepare("INSERT INTO records VALUES (?1,?2,?3,?4,?5,?6)")?;
+            for i in 0..2000i64 {
+                let t = 1_790_000_000 + i * 60;
+                stmt.execute(params![
+                    "HUAWEI Band 10 (HUAWEI Band 10-968)",
+                    "HKQuantityTypeIdentifierHeartRate",
+                    t,
+                    t,
+                    "count/min",
+                    (60 + (i % 40)).to_string()
+                ])?;
+                stmt.execute(params![
+                    "HUAWEI Band 10 (HUAWEI Band 10-968)",
+                    "HKQuantityTypeIdentifierActiveEnergyBurned",
+                    t,
+                    t + 60,
+                    "kcal",
+                    format!("{:.3}", (i % 50) as f64 / 100.0)
+                ])?;
+            }
+            set_preference(&db, "step_goal", "10000")?;
+        }
+        let v1_size = std::fs::metadata(&path)?.len();
+        let db = open(&path)?;
+        assert_eq!(schema_version(&db)?, SCHEMA_V2);
+        let v2_size = std::fs::metadata(&path)?.len();
+        assert!(
+            v2_size * 4 < v1_size,
+            "expected v2 ({v2_size} B) to be >4x smaller than v1 ({v1_size} B)"
+        );
+        assert_eq!(record_count(&db)?, 4000);
+        assert_eq!(
+            latest_record_timestamp(&db)?,
+            Some(1_790_000_000 + 1999 * 60)
+        );
+        assert_eq!(preference(&db, "step_goal")?.as_deref(), Some("10000"));
+        let rows = records(&db, 0, i64::MAX)?;
+        assert_eq!(rows.len(), 4000);
+        assert_eq!(rows[0].start, 1_790_000_000 + 1999 * 60);
+        Ok(())
+    }
+
+    #[test]
+    fn restores_legacy_v1_encrypted_backup_into_v2_archive() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let v1_backup = dir.path().join("legacy.bandvault");
+        {
+            let db = Connection::open(&v1_backup)?;
+            key(&db, "legacy backup password")?;
+            let db = initialize_v1(db)?;
+            db.execute(
+                "INSERT INTO records VALUES ('HUAWEI Band 10 (Test)','HKQuantityTypeIdentifierStepCount',1000,1060,'count','42')",
+                [],
+            )?;
+        }
+        let mut v2 = open(&dir.path().join("v2.sqlite"))?;
+        assert_eq!(restore(&mut v2, &v1_backup, "legacy backup password")?, 1);
+        assert_eq!(restore(&mut v2, &v1_backup, "legacy backup password")?, 0);
+        let rows = records(&v2, 0, 2000)?;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].value, "42");
+        assert_eq!(rows[0].end, 1060);
         Ok(())
     }
 }

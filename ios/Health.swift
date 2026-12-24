@@ -1,5 +1,8 @@
 import Foundation
 
+#if canImport(Compression)
+  import Compression
+#endif
 #if canImport(FoundationXML)
   import FoundationXML
 #endif
@@ -2215,5 +2218,224 @@ enum AIHealthExport {
       out = String(bytes: bytes, encoding: .utf8) ?? ""
     }
     return (out, true)
+  }
+}
+
+// Compact binary delta-varint (+ LZFSE on Apple platforms) codec for local health storage.
+enum SampleArchiveCodec {
+  private static let magic: [UInt8] = [0x48, 0x42, 0x32, 0x00]  // "HB2\0"
+  private static let flagRaw: UInt8 = 0
+  private static let flagLZFSE: UInt8 = 1
+  private static let maxUncompressedBytes = 64 * 1024 * 1024
+
+  private static func appendUVarint(_ out: inout [UInt8], _ value: UInt64) {
+    var v = value
+    while true {
+      let byte = UInt8(v & 0x7f)
+      v >>= 7
+      if v != 0 {
+        out.append(byte | 0x80)
+      } else {
+        out.append(byte)
+        break
+      }
+    }
+  }
+
+  private static func appendSVarint(_ out: inout [UInt8], _ value: Int) {
+    let v = Int64(value)
+    let zigzag = UInt64(bitPattern: (v << 1) ^ (v >> 63))
+    appendUVarint(&out, zigzag)
+  }
+
+  private static func readUVarint(_ bytes: [UInt8], _ pos: inout Int) throws -> UInt64 {
+    var result: UInt64 = 0
+    var shift: UInt64 = 0
+    while true {
+      guard pos < bytes.count, shift < 64 else { throw BandError.packet }
+      let byte = bytes[pos]
+      pos += 1
+      result |= UInt64(byte & 0x7f) << shift
+      if byte & 0x80 == 0 { return result }
+      shift += 7
+    }
+  }
+
+  private static func readSVarint(_ bytes: [UInt8], _ pos: inout Int) throws -> Int {
+    let u = try readUVarint(bytes, &pos)
+    let signed = Int64(bitPattern: (u >> 1) ^ (0 &- (u & 1)))
+    guard let value = Int(exactly: signed) else { throw BandError.packet }
+    return value
+  }
+
+  private struct GroupKey: Hashable, Comparable {
+    let kind: String
+    let imported: Bool
+    static func < (lhs: GroupKey, rhs: GroupKey) -> Bool {
+      lhs.kind == rhs.kind ? (!lhs.imported && rhs.imported) : lhs.kind < rhs.kind
+    }
+  }
+
+  static func encode(_ samples: [Sample]) -> Data {
+    var groups = [GroupKey: [Sample]]()
+    for row in samples {
+      groups[GroupKey(kind: row.kind.rawValue, imported: row.imported), default: []].append(row)
+    }
+    var payload = [UInt8]()
+    payload.reserveCapacity(samples.count * 6 + 64)
+    appendUVarint(&payload, UInt64(groups.count))
+    for key in groups.keys.sorted() {
+      let rows = groups[key]!.sorted { $0.start < $1.start }
+      let kindBytes = Array(key.kind.utf8)
+      appendUVarint(&payload, UInt64(kindBytes.count))
+      payload.append(contentsOf: kindBytes)
+      payload.append(key.imported ? 1 : 0)
+      appendUVarint(&payload, UInt64(rows.count))
+      var prevStart = 0
+      var prevValue = 0
+      for row in rows {
+        appendSVarint(&payload, row.start - prevStart)
+        appendSVarint(&payload, row.end - row.start)
+        appendSVarint(&payload, row.value - prevValue)
+        var flags: UInt8 = 0
+        if !row.details.isEmpty { flags |= 1 }
+        if let est = row.estimated {
+          flags |= 2
+          if est { flags |= 4 }
+        }
+        payload.append(flags)
+        if !row.details.isEmpty {
+          appendUVarint(&payload, UInt64(row.details.count))
+          for k in row.details.keys.sorted() {
+            appendSVarint(&payload, k)
+            appendSVarint(&payload, row.details[k]!)
+          }
+        }
+        prevStart = row.start
+        prevValue = row.value
+      }
+    }
+
+    var header = magic
+    #if canImport(Compression)
+      if payload.count >= 64 {
+        var compressed = [UInt8](repeating: 0, count: payload.count)
+        let written = payload.withUnsafeBytes { src -> Int in
+          compressed.withUnsafeMutableBytes { dst -> Int in
+            guard let s = src.baseAddress?.assumingMemoryBound(to: UInt8.self),
+              let d = dst.baseAddress?.assumingMemoryBound(to: UInt8.self)
+            else { return 0 }
+            return compression_encode_buffer(d, payload.count, s, payload.count, nil, COMPRESSION_LZFSE)
+          }
+        }
+        if written > 0 && written < payload.count {
+          header.append(flagLZFSE)
+          appendUVarint(&header, UInt64(payload.count))
+          var out = Data(capacity: header.count + written)
+          out.append(contentsOf: header)
+          out.append(contentsOf: compressed.prefix(written))
+          return out
+        }
+      }
+    #endif
+    header.append(flagRaw)
+    appendUVarint(&header, UInt64(payload.count))
+    var out = Data(capacity: header.count + payload.count)
+    out.append(contentsOf: header)
+    out.append(contentsOf: payload)
+    return out
+  }
+
+  static func decode(_ data: Data) throws -> [Sample] {
+    let bytes = Array(data)
+    guard bytes.count >= 6, Array(bytes[0..<4]) == magic else { throw BandError.packet }
+    let compressionFlag = bytes[4]
+    var pos = 5
+    let rawLenU64 = try readUVarint(bytes, &pos)
+    guard rawLenU64 <= UInt64(maxUncompressedBytes), let rawLen = Int(exactly: rawLenU64) else {
+      throw BandError.packet
+    }
+    let body = Array(bytes[pos...])
+    let payload: [UInt8]
+    switch compressionFlag {
+    case flagRaw:
+      guard body.count == rawLen else { throw BandError.packet }
+      payload = body
+    case flagLZFSE:
+      #if canImport(Compression)
+        if rawLen == 0 {
+          guard body.isEmpty else { throw BandError.packet }
+          payload = []
+        } else {
+          var decoded = [UInt8](repeating: 0, count: rawLen)
+          let written = body.withUnsafeBytes { src -> Int in
+            decoded.withUnsafeMutableBytes { dst -> Int in
+              guard let s = src.baseAddress?.assumingMemoryBound(to: UInt8.self),
+                let d = dst.baseAddress?.assumingMemoryBound(to: UInt8.self)
+              else { return 0 }
+              return compression_decode_buffer(d, rawLen, s, body.count, nil, COMPRESSION_LZFSE)
+            }
+          }
+          guard written == rawLen else { throw BandError.packet }
+          payload = decoded
+        }
+      #else
+        throw BandError.unsupported
+      #endif
+    default:
+      throw BandError.packet
+    }
+
+    var p = 0
+    let groupCountU64 = try readUVarint(payload, &p)
+    guard groupCountU64 <= 1024 else { throw BandError.packet }
+    var rows = [Sample]()
+    for _ in 0..<Int(groupCountU64) {
+      let kindLenU64 = try readUVarint(payload, &p)
+      guard kindLenU64 <= 128, let kindLen = Int(exactly: kindLenU64), p + kindLen <= payload.count
+      else { throw BandError.packet }
+      guard let kindStr = String(bytes: payload[p..<(p + kindLen)], encoding: .utf8),
+        let kind = Metric(rawValue: kindStr)
+      else { throw BandError.packet }
+      p += kindLen
+      guard p < payload.count else { throw BandError.packet }
+      let importedByte = payload[p]
+      guard importedByte == 0 || importedByte == 1 else { throw BandError.packet }
+      let imported = importedByte == 1
+      p += 1
+      let countU64 = try readUVarint(payload, &p)
+      guard countU64 <= 10_000_000 else { throw BandError.packet }
+      let count = Int(countU64)
+      rows.reserveCapacity(rows.count + count)
+      var prevStart = 0
+      var prevValue = 0
+      for _ in 0..<count {
+        let start = prevStart + (try readSVarint(payload, &p))
+        let duration = try readSVarint(payload, &p)
+        let value = prevValue + (try readSVarint(payload, &p))
+        guard p < payload.count else { throw BandError.packet }
+        let flags = payload[p]
+        p += 1
+        var details = [Int: Int]()
+        if flags & 1 != 0 {
+          let detailCountU64 = try readUVarint(payload, &p)
+          guard detailCountU64 <= 256 else { throw BandError.packet }
+          for _ in 0..<Int(detailCountU64) {
+            let dk = try readSVarint(payload, &p)
+            let dv = try readSVarint(payload, &p)
+            details[dk] = dv
+          }
+        }
+        let estimated: Bool? = (flags & 2 != 0) ? (flags & 4 != 0) : nil
+        rows.append(
+          Sample(
+            kind: kind, start: start, end: start + duration, value: value,
+            details: details, imported: imported, estimated: estimated))
+        prevStart = start
+        prevValue = value
+      }
+    }
+    guard p == payload.count else { throw BandError.packet }
+    return rows.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
   }
 }
