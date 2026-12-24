@@ -18,6 +18,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect directly to your Linux PC to sync band records and receive approved controls.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_openband10._tcp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan the private session code shown on your Linux PC.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>

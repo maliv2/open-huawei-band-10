@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},
     io::{Read, Write},
-    net::{Ipv4Addr, TcpListener, TcpStream},
+    net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket},
     os::{
         linux::net::SocketAddrExt,
         unix::net::{SocketAddr as UnixAddr, UnixListener},
@@ -304,7 +304,6 @@ pub struct State {
     invite_deadline: Option<Instant>,
     client: Option<String>,
     pub remembered: bool,
-    address: Option<Ipv4Addr>,
     next: u64,
     pending: Option<(u64, String, i64)>,
     pub stopped: bool,
@@ -443,8 +442,96 @@ impl State {
     }
 }
 const PORT: u16 = 53317;
+const BONJOUR_TYPE: &str = "_openband10._tcp";
+
 fn route_id(key: &[u8]) -> String {
     hex::encode(&openssl::sha::sha256(key)[..16])
+}
+
+fn current_lan_ip() -> Result<Ipv4Addr> {
+    let output = std::process::Command::new("ip")
+        .args(["-4", "route", "show", "default"])
+        .output()?;
+    let line = String::from_utf8(output.stdout)?;
+    line.lines()
+        .filter_map(|l| {
+            l.split_once(" src ")?
+                .1
+                .split_whitespace()
+                .next()?
+                .parse::<Ipv4Addr>()
+                .ok()
+        })
+        .find(|ip| ip.is_private())
+        .context("LAN IPv4")
+}
+
+fn probe_relay(ip: Ipv4Addr) -> bool {
+    let timeout = Duration::from_millis(400);
+    let Ok(mut probe) = TcpStream::connect_timeout(&(ip, PORT).into(), timeout) else {
+        return false;
+    };
+    let _ = probe.set_read_timeout(Some(timeout));
+    let _ = probe.set_write_timeout(Some(timeout));
+    if probe.write_all(b"BR2?\n").is_err() {
+        return false;
+    }
+    let mut reply = [0; 5];
+    probe.read_exact(&mut reply).is_ok() && &reply == b"BR2!\n"
+}
+
+fn is_discovery_peer(ip: IpAddr) -> bool {
+    matches!(ip, IpAddr::V4(v) if v.is_private() || (cfg!(test) && v.is_loopback()))
+}
+
+fn bind_discovery(port: u16) -> Option<UdpSocket> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).ok()?;
+    socket.set_nonblocking(true).ok()?;
+    Some(socket)
+}
+
+fn answer_discovery(socket: &UdpSocket, route: &str) {
+    let probe = format!("BR2? {route}\n");
+    let reply = format!("BR2! {route}\n");
+    let mut buf = [0u8; 64];
+    for _ in 0..32 {
+        let Ok((len, src)) = socket.recv_from(&mut buf) else {
+            break;
+        };
+        if is_discovery_peer(src.ip()) && &buf[..len] == probe.as_bytes() {
+            let _ = socket.send_to(reply.as_bytes(), src);
+        }
+    }
+}
+
+struct BonjourGuard(Option<std::process::Child>);
+impl BonjourGuard {
+    fn start(route: &str) -> Self {
+        if cfg!(test) {
+            return Self(None);
+        }
+        let child = std::process::Command::new("avahi-publish-service")
+            .args([
+                "--no-fail",
+                &format!("br2-{route}"),
+                BONJOUR_TYPE,
+                &PORT.to_string(),
+            ])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .ok();
+        Self(child)
+    }
+}
+impl Drop for BonjourGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
 }
 
 enum Endpoint {
@@ -452,21 +539,16 @@ enum Endpoint {
     Relay(UnixListener),
 }
 impl Endpoint {
-    fn bind(ip: Ipv4Addr, key: &[u8]) -> Result<Self> {
-        match TcpListener::bind((ip, PORT)) {
+    fn bind(key: &[u8]) -> Result<Self> {
+        match TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)) {
             Ok(listener) => {
                 listener.set_nonblocking(true)?;
                 Ok(Self::Direct(listener))
             }
             Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
                 // Only use the Open Band 10 home service if it answers our probe.
-                let timeout = Duration::from_millis(400);
-                let mut probe = TcpStream::connect_timeout(&(ip, PORT).into(), timeout)?;
-                probe.set_read_timeout(Some(timeout))?;
-                probe.write_all(b"BR2?\n")?;
-                let mut reply = [0; 5];
-                probe.read_exact(&mut reply)?;
-                ensure!(&reply == b"BR2!\n", "port busy");
+                let ip = current_lan_ip()?;
+                ensure!(probe_relay(ip), "port busy");
                 let address =
                     UnixAddr::from_abstract_name(format!("band-route-v2-{}", route_id(key)))?;
                 let listener = UnixListener::bind_addr(&address)?;
@@ -482,10 +564,7 @@ impl Endpoint {
         match self {
             Self::Direct(listener) => {
                 let (socket, addr) = listener.accept()?;
-                ensure!(
-                    matches!(addr.ip(),std::net::IpAddr::V4(v) if v.is_private()),
-                    "LAN"
-                );
+                ensure!(matches!(addr.ip(), IpAddr::V4(v) if v.is_private()), "LAN");
                 socket.set_read_timeout(timeout)?;
                 socket.set_write_timeout(timeout)?;
                 serve(socket, key, path, state)
@@ -552,13 +631,13 @@ fn serve(
     }
     if req.remember && !cfg!(test) {
         let _guard = KEYRING.lock().unwrap();
-        let address = {
+        let should_save = {
             let s = state.lock().unwrap();
             ensure!(!s.stopped, "closed");
-            s.address.filter(|_| !s.remembered)
+            !s.remembered
         };
-        if let Some(ip) = address {
-            let value = pairing_value(ip, &req.client, key);
+        if should_save {
+            let value = pairing_value(&req.client, key);
             if crate::secrets::store(ACCOUNT, &value).is_ok() {
                 state.lock().unwrap().remembered = true;
             }
@@ -578,20 +657,20 @@ fn serve(
 }
 const ACCOUNT: &str = "iphone-wifi-v1";
 static KEYRING: Mutex<()> = Mutex::new(());
-fn pairing_value(ip: Ipv4Addr, client: &str, key: &[u8]) -> Zeroizing<String> {
+fn pairing_value(client: &str, key: &[u8]) -> Zeroizing<String> {
     Zeroizing::new(format!(
-        "{ip}:{client}:{}",
+        "auto:{client}:{}",
         Zeroizing::new(hex::encode(key)).as_str()
     ))
 }
-fn parse_pair(value: &str) -> Result<(Ipv4Addr, String, Zeroizing<[u8; 32]>)> {
-    let (ip, rest) = value.split_once(':').context("address")?;
-    let ip: Ipv4Addr = ip.parse()?;
+fn parse_pair(value: &str) -> Result<(String, Zeroizing<[u8; 32]>)> {
+    let (host, rest) = value.split_once(':').context("address")?;
+    let host_ok = host == "auto" || host.parse::<Ipv4Addr>().is_ok_and(|ip| ip.is_private());
     let (client, encoded) = rest.split_once(':').context("client")?;
-    ensure!(ip.is_private() && client.len() == 36, "pair");
+    ensure!(host_ok && client.len() == 36, "pair");
     let mut key = Zeroizing::new([0; 32]);
     hex::decode_to_slice(encoded, key.as_mut())?;
-    Ok((ip, client.to_owned(), key))
+    Ok((client.to_owned(), key))
 }
 pub fn forget() -> Result<()> {
     let _guard = KEYRING.lock().unwrap();
@@ -626,33 +705,18 @@ impl Session {
         if value.as_str() == "revoked" {
             return Ok(None);
         }
-        let (ip, client, key) = parse_pair(&value)?;
-        Self::listen(path, ip, key, Some(client)).map(Some)
+        let (client, key) = parse_pair(&value)?;
+        Self::listen(path, None, key, Some(client)).map(Some)
     }
     pub fn start(path: std::path::PathBuf) -> Result<Self> {
-        let output = std::process::Command::new("ip")
-            .args(["-4", "route", "show", "default"])
-            .output()?;
-        let line = String::from_utf8(output.stdout)?;
-        let ip = line
-            .lines()
-            .filter_map(|l| {
-                l.split_once(" src ")?
-                    .1
-                    .split_whitespace()
-                    .next()?
-                    .parse::<Ipv4Addr>()
-                    .ok()
-            })
-            .find(|ip| ip.is_private())
-            .context("LAN IPv4")?;
+        let ip = current_lan_ip()?;
         let mut key = Zeroizing::new([0; 32]);
         openssl::rand::rand_bytes(key.as_mut())?;
-        Self::listen(path, ip, key, None)
+        Self::listen(path, Some(ip), key, None)
     }
     fn listen(
         path: std::path::PathBuf,
-        ip: Ipv4Addr,
+        invite_ip: Option<Ipv4Addr>,
         key: Zeroizing<[u8; 32]>,
         client: Option<String>,
     ) -> Result<Self> {
@@ -660,18 +724,18 @@ impl Session {
         let mut listener = if remembered {
             None
         } else {
-            Some(Endpoint::bind(ip, key.as_ref())?)
+            Some(Endpoint::bind(key.as_ref())?)
         };
         let invite = if remembered {
             Zeroizing::new(String::new())
         } else {
+            let ip = invite_ip.context("LAN IPv4")?;
             Zeroizing::new(format!(
                 "BR2:{ip}:{PORT}:{}",
                 hex::encode(key.as_ref() as &[u8])
             ))
         };
         let state = Arc::new(Mutex::new(State {
-            address: Some(ip),
             invite_deadline: Some(Instant::now() + Duration::from_secs(180)),
             remembered,
             client,
@@ -684,6 +748,10 @@ impl Session {
         }));
         let shared = state.clone();
         let worker = move || {
+            let route = route_id(key.as_ref());
+            let _bonjour = BonjourGuard::start(&route);
+            let mut discovery = bind_discovery(PORT);
+            let mut last_check = Instant::now();
             loop {
                 {
                     let session = shared.lock().unwrap();
@@ -692,13 +760,34 @@ impl Session {
                     }
                 }
                 if listener.is_none() {
-                    listener = Endpoint::bind(ip, key.as_ref()).ok();
+                    listener = Endpoint::bind(key.as_ref()).ok();
                 }
-                let Some(listener) = listener.as_ref() else {
-                    std::thread::sleep(Duration::from_secs(5));
+                let Some(active_listener) = listener.as_ref() else {
+                    std::thread::sleep(Duration::from_secs(2));
                     continue;
                 };
-                if listener.receive(key.as_ref(), &path, &shared).is_err() {
+                if discovery.is_none() && last_check.elapsed() >= Duration::from_secs(5) {
+                    discovery = bind_discovery(PORT);
+                }
+                if let Some(udp) = discovery.as_ref() {
+                    answer_discovery(udp, &route);
+                }
+                if matches!(active_listener, Endpoint::Relay(_))
+                    && last_check.elapsed() >= Duration::from_secs(5)
+                {
+                    last_check = Instant::now();
+                    if !shared.lock().unwrap().online() && !current_lan_ip().is_ok_and(probe_relay)
+                    {
+                        listener = None;
+                        continue;
+                    }
+                } else if last_check.elapsed() >= Duration::from_secs(5) {
+                    last_check = Instant::now();
+                }
+                if active_listener
+                    .receive(key.as_ref(), &path, &shared)
+                    .is_err()
+                {
                     std::thread::sleep(Duration::from_millis(50));
                 }
             }
@@ -888,15 +977,42 @@ mod tests {
         assert_eq!(reply.id, 0);
     }
     #[test]
-    fn saved_pair_preserves_private_endpoint_and_client() -> Result<()> {
-        let ip = Ipv4Addr::new(192, 168, 1, 40);
+    fn saved_pair_accepts_auto_and_legacy_private_endpoints() -> Result<()> {
         let client = "00000000-0000-0000-0000-000000000001";
-        let value = pairing_value(ip, client, &[42; 32]);
-        let (host, id, key) = parse_pair(&value)?;
-        assert_eq!((host, id.as_str()), (ip, client));
+        let value = pairing_value(client, &[42; 32]);
+        assert!(value.starts_with("auto:"));
+        let (id, key) = parse_pair(&value)?;
+        assert_eq!(id.as_str(), client);
         assert!(*key == [42; 32]);
+        let legacy = value.replacen("auto:", "10.0.0.2:", 1);
+        let (legacy_id, legacy_key) = parse_pair(&legacy)?;
+        assert_eq!(legacy_id.as_str(), client);
+        assert!(*legacy_key == [42; 32]);
         assert!(parse_pair("revoked").is_err());
-        assert!(parse_pair(&value.replace("192.168.1.40", "8.8.8.8")).is_err());
+        assert!(parse_pair(&value.replacen("auto:", "8.8.8.8:", 1)).is_err());
+        Ok(())
+    }
+    #[test]
+    fn udp_discovery_answers_only_matching_route() -> Result<()> {
+        let server = bind_discovery(0).context("bind udp")?;
+        let port = server.local_addr()?.port();
+        let route = route_id(&[42; 32]);
+        let client = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
+        client.set_read_timeout(Some(Duration::from_millis(200)))?;
+        client.send_to(
+            b"BR2? 00000000000000000000000000000000\n",
+            (Ipv4Addr::LOCALHOST, port),
+        )?;
+        answer_discovery(&server, &route);
+        let mut buf = [0u8; 64];
+        assert!(client.recv_from(&mut buf).is_err());
+        client.send_to(
+            format!("BR2? {route}\n").as_bytes(),
+            (Ipv4Addr::LOCALHOST, port),
+        )?;
+        answer_discovery(&server, &route);
+        let (len, _) = client.recv_from(&mut buf)?;
+        assert_eq!(&buf[..len], format!("BR2! {route}\n").as_bytes());
         Ok(())
     }
     #[test]
@@ -967,14 +1083,14 @@ mod tests {
             .clone()
             .context("client")?;
         let key = hex::decode(invite.rsplit(':').next().context("key")?)?;
-        let value = pairing_value(ip, &id, &key);
+        let value = pairing_value(&id, &key);
         drop(session);
         std::thread::sleep(Duration::from_millis(200));
-        let (ip, client, key) = parse_pair(&value)?;
+        let (client, key) = parse_pair(&value)?;
         let second = dir.path().join("restart.sqlite");
         let mut db = archive::open(&second)?;
         archive::save_activity(&mut db, &[sample("energy", 2501).to_record()?])?;
-        let restored = Session::listen(second, ip, key, Some(client))?;
+        let restored = Session::listen(second, None, key, Some(client))?;
         assert!(restored.invite.is_empty());
         assert!(restored.state.lock().unwrap().next > 1);
         std::thread::sleep(Duration::from_millis(200));

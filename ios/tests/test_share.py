@@ -36,7 +36,7 @@ class RelayTests(TestCase):
                 info = {"CFBundleVersion": "56", "CFBundleShortVersionString": "0.10.0"}
                 ipa.writestr("Payload/OpenBand10.app/Info.plist", plistlib.dumps(info))
             self.assertEqual(share.latest_package(), (package, "0.10.0", "56"))
-            client = mock.Mock(client_address=("192.168.1.2", 1234), path="/OpenBand10.ipa",
+            client = mock.Mock(client_address=("10.0.0.2", 1234), path="/OpenBand10.ipa",
                                headers={})
             share.Share.serve(client, False)
             client.send_header.assert_any_call("Content-Disposition", f'attachment; filename="{package.name}"')
@@ -52,7 +52,7 @@ class RelayTests(TestCase):
             (target / "BandRoute-Beta9-unsigned.ipa").write_bytes(b"older")
             (target / "BandRoute-Beta11-unsigned.ipa").symlink_to(package)
             (target / "BandRoute-Beta12-unsigned.ipa.part").write_bytes(b"partial")
-            client = mock.Mock(client_address=("192.168.1.2", 1234), path="/BandRoute.ipa",
+            client = mock.Mock(client_address=("172.16.0.2", 1234), path="/BandRoute.ipa",
                                headers={"Range": "bytes=1-3"}, wfile=BytesIO())
             share.Share.serve(client, True)
             client.send_response.assert_called_once_with(206)
@@ -67,3 +67,8 @@ class RelayTests(TestCase):
             client.client_address = ("203.0.113.1", 1234)
             share.Share.serve(client, True)
             client.send_error.assert_called_with(403)
+            self.assertTrue(share.is_private_ipv4("10.0.0.2"))
+            self.assertTrue(share.is_private_ipv4("172.20.10.3"))
+            self.assertTrue(share.is_private_ipv4("192.168.0.2"))
+            self.assertFalse(share.is_private_ipv4("127.0.0.1"))
+            self.assertFalse(share.is_private_ipv4("203.0.113.1"))

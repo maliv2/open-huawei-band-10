@@ -10,7 +10,32 @@ struct PCInvite {
   let host: String
   let port: UInt16
   let key: SymmetricKey
+  let route: String
   let hello: Data
+  private let secretHex: String
+
+  static let bonjourType = "_openband10._tcp"
+
+  static func isPrivateIPv4(_ host: String) -> Bool {
+    let ip = host.split(separator: ".", omittingEmptySubsequences: false).compactMap {
+      UInt8($0)
+    }
+    guard ip.count == 4, ip.map({ String($0) }).joined(separator: ".") == host else {
+      return false
+    }
+    return ip[0] == 10 || (ip[0] == 172 && (16...31).contains(ip[1]))
+      || (ip[0] == 192 && ip[1] == 168)
+  }
+
+  var code: String { "BR2:\(host):\(port):\(secretHex)" }
+  var bonjourName: String { "br2-\(route)" }
+  var discoveryProbe: Data { Data("BR2? \(route)\n".utf8) }
+  var discoveryReply: Data { Data("BR2! \(route)\n".utf8) }
+
+  func withHost(_ newHost: String) -> PCInvite? {
+    guard Self.isPrivateIPv4(newHost) else { return nil }
+    return try? PCInvite("BR2:\(newHost):\(port):\(secretHex)")
+  }
 
   init(_ text: String) throws {
     let parts = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -18,13 +43,8 @@ struct PCInvite {
     guard parts.count == 4, parts[0] == "BR2", let port = UInt16(parts[2]), port > 0,
       parts[3].utf8.count == 64
     else { throw BandError.packet }
-    let ip = parts[1].split(separator: ".", omittingEmptySubsequences: false).compactMap {
-      UInt8($0)
-    }
-    guard ip.count == 4, ip.map({ String($0) }).joined(separator: ".") == parts[1],
-      ip[0] == 10 || (ip[0] == 172 && (16...31).contains(ip[1]))
-        || (ip[0] == 192 && ip[1] == 168)
-    else { throw BandError.packet }
+    let host = String(parts[1])
+    guard Self.isPrivateIPv4(host) else { throw BandError.packet }
     var secret = Data()
     var hex = parts[3]
     while !hex.isEmpty {
@@ -33,10 +53,12 @@ struct PCInvite {
       hex = hex.dropFirst(2)
     }
     guard secret.count == 32 else { throw BandError.packet }
-    self.host = String(parts[1])
+    self.host = host
     self.port = port
     self.key = SymmetricKey(data: secret)
+    self.secretHex = String(parts[3]).lowercased()
     let route = SHA256.hash(data: secret).prefix(16).map { String(format: "%02x", $0) }.joined()
+    self.route = route
     self.hello = Data("BR2 \(route)\n".utf8)
   }
 }
@@ -110,13 +132,43 @@ enum PCWire {
 }
 
 #if os(iOS)
+  import Darwin
   import Security
   import Network
   import SwiftUI
   import VisionKit
   import Vision
 
+  private enum PCTarget: Sendable {
+    case host(String)
+    case bonjour(NWEndpoint)
+  }
+
+  private final class OnceBox<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Never>?
+    init(_ continuation: CheckedContinuation<T, Never>) {
+      self.continuation = continuation
+    }
+    func finish(_ value: T) {
+      lock.lock()
+      let c = continuation
+      continuation = nil
+      lock.unlock()
+      c?.resume(returning: value)
+    }
+  }
+
   private enum PCTransport {
+    private static func resolvedIPv4(from endpoint: NWEndpoint?) -> String? {
+      guard case .hostPort(let host, _) = endpoint, case .ipv4(let addr) = host,
+        addr.rawValue.count == 4
+      else { return nil }
+      let bytes = [UInt8](addr.rawValue)
+      let text = "\(bytes[0]).\(bytes[1]).\(bytes[2]).\(bytes[3])"
+      return PCInvite.isPrivateIPv4(text) ? text : nil
+    }
+
     static func read(_ link: NWConnection, _ count: Int) async throws -> Data {
       var data = Data()
       while data.count < count {
@@ -134,13 +186,24 @@ enum PCWire {
       }
       return data
     }
-    static func exchange(_ input: PCRequest, with peer: PCInvite) async throws -> PCReply {
+
+    static func exchange(
+      _ input: PCRequest, with peer: PCInvite, target: PCTarget? = nil, timeoutSeconds: UInt64 = 15
+    ) async throws -> (PCReply, String?) {
       guard let port = NWEndpoint.Port(rawValue: peer.port) else { throw BandError.packet }
       let params = NWParameters.tcp
       params.prohibitedInterfaceTypes = [.cellular]
-      let link = NWConnection(host: NWEndpoint.Host(peer.host), port: port, using: params)
+      let link: NWConnection
+      switch target {
+      case .bonjour(let endpoint):
+        link = NWConnection(to: endpoint, using: params)
+      case .host(let host):
+        link = NWConnection(host: NWEndpoint.Host(host), port: port, using: params)
+      case nil:
+        link = NWConnection(host: NWEndpoint.Host(peer.host), port: port, using: params)
+      }
       let deadline = Task {
-        do { try await Task.sleep(nanoseconds: 15_000_000_000) } catch { return }
+        do { try await Task.sleep(nanoseconds: timeoutSeconds * 1_000_000_000) } catch { return }
         link.cancel()
       }
       defer {
@@ -168,8 +231,170 @@ enum PCWire {
           }
           let size = try await read(link, 4).reduce(0) { ($0 << 8) | Int($1) }
           guard (28...PCWire.limit).contains(size) else { throw BandError.packet }
-          return try PCWire.open(await read(link, size), key: peer.key, challenge: challenge)
+          let reply = try PCWire.open(await read(link, size), key: peer.key, challenge: challenge)
+          let fallback: String?
+          if case .host(let h) = target { fallback = h } else { fallback = nil }
+          let resolved = resolvedIPv4(from: link.currentPath?.remoteEndpoint) ?? fallback
+          return (reply, resolved)
         }, onCancel: { link.cancel() })
+    }
+
+    static func discover(peer: PCInvite) async -> PCTarget? {
+      await withTaskGroup(of: PCTarget?.self) { group in
+        group.addTask { await discoverBonjour(peer: peer) }
+        group.addTask { await discoverSubnet(peer: peer) }
+        for await result in group {
+          if let found = result {
+            group.cancelAll()
+            return found
+          }
+        }
+        return nil
+      }
+    }
+
+    private static func discoverBonjour(peer: PCInvite) async -> PCTarget? {
+      let params = NWParameters.tcp
+      params.prohibitedInterfaceTypes = [.cellular]
+      let browser = NWBrowser(
+        for: .bonjour(type: PCInvite.bonjourType, domain: "local."), using: params)
+      let wanted = peer.bonjourName
+      return await withTaskCancellationHandler(
+        operation: {
+          await withCheckedContinuation { (c: CheckedContinuation<PCTarget?, Never>) in
+            let box = OnceBox(c)
+            let queue = DispatchQueue(label: "openband10.bonjour")
+            browser.browseResultsChangedHandler = { results, _ in
+              for result in results {
+                if case .service(let name, _, _, _) = result.endpoint, name == wanted {
+                  browser.cancel()
+                  box.finish(.bonjour(result.endpoint))
+                  return
+                }
+              }
+            }
+            browser.stateUpdateHandler = { state in
+              if case .failed = state {
+                browser.cancel()
+                box.finish(nil)
+              }
+            }
+            browser.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 2.5) {
+              browser.cancel()
+              box.finish(nil)
+            }
+          }
+        },
+        onCancel: { browser.cancel() })
+    }
+
+    private static func localPrivateSubnets() -> [(UInt8, UInt8, UInt8, UInt8)] {
+      var addrs: UnsafeMutablePointer<ifaddrs>?
+      guard getifaddrs(&addrs) == 0, let first = addrs else { return [] }
+      defer { freeifaddrs(first) }
+      var seen = Set<UInt32>()
+      var result = [(UInt8, UInt8, UInt8, UInt8)]()
+      var cursor: UnsafeMutablePointer<ifaddrs>? = first
+      while let ptr = cursor {
+        defer { cursor = ptr.pointee.ifa_next }
+        let flags = ptr.pointee.ifa_flags
+        guard (flags & UInt32(IFF_UP)) != 0,
+          (flags & UInt32(IFF_RUNNING)) != 0,
+          (flags & UInt32(IFF_LOOPBACK)) == 0,
+          let sa = ptr.pointee.ifa_addr,
+          sa.pointee.sa_family == UInt8(AF_INET)
+        else { continue }
+        let name = String(cString: ptr.pointee.ifa_name)
+        if name.hasPrefix("pdp_ip") { continue }
+        let ip = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+          UInt32(bigEndian: $0.pointee.sin_addr.s_addr)
+        }
+        let b0 = UInt8((ip >> 24) & 0xff)
+        let b1 = UInt8((ip >> 16) & 0xff)
+        let b2 = UInt8((ip >> 8) & 0xff)
+        let b3 = UInt8(ip & 0xff)
+        let isPrivate = b0 == 10 || (b0 == 172 && (16...31).contains(b1))
+          || (b0 == 192 && b1 == 168)
+        guard isPrivate else { continue }
+        let prefix = ip & 0xffff_ff00
+        if seen.insert(prefix).inserted {
+          result.append((b0, b1, b2, b3))
+        }
+      }
+      return result
+    }
+
+    private static func discoverSubnet(peer: PCInvite) async -> PCTarget? {
+      await Task.detached(priority: .utility) {
+        let subnets = localPrivateSubnets()
+        guard !subnets.isEmpty else { return nil }
+        let fd = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        guard fd >= 0 else { return nil }
+        defer { Darwin.close(fd) }
+        var local = sockaddr_in()
+        local.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        local.sin_family = sa_family_t(AF_INET)
+        local.sin_port = 0
+        local.sin_addr = in_addr(s_addr: INADDR_ANY)
+        let bound = withUnsafePointer(to: &local) { ptr in
+          ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+          }
+        }
+        guard bound == 0 else { return nil }
+        let probe = [UInt8](peer.discoveryProbe)
+        let expected = peer.discoveryReply
+        func sendProbes() {
+          var dst = sockaddr_in()
+          dst.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+          dst.sin_family = sa_family_t(AF_INET)
+          dst.sin_port = peer.port.bigEndian
+          for (b0, b1, b2, selfHost) in subnets {
+            for host in UInt8(1)...UInt8(254) {
+              if host == selfHost { continue }
+              if Task.isCancelled { return }
+              let addr = (UInt32(b0) << 24) | (UInt32(b1) << 16) | (UInt32(b2) << 8) | UInt32(host)
+              dst.sin_addr = in_addr(s_addr: addr.bigEndian)
+              _ = probe.withUnsafeBytes { bytes in
+                withUnsafePointer(to: &dst) { ptr in
+                  ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.sendto(
+                      fd, bytes.baseAddress, bytes.count, 0, $0,
+                      socklen_t(MemoryLayout<sockaddr_in>.size))
+                  }
+                }
+              }
+            }
+          }
+        }
+        sendProbes()
+        var buf = [UInt8](repeating: 0, count: 64)
+        for tick in 0..<15 {
+          if Task.isCancelled { return nil }
+          if tick == 5 { sendProbes() }
+          var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+          let ready = Darwin.poll(&pfd, 1, 100)
+          if ready > 0 && (pfd.revents & Int16(POLLIN)) != 0 {
+            var from = sockaddr_in()
+            var fromLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let count = withUnsafeMutablePointer(to: &from) { ptr in
+              ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.recvfrom(fd, &buf, buf.count, 0, $0, &fromLen)
+              }
+            }
+            if count == expected.count && Data(buf.prefix(count)) == expected {
+              let raw = UInt32(bigEndian: from.sin_addr.s_addr)
+              let ip =
+                "\((raw >> 24) & 0xff).\((raw >> 16) & 0xff).\((raw >> 8) & 0xff).\(raw & 0xff)"
+              if PCInvite.isPrivateIPv4(ip) {
+                return PCTarget.host(ip)
+              }
+            }
+          }
+        }
+        return nil
+      }.value
     }
   }
 
@@ -225,8 +450,22 @@ enum PCWire {
           !$0.imported && $0.kind != .emotion && $0.start >= end - 86400 && $0.start < end
         }
         guard !Task.isCancelled, UIApplication.shared.applicationState == .background else { return }
-        let reply = try await PCTransport.exchange(request, with: peer)
+        let reply: PCReply
+        let resolvedHost: String?
+        do {
+          (reply, resolvedHost) = try await PCTransport.exchange(request, with: peer, timeoutSeconds: 5)
+        } catch where !(error is CryptoKitError) {
+          guard !Task.isCancelled, UIApplication.shared.applicationState == .background,
+            let target = await PCTransport.discover(peer: peer)
+          else { return }
+          (reply, resolvedHost) = try await PCTransport.exchange(
+            request, with: peer, target: target, timeoutSeconds: 8)
+        }
         guard !Task.isCancelled, try PrivateItem.read(account) == data else { return }
+        if let resolvedHost, resolvedHost != peer.host, let updated = peer.withHost(resolvedHost) {
+          let newPair = PCPair(code: updated.code, client: pair.client)
+          try? PrivateItem.save(JSONEncoder().encode(newPair), account: account)
+        }
         try await merge(reply, input: request, band: band)
       } catch {
         // A missing PC must not invalidate the band refresh or the saved pairing.
@@ -373,6 +612,7 @@ enum PCWire {
       generation = token
       loop = Task { @MainActor in
         let client = clientID.uuidString
+        var currentPeer = peer
         var upper = 0
         var lower = 0
         var schedule = PCSchedule()
@@ -433,15 +673,39 @@ enum PCWire {
                 input.gps = nil
               }
             }
-            let reply = try await PCTransport.exchange(input, with: peer)
+            let reply: PCReply
+            let resolvedHost: String?
+            do {
+              (reply, resolvedHost) = try await PCTransport.exchange(
+                input, with: currentPeer, timeoutSeconds: failures > 0 ? 5 : 15)
+            } catch where !(error is CryptoKitError) {
+              if let target = await PCTransport.discover(peer: currentPeer) {
+                (reply, resolvedHost) = try await PCTransport.exchange(
+                  input, with: currentPeer, target: target, timeoutSeconds: 10)
+              } else {
+                throw error
+              }
+            }
             guard !Task.isCancelled && self.generation == token else { return }
-            if !self.saved && reply.remembered == true {
-              let pair = PCPair(code: code, client: self.clientID)
+            let hostChanged: Bool
+            if let resolvedHost, resolvedHost != currentPeer.host,
+              let updated = currentPeer.withHost(resolvedHost)
+            {
+              currentPeer = updated
+              self.invite = updated
+              hostChanged = true
+            } else {
+              hostChanged = false
+            }
+            if (!self.saved && reply.remembered == true) || (self.saved && hostChanged) {
+              let pair = PCPair(code: currentPeer.code, client: self.clientID)
               do {
                 try PrivateItem.save(JSONEncoder().encode(pair), account: Self.account)
                 self.saved = true
               } catch {
-                self.result = label("Could not save PC in Keychain", "PC anahtarlığa kaydedilemedi")
+                if !self.saved {
+                  self.result = label("Could not save PC in Keychain", "PC anahtarlığa kaydedilemedi")
+                }
               }
             }
             try await Self.merge(reply, input: input, band: band)

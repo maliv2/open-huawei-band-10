@@ -11,9 +11,23 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-LAN = ipaddress.ip_network("192.168.1.0/24")
 PORT = 53317
 TARGET = Path(__file__).resolve().parents[1] / "target"
+
+
+PRIVATE_NETS = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+)
+
+
+def is_private_ipv4(text):
+    try:
+        addr = ipaddress.ip_address(text)
+    except ValueError:
+        return False
+    return addr.version == 4 and any(addr in net for net in PRIVATE_NETS)
 
 
 def local_address():
@@ -24,12 +38,17 @@ def local_address():
     )
     if profile.returncode or profile.stdout.strip() != home:
         raise OSError("Outside home network")
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.connect(("192.168.1.1", PORT))
-        ip = probe.getsockname()[0]
-    if ipaddress.ip_address(ip) not in LAN:
-        raise OSError("Outside the home subnet")
-    return ip
+    addrs = subprocess.run(
+        ["/usr/bin/nmcli", "-g", "IP4.ADDRESS", "device", "show", device],
+        capture_output=True, text=True, timeout=4,
+    )
+    if addrs.returncode:
+        raise OSError("No IPv4 address")
+    for line in addrs.stdout.splitlines():
+        ip = line.strip().split("/", 1)[0]
+        if is_private_ipv4(ip):
+            return ip
+    raise OSError("Outside private LAN")
 
 
 def latest_package():
@@ -68,7 +87,7 @@ class Share(BaseHTTPRequestHandler):
         # HTTP and the encrypted PC session share the existing LAN port.
         # No client-controlled network destination or filesystem path.
         try:
-            if ipaddress.ip_address(self.client_address[0]) not in LAN:
+            if not is_private_ipv4(self.client_address[0]):
                 return
             if self.rfile.peek(1)[:1] != b"B":
                 return super().handle_one_request()
@@ -113,7 +132,7 @@ class Share(BaseHTTPRequestHandler):
         self.serve(True)
 
     def serve(self, send_body):
-        if ipaddress.ip_address(self.client_address[0]) not in LAN:
+        if not is_private_ipv4(self.client_address[0]):
             return self.send_error(403)
         if urlsplit(self.path).path not in ("/OpenBand10.ipa", "/BandRoute.ipa"):
             return self.send_error(404)

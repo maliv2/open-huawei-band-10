@@ -16,7 +16,7 @@ func check(_ ok: Bool) { precondition(ok) }
 if CommandLine.arguments.contains("--pc-fixture") {
   let input = FileHandle.standardInput
   let peer = try PCInvite(ProcessInfo.processInfo.environment["BAND_ROUTE_FIXTURE"] ??
-    ("BR2:192.168.1.2:5555:" + String(repeating: "1a", count: 32)))
+    ("BR2:10.0.0.2:5555:" + String(repeating: "1a", count: 32)))
   FileHandle.standardOutput.write(peer.hello)
   let challenge = input.readData(ofLength: 16)
   let sample = Sample(kind: .workout, start: 1700000001, end: 1700000601, value: 2,
@@ -46,7 +46,14 @@ if CommandLine.arguments.contains("--pc-fixture") {
 }
 do {
   let code = String(repeating:"a",count:64)
-  check((try? PCInvite("BR2:192.168.1.40:443:" + code)) != nil)
+  let invite = try PCInvite("BR2:10.0.0.2:443:" + code)
+  check(invite.bonjourName == "br2-\(invite.route)")
+  check(invite.discoveryProbe == Data("BR2? \(invite.route)\n".utf8))
+  check(invite.discoveryReply == Data("BR2! \(invite.route)\n".utf8))
+  let moved = invite.withHost("172.16.0.5")
+  check(moved?.host == "172.16.0.5" && moved?.route == invite.route && moved?.code == "BR2:172.16.0.5:443:" + code)
+  check(invite.withHost("8.8.8.8") == nil)
+  check(invite.withHost("127.0.0.1") == nil)
   check((try? PCInvite("BR2:127.0.0.1:443:" + code)) == nil)
   check((try? PCInvite("BR2:8.8.8.8:443:" + code)) == nil)
   check((try? PCInvite("BR2:10.0.0.1:443:00")) == nil)
@@ -1007,7 +1014,7 @@ do {
 }
 
 do {
-  let pair = PCPair(code: "BR2:192.168.1.40:53317:" + String(repeating: "ab", count: 32), client: UUID())
+  let pair = PCPair(code: "BR2:10.0.0.2:53317:" + String(repeating: "ab", count: 32), client: UUID())
   let restored = try JSONDecoder().decode(PCPair.self, from: JSONEncoder().encode(pair))
   check(restored.client == pair.client && restored.code == pair.code)
   let instant = Sample(kind: .pulse, start: 1700000001, end: 1700000001, value: 81, details: [200: 1])
