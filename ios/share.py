@@ -171,4 +171,4 @@ if __name__ == "__main__":
                 while address == local_address():
                     server.handle_request()
         except (OSError, ValueError, subprocess.TimeoutExpired):
-            time.sleep(10)
+            time.sleep(2)

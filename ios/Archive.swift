@@ -1,5 +1,6 @@
 import Security
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 private actor Store {
@@ -61,7 +62,9 @@ private actor Store {
 }
 
 struct HealthDocument: FileDocument {
-  static var readableContentTypes: [UTType] { [.json, .commaSeparatedText] }
+  static var readableContentTypes: [UTType] {
+    [.json, .commaSeparatedText, UTType(filenameExtension: "md") ?? .plainText, .plainText]
+  }
   let data: Data
   init(_ data: Data) { self.data = data }
   init(configuration: ReadConfiguration) throws {
@@ -74,10 +77,14 @@ struct HealthDocument: FileDocument {
 
 struct ArchiveView: View {
   @ObservedObject var archive: HealthArchive
+  @AppStorage("goal") private var stepGoal = 10000
   @State private var document: HealthDocument?
+  @State private var exportContentType: UTType = .json
+  @State private var exportFilename = "health.json"
   @State private var exporting = false
   @State private var importing = false
   @State private var format = HealthFile.json
+  @State private var aiRange = AIExportRange.days30
   @State private var encrypt = false
   @State private var password = ""
   @State private var confirmation = ""
@@ -86,8 +93,33 @@ struct ArchiveView: View {
   @State private var message = ""
   @State private var busy = false
 
+  private var isTurkish: Bool { label("en", "tr") == "tr" }
+
   var body: some View {
     Form {
+      Section {
+        Picker(label("Date range", "Tarih aralığı"), selection: $aiRange) {
+          ForEach(AIExportRange.allCases) { option in
+            Text(option.title(turkish: isTurkish)).tag(option)
+          }
+        }
+        Button(action: exportForAI) {
+          Label(
+            label("Export .md for AI", "Yapay zeka için .md dışa aktar"),
+            systemImage: "sparkles")
+        }.disabled(archive.displayRows.isEmpty)
+        Button(action: copyForAI) {
+          Label(
+            label("Copy for AI", "Yapay zeka için kopyala"),
+            systemImage: "doc.on.doc")
+        }.disabled(archive.displayRows.isEmpty)
+      } header: {
+        Text(label("Export for AI", "Yapay zeka için dışa aktar"))
+      } footer: {
+        Text(label(
+          "Compact Markdown (< 1 MB) with a built-in prompt in the app language. Upload it directly to ChatGPT, Claude, or Gemini. Unencrypted.",
+          "Uygulama dilinde hazır prompt içeren kompakt Markdown (< 1 MB). Doğrudan ChatGPT, Claude veya Gemini’ye yükleyebilirsin. Şifresizdir."))
+      }
       Section(label("Import", "İçe aktar")) {
         if let pending {
           SecureField(label("File password", "Dosya şifresi"), text: $unlock)
@@ -145,8 +177,8 @@ struct ArchiveView: View {
     .navigationTitle(label("Archive", "Arşiv"))
     .scrollDismissesKeyboard(.immediately)
     .fileExporter(isPresented: $exporting, document: document,
-      contentType: format == .json ? .json : .commaSeparatedText,
-      defaultFilename: (encrypt ? "health-encrypted." : "health.") + format.rawValue
+      contentType: exportContentType,
+      defaultFilename: exportFilename
     ) { result in
       document = nil
       if case .failure = result { message = label("Export failed", "Dışa aktarılamadı") }
@@ -191,6 +223,8 @@ struct ArchiveView: View {
     let rows = archive.rows
     let type = format
     let secret = encrypt ? password : nil
+    let filename = (encrypt ? "health-encrypted." : "health.") + format.rawValue
+    let contentType: UTType = format == .json ? .json : .commaSeparatedText
     busy = true
     message = ""
     Task {
@@ -199,10 +233,62 @@ struct ArchiveView: View {
         let data = try await Task.detached { try type.encode(rows, password: secret) }.value
         guard data.count <= HealthFile.transferLimit else { throw BandError.packet }
         document = HealthDocument(data)
+        exportContentType = contentType
+        exportFilename = filename
         password = ""
         confirmation = ""
         exporting = true
       } catch { message = label("Export failed", "Dışa aktarılamadı") }
+    }
+  }
+
+  private func formatSize(_ bytes: Int) -> String {
+    bytes < 1024 ? "\(bytes) B" : String(format: "%.1f KB", Double(bytes) / 1024.0)
+  }
+
+  private func aiContext() -> AIUserContext {
+    let profile = try? BandProfile.loadLocal()
+    return AIUserContext.from(profile: profile, stepGoal: stepGoal)
+  }
+
+  private func exportForAI() {
+    let rows = archive.displayRows
+    let range = aiRange
+    let turkish = isTurkish
+    let context = aiContext()
+    busy = true
+    message = ""
+    Task {
+      defer { busy = false }
+      let report = await Task.detached {
+        AIHealthExport.build(rows: rows, range: range, context: context, turkish: turkish)
+      }.value
+      document = HealthDocument(report.data)
+      exportContentType = UTType(filenameExtension: "md") ?? .plainText
+      exportFilename = range.filename()
+      message = label("AI report", "Yapay zeka raporu")
+        + " · \(formatSize(report.bytes)) · \(report.days) "
+        + label("days", "gün")
+      exporting = true
+    }
+  }
+
+  private func copyForAI() {
+    let rows = archive.displayRows
+    let range = aiRange
+    let turkish = isTurkish
+    let context = aiContext()
+    busy = true
+    message = ""
+    Task {
+      defer { busy = false }
+      let report = await Task.detached {
+        AIHealthExport.build(rows: rows, range: range, context: context, turkish: turkish)
+      }.value
+      UIPasteboard.general.string = report.markdown
+      message = label("Copied", "Kopyalandı")
+        + " · \(formatSize(report.bytes)) · \(report.days) "
+        + label("days", "gün")
     }
   }
 }

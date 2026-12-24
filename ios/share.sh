@@ -12,7 +12,7 @@ unit="$PWD/target/band-route-ipa.service"
 cat >"$unit" <<UNIT
 [Unit]
 Description=Open Band 10 home IPA download
-After=network.target
+After=network.target network-online.target
 
 [Service]
 WorkingDirectory=$PWD

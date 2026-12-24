@@ -1289,3 +1289,815 @@ struct BatteryLevel: Equatable {
     return min(maxWidth, max(minimum, maxWidth * fraction))
   }
 }
+
+enum AIExportRange: String, CaseIterable, Identifiable {
+  case day1 = "1d"
+  case days7 = "7d"
+  case days30 = "30d"
+  case days90 = "90d"
+  case all = "all"
+
+  var id: String { rawValue }
+
+  var days: Int? {
+    switch self {
+    case .day1: return 1
+    case .days7: return 7
+    case .days30: return 30
+    case .days90: return 90
+    case .all: return nil
+    }
+  }
+
+  func title(turkish: Bool) -> String {
+    switch (self, turkish) {
+    case (.day1, false): return "1 day"
+    case (.day1, true): return "1 gün"
+    case (.days7, false): return "7 days"
+    case (.days7, true): return "7 gün"
+    case (.days30, false): return "30 days"
+    case (.days30, true): return "30 gün"
+    case (.days90, false): return "90 days"
+    case (.days90, true): return "90 gün"
+    case (.all, false): return "All data"
+    case (.all, true): return "Tüm veriler"
+    }
+  }
+
+  func filename(now: Date = Date(), calendar: Calendar = .current) -> String {
+    let c = calendar.dateComponents([.year, .month, .day], from: now)
+    let stamp = String(format: "%04d-%02d-%02d", c.year ?? 2026, c.month ?? 1, c.day ?? 1)
+    return "health-ai-\(rawValue)-\(stamp).md"
+  }
+}
+
+struct AIUserContext: Equatable {
+  var ageYears: Int?
+  var heightCm: Int?
+  var weightKg: Int?
+  var gender: String?  // "male" or "female"
+  var stepGoal: Int?
+
+  var isEmpty: Bool {
+    ageYears == nil && heightCm == nil && weightKg == nil && gender == nil && stepGoal == nil
+  }
+
+  static func from(profile: BandProfile?, stepGoal: Int?, now: Date = Date(), calendar: Calendar = .current) -> AIUserContext {
+    var ctx = AIUserContext()
+    if let p = profile {
+      if (100...230).contains(p.height) { ctx.heightCm = Int(p.height) }
+      if (30...200).contains(p.weight) { ctx.weightKg = Int(p.weight) }
+      if let age = calendar.dateComponents([.year], from: calendar.startOfDay(for: p.birth), to: calendar.startOfDay(for: now)).year,
+        (5...120).contains(age)
+      {
+        ctx.ageYears = age
+      }
+      if p.gender == 1 { ctx.gender = "male" }
+      else if p.gender == 2 { ctx.gender = "female" }
+    }
+    if let g = stepGoal, g > 0 { ctx.stepGoal = g }
+    return ctx
+  }
+}
+
+struct AIHealthReport: Equatable {
+  let markdown: String
+  let days: Int
+  let workouts: Int
+  let bytes: Int
+  let truncated: Bool
+
+  var data: Data { Data(markdown.utf8) }
+}
+
+enum AIHealthExport {
+  /// Hard ceiling well below 1 MB (1,000,000 bytes) so AI chat upload limits never reject the file.
+  static let maxBytes = 900_000
+
+  private struct Stats {
+    var min = 0.0
+    var max = 0.0
+    var sum = 0.0
+    var count = 0
+    mutating func add(_ v: Double) {
+      guard v.isFinite else { return }
+      if count == 0 {
+        min = v
+        max = v
+      } else {
+        if v < min { min = v }
+        if v > max { max = v }
+      }
+      sum += v
+      count += 1
+    }
+    var avg: Double? { count > 0 ? sum / Double(count) : nil }
+  }
+
+  private struct DayBucket {
+    var steps = 0
+    var hasSteps = false
+    var calories = 0.0
+    var hasCalories = false
+    var estimatedEnergy = false
+    var distanceMeters = 0.0
+    var hasDistance = false
+    var hr = Stats()
+    var restingHR = Stats()
+    var spo2 = Stats()
+    var stress = Stats()
+    var emotions: [String: Int] = [:]
+    var workouts = 0
+    var sleepSeconds = 0
+    // 0: Light, 1: Deep, 2: REM, 3: Awake, 4: Nap
+    var stages = [0, 0, 0, 0, 0]
+    var sleepBed: Int?
+    var sleepWake: Int?
+    var sleepScore: Int?
+    var sleepEfficiency: Int?
+    var sleepLatency: Int?
+    var sleepWakes: Int?
+    var sleepHR: Int?
+    var sleepHRV: Int?
+    var sleepHRVMin: Int?
+    var sleepHRVMax: Int?
+    var sleepSpO2: Int?
+    var sleepBreath: Int?
+
+    var hasAny: Bool {
+      hasSteps || hasCalories || hasDistance || hr.count > 0 || restingHR.count > 0
+        || spo2.count > 0 || stress.count > 0 || !emotions.isEmpty || workouts > 0
+        || sleepSeconds > 0 || sleepScore != nil || sleepHRV != nil
+    }
+  }
+
+  private struct HourBucket {
+    var steps = 0
+    var calories = 0.0
+    var hr = Stats()
+    var spo2 = Stats()
+    var stress = Stats()
+    var hasAny: Bool {
+      steps > 0 || calories > 0 || hr.count > 0 || spo2.count > 0 || stress.count > 0
+    }
+  }
+
+  private static func pick(_ turkish: Bool, _ en: String, _ tr: String) -> String {
+    turkish ? tr : en
+  }
+
+  private static func formatDuration(_ seconds: Int, turkish: Bool) -> String {
+    let mins = (max(0, seconds) + 30) / 60
+    let h = mins / 60
+    let m = mins % 60
+    if turkish {
+      return h > 0 ? String(format: "%d sa %02d dk", h, m) : "\(m) dk"
+    }
+    return h > 0 ? String(format: "%dh %02dm", h, m) : "\(m)m"
+  }
+
+  private static func dayKey(_ date: Date, calendar: Calendar) -> String {
+    let c = calendar.dateComponents([.year, .month, .day], from: date)
+    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+  }
+
+  private static func hhmm(_ ts: Int, calendar: Calendar) -> String {
+    let c = calendar.dateComponents([.hour, .minute], from: Date(timeIntervalSince1970: Double(ts)))
+    return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+  }
+
+  private static func dateTime(_ ts: Int, calendar: Calendar) -> String {
+    let d = Date(timeIntervalSince1970: Double(ts))
+    let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: d)
+    return String(format: "%04d-%02d-%02d %02d:%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0)
+  }
+
+  private static func emotionText(_ value: Int, turkish: Bool) -> String {
+    switch value {
+    case 1: return pick(turkish, "Unpleasant", "Olumsuz")
+    case 2: return pick(turkish, "Calm", "Sakin")
+    case 3: return pick(turkish, "Pleasant", "Olumlu")
+    default: return "#\(value)"
+    }
+  }
+
+  private static func workoutTitle(_ code: Int, turkish: Bool) -> String {
+    switch code {
+    case 1: return pick(turkish, "Outdoor run", "Açık alan koşusu")
+    case 2: return pick(turkish, "Walk", "Yürüyüş")
+    case 3: return pick(turkish, "Cycling", "Bisiklet")
+    case 4: return pick(turkish, "Treadmill", "Koşu bandı")
+    case 5: return pick(turkish, "Indoor cycling", "İç mekan bisikleti")
+    case 6: return pick(turkish, "Pool swim", "Havuz yüzmesi")
+    case 7: return pick(turkish, "Open water", "Açık su")
+    case 11: return pick(turkish, "Hike", "Doğa yürüyüşü")
+    case 16: return pick(turkish, "Free training", "Serbest antrenman")
+    case 20: return pick(turkish, "Elliptical", "Eliptik")
+    case 21: return pick(turkish, "Rowing", "Kürek")
+    default: return pick(turkish, "Workout", "Antrenman")
+    }
+  }
+
+  private static func stageIndex(_ row: Sample) -> Int? {
+    switch (row.kind, row.value) {
+    case (.sleep, 6), (.stages, 1): return 0  // Light
+    case (.sleep, 7), (.stages, 3): return 1  // Deep
+    case (.stages, 2): return 2  // REM
+    case (.stages, 4): return 3  // Awake
+    case (.stages, 5): return 4  // Nap
+    default: return nil
+    }
+  }
+
+  static func build(
+    rows: [Sample],
+    range: AIExportRange,
+    context: AIUserContext = AIUserContext(),
+    now: Date = Date(),
+    turkish: Bool,
+    calendar: Calendar = .current
+  ) -> AIHealthReport {
+    let todayStart = calendar.startOfDay(for: now)
+    let latestDate = rows.map(\.date).max() ?? now
+    let latestDayStart = calendar.startOfDay(for: latestDate)
+    let anchorStart = min(todayStart, latestDayStart)
+    let startBound: Date? = range.days.flatMap { n in
+      calendar.date(byAdding: .day, value: -(n - 1), to: anchorStart)
+    }
+    let anchorEnd = calendar.date(byAdding: .day, value: 1, to: anchorStart) ?? now
+
+    func inRange(_ dayStart: Date) -> Bool {
+      if let s = startBound {
+        return dayStart >= s && dayStart < anchorEnd
+      }
+      return true
+    }
+
+    // Track native days so imported copies do not double-count.
+    var nativeDays = Set<String>()
+    for row in rows where !row.imported {
+      let ds = calendar.startOfDay(for: row.date)
+      if inRange(ds) {
+        nativeDays.insert(dayKey(ds, calendar: calendar))
+      }
+    }
+
+    var dayDates: [String: Date] = [:]
+    var buckets: [String: DayBucket] = [:]
+    var workouts: [Sample] = []
+    var hourly = Array(repeating: HourBucket(), count: 24)
+    let anchorKey = dayKey(anchorStart, calendar: calendar)
+
+    for row in rows {
+      let ds = calendar.startOfDay(for: row.date)
+      guard inRange(ds) else { continue }
+      let key = dayKey(ds, calendar: calendar)
+      if row.imported && nativeDays.contains(key) { continue }
+      dayDates[key] = ds
+      var b = buckets[key] ?? DayBucket()
+      let hour = calendar.component(.hour, from: row.date)
+      let isSingleDayTarget = (range == .day1 && key == anchorKey)
+
+      switch row.kind {
+      case .steps:
+        if row.value >= 0 {
+          b.steps += row.value
+          b.hasSteps = true
+          if isSingleDayTarget, (0..<24).contains(hour) { hourly[hour].steps += row.value }
+        }
+      case .energy:
+        if row.value >= 0 {
+          let kcal = Double(row.value) / 1000.0
+          b.calories += kcal
+          b.hasCalories = true
+          if row.estimated == true { b.estimatedEnergy = true }
+          if isSingleDayTarget, (0..<24).contains(hour) { hourly[hour].calories += kcal }
+        }
+      case .distance:
+        if row.value >= 0 {
+          b.distanceMeters += Double(row.value)
+          b.hasDistance = true
+        }
+      case .pulse:
+        if (20...250).contains(row.value) {
+          b.hr.add(Double(row.value))
+          if isSingleDayTarget, (0..<24).contains(hour) { hourly[hour].hr.add(Double(row.value)) }
+        }
+      case .resting:
+        if (20...250).contains(row.value) { b.restingHR.add(Double(row.value)) }
+      case .oxygen:
+        if (1...100).contains(row.value) {
+          b.spo2.add(Double(row.value))
+          if isSingleDayTarget, (0..<24).contains(hour) { hourly[hour].spo2.add(Double(row.value)) }
+        }
+      case .stress:
+        if (1...100).contains(row.value) {
+          b.stress.add(Double(row.value))
+          if isSingleDayTarget, (0..<24).contains(hour) { hourly[hour].stress.add(Double(row.value)) }
+        }
+      case .emotion:
+        let e = emotionText(row.value, turkish: turkish)
+        b.emotions[e, default: 0] += 1
+      case .score:
+        if (1...100).contains(row.value) { b.sleepScore = row.value }
+      case .efficiency:
+        if (0...100).contains(row.value) { b.sleepEfficiency = row.value }
+      case .latency:
+        if row.value >= 0 { b.sleepLatency = row.value }
+      case .wakes:
+        if row.value >= 0 { b.sleepWakes = row.value }
+      case .sleepHeart:
+        if (20...250).contains(row.value) { b.sleepHR = row.value }
+      case .hrv:
+        if row.value > 0 { b.sleepHRV = row.value }
+      case .hrvMin:
+        if row.value > 0 { b.sleepHRVMin = row.value }
+      case .hrvMax:
+        if row.value > 0 { b.sleepHRVMax = row.value }
+      case .sleepOxygen:
+        if (1...100).contains(row.value) { b.sleepSpO2 = row.value }
+      case .breathing:
+        if row.value > 0 { b.sleepBreath = row.value }
+      case .workout:
+        b.workouts += 1
+        workouts.append(row)
+      case .sleep, .stages, .hrvChange:
+        break
+      }
+      buckets[key] = b
+    }
+
+    // Collect sleep days (including days that only have sleep ending on that day).
+    for row in rows where row.knownStage {
+      let ds = calendar.startOfDay(for: Date(timeIntervalSince1970: Double(max(row.start, row.end - 1))))
+      if inRange(ds) {
+        let key = dayKey(ds, calendar: calendar)
+        if dayDates[key] == nil { dayDates[key] = ds }
+      }
+    }
+
+    let sleepSourceRows = rows.filter { $0.knownStage }
+    for (key, ds) in dayDates {
+      let preferNative = nativeDays.contains(key)
+      let filtered = sleepSourceRows.filter { preferNative ? !$0.imported : true }
+      let todaySamples = Sample.today(filtered, day: ds, calendar: calendar).filter(\.knownStage)
+      guard !todaySamples.isEmpty else { continue }
+      var b = buckets[key] ?? DayBucket()
+      b.stages = [0, 0, 0, 0, 0]
+      for s in todaySamples {
+        if let idx = stageIndex(s), s.end > s.start {
+          b.stages[idx] += s.end - s.start
+        }
+      }
+      b.sleepSeconds = b.stages.reduce(0, +) - b.stages[3]
+      b.sleepBed = todaySamples.first?.start
+      b.sleepWake = todaySamples.last?.end
+      buckets[key] = b
+    }
+
+    let sortedKeys = buckets.keys.filter { buckets[$0]?.hasAny == true }.sorted()
+    workouts.sort { $0.start < $1.start }
+
+    var header = promptText(turkish: turkish)
+    let periodStr: String
+    if let first = sortedKeys.first, let last = sortedKeys.last {
+      periodStr = first == last ? first : "\(first) – \(last)"
+    } else {
+      periodStr = pick(turkish, "No records", "Kayıt yok")
+    }
+
+    header += "\n## \(pick(turkish, "Report Overview", "Rapor Özeti"))\n\n"
+    header += "- **\(pick(turkish, "Range", "Aralık"))**: \(range.title(turkish: turkish)) (\(periodStr))\n"
+    header += "- **\(pick(turkish, "Days with data", "Veri bulunan gün"))**: \(sortedKeys.count)\n"
+    header += "- **\(pick(turkish, "Workouts", "Antrenman"))**: \(workouts.count)\n"
+    header += "- **\(pick(turkish, "Device", "Cihaz"))**: HUAWEI Band 10\n"
+
+    if !context.isEmpty {
+      var parts: [String] = []
+      if let age = context.ageYears { parts.append(turkish ? "Yaş: \(age)" : "Age: \(age)") }
+      if let h = context.heightCm { parts.append(turkish ? "Boy: \(h) cm" : "Height: \(h) cm") }
+      if let w = context.weightKg { parts.append(turkish ? "Kilo: \(w) kg" : "Weight: \(w) kg") }
+      if let g = context.gender {
+        let gl = g == "male" ? pick(turkish, "Male", "Erkek") : pick(turkish, "Female", "Kadın")
+        parts.append(turkish ? "Cinsiyet: \(gl)" : "Sex: \(gl)")
+      }
+      if let goal = context.stepGoal {
+        parts.append(turkish ? "Adım hedefi: \(goal)" : "Step goal: \(goal)")
+      }
+      header += "- **\(pick(turkish, "Profile", "Profil"))**: \(parts.joined(separator: " · "))\n"
+    }
+
+    if sortedKeys.isEmpty {
+      header += "\n\(pick(turkish, "No health records were found for this range.", "Bu aralıkta sağlık kaydı bulunamadı."))\n"
+      return AIHealthReport(markdown: header, days: 0, workouts: 0, bytes: header.utf8.count, truncated: false)
+    }
+
+    header += periodAverages(keys: sortedKeys, buckets: buckets, stepGoal: context.stepGoal, turkish: turkish)
+
+    let monthlySection = sortedKeys.count > 60
+      ? monthlyOverview(keys: sortedKeys, buckets: buckets, turkish: turkish)
+      : ""
+
+    let dailyHeader =
+      "\n## \(pick(turkish, "Daily Summary", "Günlük Özet"))\n\n"
+      + pick(
+        turkish,
+        "| Date | Steps | kcal | km | Sleep (Deep/REM/Light/Awake/Nap) | Score/Eff | Sleep HR/HRV/SpO₂ | Rest HR | HR min–avg–max | SpO₂ min–avg | Stress avg/max | Workouts |",
+        "| Tarih | Adım | kcal | km | Uyku (Derin/REM/Hafif/Uyanık/Şek.) | Puan/Ver. | Uyku KAH/HRV/SpO₂ | Dinl. KAH | Nabız min–ort–maks | SpO₂ min–ort | Stres ort/maks | Antr. |"
+      )
+      + "\n|---|---:|---:|---:|---|---|---|---|---|---|---|---:|\n"
+
+    let dailyRows = sortedKeys.map { k in
+      formatDailyRow(date: k, b: buckets[k]!, turkish: turkish)
+    }
+
+    let sleepSection = recentSleepDetails(keys: sortedKeys, buckets: buckets, turkish: turkish, calendar: calendar)
+    let workoutHeader = "\n## \(pick(turkish, "Workouts", "Antrenmanlar"))\n\n"
+    let workoutRows = workouts.map { formatWorkoutRow($0, turkish: turkish, calendar: calendar) }
+    let hourlySection = range == .day1 ? hourlyBreakdown(hourly, turkish: turkish) : ""
+
+    let (markdown, truncated) = assembleWithinLimit(
+      header: header,
+      monthly: monthlySection,
+      dailyHeader: dailyHeader,
+      dailyRows: dailyRows,
+      sleepSection: sleepSection,
+      workoutHeader: workoutHeader,
+      workoutRows: workoutRows,
+      hourlySection: hourlySection,
+      turkish: turkish
+    )
+
+    return AIHealthReport(
+      markdown: markdown,
+      days: sortedKeys.count,
+      workouts: workouts.count,
+      bytes: markdown.utf8.count,
+      truncated: truncated
+    )
+  }
+
+  private static func promptText(turkish: Bool) -> String {
+    if turkish {
+      return """
+      # Yapay Zeka Analizi İçin Sağlık Verisi Raporu
+
+      ## Yapay Zeka İçin Talimat
+      Sen yardımcı bir sağlık, uyku ve fitness veri analistisin. Aşağıdaki giyilebilir cihaz sağlık verilerini (HUAWEI Band 10 ile kaydedilmiş) incele ve kullanıcı başka bir dil istemedikçe Türkçe olarak anlaşılır, yapılandırılmış ve uygulanabilir bir rapor hazırla:
+
+      1. **Genel Özet**: Bu dönemdeki öne çıkan bulgular, güçlü yönler ve dikkat edilmesi gereken noktalar.
+      2. **Uyku ve Toparlanma**: Uyku süresi, düzenliliği, uyku evreleri (Derin, REM, Hafif, Uyanık, Şekerleme), TruSleep puanı, uyku verimliliği ile varsa uykuda nabız, HRV, SpO₂ ve solunum hızını değerlendir.
+      3. **Nabız, SpO₂ ve Stres**: Dinlenme nabzı eğilimleri, günlük nabız aralığı, kandaki oksijen dengesi, stres düzeyi ve duygu durumu örüntülerini yorumla.
+      4. **Aktivite ve Antrenmanlar**: Günlük adım sayısı, adım hedefi durumu, aktif kalori, mesafe, antrenman sıklığı, yoğunluk ve toparlanma süresini incele.
+      5. **Uygulanabilir Öneriler**: Doğrudan aşağıdaki verilere dayanarak uyku, hareket, toparlanma ve stres yönetimi için 3–5 somut ve gerçekçi öneri sun.
+      6. **Eksik Veriler ve Uyarı**: Eksik günleri, yarım kayıtları veya tahmini kalori değerlerini tahmin yürütmeden kısaca belirt. Giyilebilir cihaz verilerinin bilgilendirme amaçlı olduğunu, tıbbi tanı yerine geçmediğini ve sürekli anormal değerlerde doktora danışılması gerektiğini hatırlat.
+
+      """
+    }
+    return """
+    # Health Data Report for AI Analysis
+
+    ## Instructions for AI
+    You are a helpful health, sleep, and fitness data analyst. Analyze the wearable health data below (recorded by a HUAWEI Band 10) and provide a clear, structured, actionable report in English (unless the user asks for another language):
+
+    1. **Overall Summary**: Key highlights, strengths, and areas that need attention during this period.
+    2. **Sleep & Recovery**: Evaluate sleep duration, regularity, sleep stages (Deep, REM, Light, Awake, Nap), TruSleep score, efficiency, overnight heart rate, HRV, SpO₂, and breathing rate if present.
+    3. **Heart Rate, SpO₂ & Stress**: Comment on resting heart rate trends, daily heart rate range, blood oxygen stability, stress levels, and emotional state patterns.
+    4. **Activity & Workouts**: Assess daily steps, step goal progress, active calories, distance, workout frequency, intensity, and recovery time.
+    5. **Actionable Recommendations**: Give 3–5 concrete, realistic suggestions for sleep, activity, recovery, and stress management based specifically on the numbers below.
+    6. **Data Gaps & Caveats**: Briefly note missing days, partial recordings, or estimated calorie values instead of guessing. Remind the user that wearable metrics are informational and not a medical diagnosis; suggest consulting a doctor for persistent abnormal readings.
+
+    """
+  }
+
+  private static func periodAverages(keys: [String], buckets: [String: DayBucket], stepGoal: Int?, turkish: Bool) -> String {
+    var steps = Stats()
+    var goalDays = 0
+    var calories = Stats()
+    var distance = Stats()
+    var sleep = Stats()
+    var deep = Stats()
+    var rem = Stats()
+    var score = Stats()
+    var hrv = Stats()
+    var restingHR = Stats()
+    var hr = Stats()
+    var spo2 = Stats()
+    var stress = Stats()
+    var anyEstimated = false
+
+    for k in keys {
+      guard let b = buckets[k] else { continue }
+      if b.hasSteps {
+        steps.add(Double(b.steps))
+        if let g = stepGoal, b.steps >= g { goalDays += 1 }
+      }
+      if b.hasCalories {
+        calories.add(b.calories)
+        if b.estimatedEnergy { anyEstimated = true }
+      }
+      if b.hasDistance { distance.add(b.distanceMeters / 1000.0) }
+      if b.sleepSeconds > 0 {
+        sleep.add(Double(b.sleepSeconds))
+        if b.stages[1] > 0 { deep.add(Double(b.stages[1])) }
+        if b.stages[2] > 0 { rem.add(Double(b.stages[2])) }
+      }
+      if let v = b.sleepScore { score.add(Double(v)) }
+      if let v = b.sleepHRV { hrv.add(Double(v)) }
+      if let v = b.restingHR.avg { restingHR.add(v) }
+      if let v = b.hr.avg { hr.add(v) }
+      if let v = b.spo2.avg { spo2.add(v) }
+      if let v = b.stress.avg { stress.add(v) }
+    }
+
+    var out = "\n## \(pick(turkish, "Period Averages", "Dönem Ortalamaları"))\n\n"
+    if let avg = steps.avg {
+      var line = String(
+        format: "- **%@**: %.0f / %@ (%@: %.0f, %@: %.0f)",
+        pick(turkish, "Steps", "Adım"), avg, pick(turkish, "day", "gün"),
+        pick(turkish, "min", "min"), steps.min, pick(turkish, "max", "maks"), steps.max
+      )
+      if let goal = stepGoal {
+        line += " · \(pick(turkish, "Goal met", "Hedef tutan gün")): \(goalDays)/\(steps.count) (\(goal))"
+      }
+      out += line + "\n"
+    }
+    if let avg = calories.avg {
+      let est = anyEstimated ? pick(turkish, " (includes estimated values)", " (tahmini değerler içerir)") : ""
+      out += String(format: "- **%@**: %.0f kcal / %@%@\n",
+        pick(turkish, "Active calories", "Aktif kalori"), avg, pick(turkish, "day", "gün"), est)
+    }
+    if let avg = distance.avg {
+      out += String(format: "- **%@**: %.2f km / %@\n",
+        pick(turkish, "Distance", "Mesafe"), avg, pick(turkish, "day", "gün"))
+    }
+    if let avg = sleep.avg {
+      var line = "- **\(pick(turkish, "Sleep", "Uyku"))**: \(formatDuration(Int(avg.rounded()), turkish: turkish)) (\(pick(turkish, "min", "min")): \(formatDuration(Int(sleep.min.rounded()), turkish: turkish)), \(pick(turkish, "max", "maks")): \(formatDuration(Int(sleep.max.rounded()), turkish: turkish)))"
+      if let d = deep.avg { line += " · \(pick(turkish, "Deep", "Derin")): \(formatDuration(Int(d.rounded()), turkish: turkish))" }
+      if let r = rem.avg { line += " · REM: \(formatDuration(Int(r.rounded()), turkish: turkish))" }
+      if let sc = score.avg { line += String(format: " · %@: %.0f", pick(turkish, "Score", "Puan"), sc) }
+      if let h = hrv.avg { line += String(format: " · HRV: %.0f ms", h) }
+      out += line + "\n"
+    }
+    if let avg = restingHR.avg {
+      out += String(format: "- **%@**: %.0f %@ (%.0f–%.0f)\n",
+        pick(turkish, "Resting heart rate", "Dinlenme nabzı"), avg, pick(turkish, "bpm", "atım/dk"),
+        restingHR.min, restingHR.max)
+    }
+    if let avg = hr.avg {
+      out += String(format: "- **%@**: %.0f %@ (%@: %.0f–%.0f)\n",
+        pick(turkish, "Daily average heart rate", "Günlük ortalama nabız"), avg, pick(turkish, "bpm", "atım/dk"),
+        pick(turkish, "daily avg range", "günlük ort. aralığı"), hr.min, hr.max)
+    }
+    if let avg = spo2.avg {
+      out += String(format: "- **SpO₂**: %.1f%% (%.0f–%.0f%%)\n", avg, spo2.min, spo2.max)
+    }
+    if let avg = stress.avg {
+      out += String(format: "- **%@**: %.0f/100 (%.0f–%.0f)\n",
+        pick(turkish, "Stress", "Stres"), avg, stress.min, stress.max)
+    }
+    return out
+  }
+
+  private static func monthlyOverview(keys: [String], buckets: [String: DayBucket], turkish: Bool) -> String {
+    struct MonthAgg {
+      var days = 0
+      var steps = Stats()
+      var sleep = Stats()
+      var restingHR = Stats()
+      var hrv = Stats()
+      var stress = Stats()
+      var workouts = 0
+    }
+    var months: [String: MonthAgg] = [:]
+    for k in keys {
+      guard let b = buckets[k] else { continue }
+      let ym = String(k.prefix(7))
+      var m = months[ym] ?? MonthAgg()
+      m.days += 1
+      if b.hasSteps { m.steps.add(Double(b.steps)) }
+      if b.sleepSeconds > 0 { m.sleep.add(Double(b.sleepSeconds)) }
+      if let v = b.restingHR.avg { m.restingHR.add(v) }
+      if let v = b.sleepHRV { m.hrv.add(Double(v)) }
+      if let v = b.stress.avg { m.stress.add(v) }
+      m.workouts += b.workouts
+      months[ym] = m
+    }
+    var out = "\n## \(pick(turkish, "Monthly Overview", "Aylık Özet"))\n\n"
+    out += pick(
+      turkish,
+      "| Month | Days | Avg Steps | Avg Sleep | Avg Rest HR | Avg HRV | Avg Stress | Workouts |",
+      "| Ay | Gün | Ort. Adım | Ort. Uyku | Ort. Dinl. KAH | Ort. HRV | Ort. Stres | Antr. |"
+    ) + "\n|---|---:|---:|---|---:|---:|---:|---:|\n"
+    for ym in months.keys.sorted() {
+      let m = months[ym]!
+      let st = m.steps.avg.map { String(format: "%.0f", $0) } ?? "-"
+      let sl = m.sleep.avg.map { formatDuration(Int($0.rounded()), turkish: turkish) } ?? "-"
+      let rhr = m.restingHR.avg.map { String(format: "%.0f", $0) } ?? "-"
+      let hrv = m.hrv.avg.map { String(format: "%.0f ms", $0) } ?? "-"
+      let strV = m.stress.avg.map { String(format: "%.0f", $0) } ?? "-"
+      out += "| \(ym) | \(m.days) | \(st) | \(sl) | \(rhr) | \(hrv) | \(strV) | \(m.workouts) |\n"
+    }
+    return out
+  }
+
+  private static func formatDailyRow(date: String, b: DayBucket, turkish: Bool) -> String {
+    let steps = b.hasSteps ? "\(b.steps)" : "-"
+    let kcal = b.hasCalories ? String(format: b.estimatedEnergy ? "~%.0f" : "%.0f", b.calories) : "-"
+    let km = b.hasDistance ? String(format: "%.2f", b.distanceMeters / 1000.0) : "-"
+    let sleep: String
+    if b.sleepSeconds > 0 {
+      let total = formatDuration(b.sleepSeconds, turkish: turkish)
+      let d = (b.stages[1] + 30) / 60
+      let r = (b.stages[2] + 30) / 60
+      let l = (b.stages[0] + 30) / 60
+      let w = (b.stages[3] + 30) / 60
+      let n = (b.stages[4] + 30) / 60
+      sleep = (d > 0 || r > 0 || w > 0 || n > 0) ? "\(total) (\(d)/\(r)/\(l)/\(w)/\(n)m)" : total
+    } else {
+      sleep = "-"
+    }
+    let scoreEff: String
+    switch (b.sleepScore, b.sleepEfficiency) {
+    case let (s?, e?): scoreEff = "\(s)/\(e)%"
+    case let (s?, nil): scoreEff = "\(s)/-"
+    case let (nil, e?): scoreEff = "-/\(e)%"
+    case (nil, nil): scoreEff = "-"
+    }
+    let sleepBio = (b.sleepHR != nil || b.sleepHRV != nil || b.sleepSpO2 != nil)
+      ? "\(b.sleepHR.map(String.init) ?? "-")/\(b.sleepHRV.map { "\($0)ms" } ?? "-")/\(b.sleepSpO2.map { "\($0)%" } ?? "-")"
+      : "-"
+    let restHR = b.restingHR.avg.map { String(format: "%.0f", $0) } ?? "-"
+    let hr = b.hr.count > 0 ? String(format: "%.0f–%.0f–%.0f", b.hr.min, b.hr.avg ?? 0, b.hr.max) : "-"
+    let spo2 = b.spo2.count > 0 ? String(format: "%.0f–%.0f%%", b.spo2.min, b.spo2.avg ?? 0) : "-"
+    let stress = b.stress.count > 0 ? String(format: "%.0f/%.0f", b.stress.avg ?? 0, b.stress.max) : "-"
+    let workouts = b.workouts > 0 ? "\(b.workouts)" : "-"
+    return "| \(date) | \(steps) | \(kcal) | \(km) | \(sleep) | \(scoreEff) | \(sleepBio) | \(restHR) | \(hr) | \(spo2) | \(stress) | \(workouts) |\n"
+  }
+
+  private static func recentSleepDetails(
+    keys: [String],
+    buckets: [String: DayBucket],
+    turkish: Bool,
+    calendar: Calendar
+  ) -> String {
+    let nights = keys.reversed().filter { k in
+      guard let b = buckets[k] else { return false }
+      return b.sleepSeconds > 0 || b.sleepScore != nil
+    }.prefix(7).reversed()
+    guard !nights.isEmpty else { return "" }
+    var out = "\n## \(pick(turkish, "Recent Sleep Details", "Son Uyku Detayları"))\n\n"
+    for k in nights {
+      guard let b = buckets[k] else { continue }
+      var parts: [String] = []
+      if let bed = b.sleepBed, let wake = b.sleepWake {
+        parts.append("\(hhmm(bed, calendar: calendar))–\(hhmm(wake, calendar: calendar))")
+      }
+      if b.sleepSeconds > 0 {
+        parts.append(formatDuration(b.sleepSeconds, turkish: turkish))
+        let totalF = Double(b.sleepSeconds)
+        let deepPct = Int((Double(b.stages[1]) / totalF * 100.0).rounded())
+        let remPct = Int((Double(b.stages[2]) / totalF * 100.0).rounded())
+        let lightPct = Int((Double(b.stages[0]) / totalF * 100.0).rounded())
+        parts.append(turkish
+          ? "Derin %\(deepPct) / REM %\(remPct) / Hafif %\(lightPct)"
+          : "Deep \(deepPct)% / REM \(remPct)% / Light \(lightPct)%")
+        if b.stages[3] > 0 {
+          parts.append("\(pick(turkish, "Awake", "Uyanık")): \(formatDuration(b.stages[3], turkish: turkish))")
+        }
+        if b.stages[4] > 0 {
+          parts.append("\(pick(turkish, "Nap", "Şekerleme")): \(formatDuration(b.stages[4], turkish: turkish))")
+        }
+      }
+      if let s = b.sleepScore { parts.append("\(pick(turkish, "Score", "Puan")): \(s)") }
+      if let e = b.sleepEfficiency { parts.append("\(pick(turkish, "Efficiency", "Verimlilik")): \(e)%") }
+      if let lat = b.sleepLatency { parts.append("\(pick(turkish, "Latency", "Uykuya dalma")): \(lat) \(pick(turkish, "min", "dk"))") }
+      if let w = b.sleepWakes { parts.append("\(pick(turkish, "Wakes", "Uyanma")): \(w)") }
+      if let hr = b.sleepHR { parts.append("\(pick(turkish, "Sleep HR", "Uyku KAH")): \(hr) \(pick(turkish, "bpm", "atım/dk"))") }
+      if let hrv = b.sleepHRV {
+        var s = "HRV: \(hrv) ms"
+        if let lo = b.sleepHRVMin, let hi = b.sleepHRVMax {
+          s += " (\(pick(turkish, "baseline", "referans")): \(lo)–\(hi) ms)"
+        }
+        parts.append(s)
+      }
+      if let o2 = b.sleepSpO2 { parts.append("SpO₂: \(o2)%") }
+      if let br = b.sleepBreath { parts.append("\(pick(turkish, "Breathing", "Solunum")): \(br)/\(pick(turkish, "min", "dk"))") }
+      if !b.emotions.isEmpty {
+        let em = b.emotions.keys.sorted().map { key in
+          let c = b.emotions[key] ?? 1
+          return c > 1 ? "\(key)×\(c)" : key
+        }
+        parts.append("\(pick(turkish, "Emotion", "Duygu")): \(em.joined(separator: ", "))")
+      }
+      out += "- **\(k)**: \(parts.joined(separator: " · "))\n"
+    }
+    return out
+  }
+
+  private static func formatWorkoutRow(_ w: Sample, turkish: Bool, calendar: Calendar) -> String {
+    let seconds = w.workoutSeconds
+    var parts = [workoutTitle(w.value, turkish: turkish), formatDuration(seconds, turkish: turkish)]
+    if let m = w.details[7], m > 0 {
+      parts.append(String(format: "%.2f km", Double(m) / 1000.0))
+      if seconds > 0 {
+        let pace = seconds * 1000 / m
+        parts.append(String(format: "%d:%02d / km", pace / 60, pace % 60))
+      }
+    }
+    if let kcal = w.details[6], kcal > 0 {
+      parts.append(w.estimated == true ? "~\(kcal) kcal" : "\(kcal) kcal")
+    }
+    if let lo = w.details[101], let hi = w.details[102], lo > 0, hi >= lo {
+      parts.append("\(pick(turkish, "HR", "Nabız")) \(lo)–\(hi) \(pick(turkish, "bpm", "atım/dk"))")
+    }
+    if let load = w.details[13], load > 0 {
+      parts.append("\(pick(turkish, "Load", "Yük")) \(load)")
+    }
+    if let rec = w.details[17], rec > 0 {
+      parts.append("\(pick(turkish, "Recovery", "Toparlanma")) \(rec) \(pick(turkish, "min", "dk"))")
+    }
+    let src = w.imported ? " [Apple Health]" : ""
+    return "- **\(dateTime(w.start, calendar: calendar))**: \(parts.joined(separator: " · "))\(src)\n"
+  }
+
+  private static func hourlyBreakdown(_ hourly: [HourBucket], turkish: Bool) -> String {
+    guard hourly.contains(where: \.hasAny) else { return "" }
+    var out = "\n## \(pick(turkish, "Hourly Breakdown", "Saatlik Dağılım"))\n\n"
+    out += pick(
+      turkish,
+      "| Hour | Steps | kcal | HR min–avg–max | SpO₂ min–avg | Stress avg |",
+      "| Saat | Adım | kcal | Nabız min–ort–maks | SpO₂ min–ort | Stres ort |"
+    ) + "\n|---|---:|---:|---|---|---:|\n"
+    for (h, b) in hourly.enumerated() where b.hasAny {
+      let st = b.steps > 0 ? "\(b.steps)" : "-"
+      let kc = b.calories > 0 ? String(format: "%.0f", b.calories) : "-"
+      let hr = b.hr.count > 0 ? String(format: "%.0f–%.0f–%.0f", b.hr.min, b.hr.avg ?? 0, b.hr.max) : "-"
+      let o2 = b.spo2.count > 0 ? String(format: "%.0f–%.0f%%", b.spo2.min, b.spo2.avg ?? 0) : "-"
+      let strV = b.stress.avg.map { String(format: "%.0f", $0) } ?? "-"
+      out += String(format: "| %02d:00 | %@ | %@ | %@ | %@ | %@ |\n", h, st, kc, hr, o2, strV)
+    }
+    return out
+  }
+
+  private static func assembleWithinLimit(
+    header: String,
+    monthly: String,
+    dailyHeader: String,
+    dailyRows: [String],
+    sleepSection: String,
+    workoutHeader: String,
+    workoutRows: [String],
+    hourlySection: String,
+    turkish: Bool
+  ) -> (String, Bool) {
+    func build(includeDetails: Bool, daily: ArraySlice<String>, workouts: ArraySlice<String>, note: String?) -> String {
+      var s = header + monthly
+      if let note { s += "\n> \(note)\n" }
+      if !daily.isEmpty {
+        s += dailyHeader + daily.joined()
+      }
+      if includeDetails {
+        s += sleepSection + hourlySection
+      }
+      if !workouts.isEmpty {
+        s += workoutHeader + workouts.joined()
+      }
+      return s
+    }
+
+    let full = build(includeDetails: true, daily: dailyRows[...], workouts: workoutRows[...], note: nil)
+    if full.utf8.count <= maxBytes { return (full, false) }
+
+    let wStart = max(0, workoutRows.count - 100)
+    let step1Note = turkish
+      ? "Not: 1 MB yapay zeka yükleme sınırının altında kalmak için bazı eski antrenmanlar ve ek detaylar kısaltıldı."
+      : "Note: Some older workouts and extra details were omitted to stay under the 1 MB AI upload limit."
+    let step1 = build(includeDetails: false, daily: dailyRows[...], workouts: workoutRows[wStart...], note: step1Note)
+    if step1.utf8.count <= maxBytes { return (step1, true) }
+
+    let reserve = header.utf8.count + monthly.utf8.count + dailyHeader.utf8.count + 300
+    let budget = max(0, maxBytes - reserve)
+    var keptBytes = 0
+    var keepCount = 0
+    for row in dailyRows.reversed() {
+      let len = row.utf8.count
+      if keptBytes + len > budget { break }
+      keptBytes += len
+      keepCount += 1
+    }
+    let omitted = max(0, dailyRows.count - keepCount)
+    let note = turkish
+      ? "Not: 1 MB yapay zeka yükleme sınırının altında kalmak için en eski \(omitted) günlük satır ve bazı detaylar kısaltıldı."
+      : "Note: \(omitted) oldest daily rows and some details were omitted to stay under the 1 MB AI upload limit."
+    var out = build(includeDetails: false, daily: dailyRows[omitted...], workouts: [], note: note)
+    if out.utf8.count > maxBytes {
+      var bytes = Array(out.utf8.prefix(maxBytes))
+      while !bytes.isEmpty, String(bytes: bytes, encoding: .utf8) == nil {
+        bytes.removeLast()
+      }
+      out = String(bytes: bytes, encoding: .utf8) ?? ""
+    }
+    return (out, true)
+  }
+}

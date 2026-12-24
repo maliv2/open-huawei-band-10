@@ -106,13 +106,13 @@ pub const BAND_TRUSLEEP_SCORE_KIND: &str = "HuaweiBandTruSleepScore";
 pub const BAND_TRUSLEEP_HEART_KIND: &str = "HuaweiBandTruSleepHeartRate";
 pub const BAND_TRUSLEEP_OXYGEN_KIND: &str = "HuaweiBandTruSleepOxygen";
 pub const BAND_TRUSLEEP_HRV_KIND: &str = "HuaweiBandTruSleepHrv";
-const SLEEP_BREATH: &str = "HuaweiBandTruSleepBreathingRate";
-const SLEEP_WAKES: &str = "HuaweiBandTruSleepWakeCount";
-const SLEEP_EFFICIENCY: &str = "HuaweiBandTruSleepEfficiency";
-const SLEEP_LATENCY: &str = "HuaweiBandTruSleepLatency";
-const HRV_BASE_LOW: &str = "HuaweiBandTruSleepHrvBaselineMin";
-const HRV_BASE_HIGH: &str = "HuaweiBandTruSleepHrvBaselineMax";
-const HRV_CHANGE: &str = "HuaweiBandTruSleepHrvDayToBaseline";
+pub(crate) const SLEEP_BREATH: &str = "HuaweiBandTruSleepBreathingRate";
+pub(crate) const SLEEP_WAKES: &str = "HuaweiBandTruSleepWakeCount";
+pub(crate) const SLEEP_EFFICIENCY: &str = "HuaweiBandTruSleepEfficiency";
+pub(crate) const SLEEP_LATENCY: &str = "HuaweiBandTruSleepLatency";
+pub(crate) const HRV_BASE_LOW: &str = "HuaweiBandTruSleepHrvBaselineMin";
+pub(crate) const HRV_BASE_HIGH: &str = "HuaweiBandTruSleepHrvBaselineMax";
+pub(crate) const HRV_CHANGE: &str = "HuaweiBandTruSleepHrvDayToBaseline";
 
 pub fn trusleep_metric_label(kind: &str) -> Option<&'static str> {
     Some(match kind {

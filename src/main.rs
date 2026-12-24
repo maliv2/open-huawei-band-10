@@ -1,5 +1,6 @@
 #[macro_use]
 mod i18n;
+mod ai_export;
 mod archive;
 mod band;
 mod companion;

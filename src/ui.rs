@@ -9,7 +9,7 @@ mod sleep;
 mod tray;
 mod watchface;
 mod workout;
-use crate::{archive, band, history, secrets, settings, weather};
+use crate::{ai_export, archive, band, history, secrets, settings, weather};
 use adw::prelude::*;
 use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Datelike, Local, TimeZone, Timelike};
@@ -1179,6 +1179,74 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         ],
     );
 
+    let ai_group = adw::PreferencesGroup::builder()
+        .title(tr!("Export for AI", "Yapay zeka için dışa aktar"))
+        .description(tr!(
+            "Compact Markdown report with a ready-to-use prompt (< 1 MB) in the app language. Upload the file directly to ChatGPT, Claude, or Gemini.",
+            "Uygulama dilinde hazır prompt içeren kompakt Markdown raporu (< 1 MB). Dosyayı doğrudan ChatGPT, Claude veya Gemini'ye yükleyebilirsin."
+        ))
+        .build();
+    let ai_ranges: Vec<&str> = ai_export::AiRange::ALL
+        .iter()
+        .map(|r| r.label(crate::i18n::turkish()))
+        .collect();
+    let ai_range_picker = gtk::DropDown::from_strings(&ai_ranges);
+    ai_range_picker.set_selected(2); // 30 days default
+    let ai_range_row = adw::ActionRow::builder()
+        .use_markup(false)
+        .title(tr!("Date range", "Tarih aralığı"))
+        .subtitle(tr!(
+            "30 days is recommended for trend analysis; 1 day adds hourly detail",
+            "Eğilim analizi için 30 gün önerilir; 1 gün saatlik dağılım ekler"
+        ))
+        .build();
+    ai_range_row.add_prefix(&design::badge("x-office-calendar-symbolic", "sleep"));
+    ai_range_picker.set_valign(gtk::Align::Center);
+    ai_range_row.add_suffix(&ai_range_picker);
+    ai_group.add(&ai_range_row);
+    let ai_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    ai_buttons.set_valign(gtk::Align::Center);
+    let ai_copy_btn = gtk::Button::with_label(tr!("Copy", "Kopyala"));
+    let ai_save_btn = gtk::Button::with_label(tr!("Save .md", ".md kaydet"));
+    ai_save_btn.add_css_class("suggested-action");
+    ai_buttons.append(&ai_copy_btn);
+    ai_buttons.append(&ai_save_btn);
+    {
+        let ui = ui.clone();
+        let picker = ai_range_picker.clone();
+        ai_save_btn.connect_clicked(move |_| {
+            let range = ai_export::AiRange::ALL
+                .get(picker.selected() as usize)
+                .copied()
+                .unwrap_or(ai_export::AiRange::Days30);
+            run_ai_save(&ui, range);
+        });
+    }
+    {
+        let ui = ui.clone();
+        let picker = ai_range_picker.clone();
+        let copy_btn = ai_copy_btn.clone();
+        ai_copy_btn.connect_clicked(move |_| {
+            let range = ai_export::AiRange::ALL
+                .get(picker.selected() as usize)
+                .copied()
+                .unwrap_or(ai_export::AiRange::Days30);
+            run_ai_copy(&ui, range, &copy_btn);
+        });
+    }
+    let ai_action_row = adw::ActionRow::builder()
+        .use_markup(false)
+        .title(tr!("AI health report", "Yapay zeka sağlık raporu"))
+        .subtitle(tr!(
+            "Includes analysis prompt, daily metrics, sleep details and workouts (unencrypted)",
+            "Analiz promptu, günlük metrikler, uyku detayları ve antrenmanları içerir (şifresiz)"
+        ))
+        .build();
+    ai_action_row.add_prefix(&design::badge("document-send-symbolic", "steps"));
+    ai_action_row.add_suffix(&ai_buttons);
+    ai_group.add(&ai_action_row);
+    tools.append(&ai_group);
+
     add_archive_group(
         tr!("Export data", "Verileri dışa aktar"),
         tr!(
@@ -1357,6 +1425,76 @@ fn ask_password(ui: &Rc<Ui>, title: &str, apply: impl FnOnce(&Rc<Ui>, Key) + 'st
         }
     });
     dialog.present(Some(&parent));
+}
+
+fn format_ai_size(bytes: usize) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    }
+}
+
+fn run_ai_save(ui: &Rc<Ui>, range: ai_export::AiRange) {
+    let Some(current) = ui.archive.borrow().clone() else {
+        ui.status
+            .set_text(tr!("Open the archive first.", "Önce arşivi aç."));
+        return;
+    };
+    let dialog = gtk::FileDialog::new();
+    dialog.set_initial_name(Some(&range.filename()));
+    let parent = ui.window.clone();
+    let ui = ui.clone();
+    dialog.save(Some(&parent), gio::Cancellable::NONE, move |result| {
+        let Ok(file) = result else { return };
+        let Some(path) = file.path() else {
+            ui.status.set_text(tr!(
+                "Choose a local file or folder.",
+                "Yerel bir dosya veya klasör seç."
+            ));
+            return;
+        };
+        threaded(
+            &ui,
+            move || {
+                let db = archive::open(&current.path)?;
+                ai_export::export_to_path(&db, &path, range)
+            },
+            move |ui, report| {
+                let size = format_ai_size(report.bytes);
+                ui.status.set_text(&tr_format!(
+                    "AI report saved ({size}, {} days).",
+                    "Yapay zeka raporu kaydedildi ({size}, {} gün).",
+                    report.days
+                ));
+            },
+        );
+    });
+}
+
+fn run_ai_copy(ui: &Rc<Ui>, range: ai_export::AiRange, source_widget: &gtk::Button) {
+    let Some(current) = ui.archive.borrow().clone() else {
+        ui.status
+            .set_text(tr!("Open the archive first.", "Önce arşivi aç."));
+        return;
+    };
+    let widget = source_widget.clone();
+    threaded(
+        ui,
+        move || {
+            let db = archive::open(&current.path)?;
+            ai_export::generate_from_db(&db, range)
+        },
+        move |ui, report| {
+            widget.clipboard().set_text(&report.markdown);
+            let size = format_ai_size(report.bytes);
+            ui.status.set_text(&tr_format!(
+                "AI report copied to clipboard ({size}, {} days).",
+                "Yapay zeka raporu panoya kopyalandı ({size}, {} gün).",
+                report.days
+            ));
+        },
+    );
 }
 
 #[derive(Clone, Copy)]

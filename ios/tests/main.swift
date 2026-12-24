@@ -1295,3 +1295,62 @@ do {
   try await runEmptyWorkouts.value
   print("Gallery wallpaper RLE, crop and device-initiated upload checks passed")
 }
+
+do {
+  var cal = Calendar(identifier: .gregorian)
+  cal.timeZone = TimeZone(secondsFromGMT: 0)!
+  let noon = cal.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 12))!
+  let noonTs = Int(noon.timeIntervalSince1970)
+  let bedTs = noonTs - 13 * 3600  // 23:00 previous day
+  let samples: [Sample] = [
+    Sample(kind: .steps, start: noonTs, end: noonTs + 60, value: 7350),
+    Sample(kind: .energy, start: noonTs, end: noonTs + 60, value: 312_000),
+    Sample(kind: .distance, start: noonTs, end: noonTs + 60, value: 5200),
+    Sample(kind: .pulse, start: noonTs, end: noonTs, value: 71),
+    Sample(kind: .pulse, start: noonTs + 60, end: noonTs + 60, value: 98),
+    Sample(kind: .resting, start: noonTs, end: noonTs, value: 57),
+    Sample(kind: .oxygen, start: noonTs, end: noonTs, value: 98),
+    Sample(kind: .stress, start: noonTs, end: noonTs + 60, value: 31),
+    Sample(kind: .emotion, start: noonTs, end: noonTs, value: 3),
+    Sample(kind: .stages, start: bedTs, end: bedTs + 7200, value: 3),  // Deep 2h
+    Sample(kind: .stages, start: bedTs + 7200, end: bedTs + 14400, value: 2),  // REM 2h
+    Sample(kind: .stages, start: bedTs + 14400, end: bedTs + 25200, value: 1),  // Light 3h
+    Sample(kind: .score, start: bedTs + 25200, end: bedTs + 25200, value: 86),
+    Sample(kind: .hrv, start: bedTs + 25200, end: bedTs + 25200, value: 54),
+    Sample(kind: .sleepHeart, start: bedTs + 25200, end: bedTs + 25200, value: 55),
+    Sample(kind: .sleepOxygen, start: bedTs + 25200, end: bedTs + 25200, value: 97),
+    Sample(
+      kind: .workout, start: noonTs + 3600, end: noonTs + 5400, value: 1,
+      details: [6: 320, 7: 5000, 101: 132, 102: 168, 13: 45, 17: 24]),
+  ]
+  let ctx = AIUserContext(ageYears: 31, heightCm: 178, weightKg: 74, gender: "male", stepGoal: 8000)
+
+  let en = AIHealthExport.build(rows: samples, range: .day1, context: ctx, now: noon, turkish: false, calendar: cal)
+  check(en.days == 1 && en.workouts == 1 && !en.truncated && en.bytes < AIHealthExport.maxBytes)
+  check(en.markdown.contains("## Instructions for AI"))
+  check(en.markdown.contains("Hourly Breakdown"))
+  check(en.markdown.contains("7350"))
+  check(en.markdown.contains("54ms"))
+  check(en.markdown.contains("Outdoor run"))
+  check(en.markdown.contains("5.00 km"))
+
+  let tr = AIHealthExport.build(rows: samples, range: .day1, context: ctx, now: noon, turkish: true, calendar: cal)
+  check(tr.days == 1 && tr.workouts == 1 && !tr.truncated && tr.bytes < AIHealthExport.maxBytes)
+  check(tr.markdown.contains("## Yapay Zeka İçin Talimat"))
+  check(tr.markdown.contains("Saatlik Dağılım"))
+  check(tr.markdown.contains("Yaş: 31"))
+  check(tr.markdown.contains("Açık alan koşusu"))
+
+  // Stress test: 12,000 days (~32 years) must stay strictly under 900 KB (< 1 MB limit).
+  var huge: [Sample] = []
+  huge.reserveCapacity(24_000)
+  for d in 0..<12_000 {
+    let ts = noonTs - d * 86_400
+    huge.append(Sample(kind: .steps, start: ts, end: ts + 60, value: 8500))
+    huge.append(Sample(kind: .workout, start: ts + 3600, end: ts + 5400, value: 1, details: [6: 300, 7: 5000]))
+  }
+  let capped = AIHealthExport.build(rows: huge, range: .all, now: noon, turkish: false, calendar: cal)
+  check(capped.truncated && capped.bytes <= AIHealthExport.maxBytes)
+  check(capped.markdown.contains("1 MB AI upload limit"))
+  print("AI health export checks passed")
+}
