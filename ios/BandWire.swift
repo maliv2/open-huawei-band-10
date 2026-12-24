@@ -495,7 +495,6 @@ enum BandReply: Equatable {
     let unsolicitedEvent =
       (service == 1 && cmd == 0x10) || (service == 15 && cmd == 4)
       || (service == 11 && cmd == 1) || (service == 55 && cmd == 1)
-      || (service == 0x25 && (1...3).contains(cmd))
     guard matches || battery || unsolicitedEvent else {
       return .ignored
     }

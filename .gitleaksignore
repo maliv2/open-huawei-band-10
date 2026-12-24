@@ -1,0 +1,2 @@
+# Synthetic unit-test hex string ("0123456789abcdef" x 4) in initial Android commit
+67af569804517a707142e95e4a22be3969f486cb:android/app/src/test/java/com/mali/openhuaweiband10/ProtocolAndHealthTest.kt:generic-api-key:217

@@ -214,7 +214,7 @@ class ProtocolAndHealthTest {
 
     @Test
     fun pcInviteAndWireValidation() {
-        val keyHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        val keyHex = "11".repeat(32)
         val invite = PCInvite("BR2:192.168.1.42:53318:$keyHex")
         assertEquals("192.168.1.42", invite.host)
         assertEquals(53318, invite.port)
