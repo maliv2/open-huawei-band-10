@@ -1232,7 +1232,7 @@ fn parse_find_phone_event(service: u8, command: u8, data: &[u8]) -> Option<bool>
     match (service, command) {
         (0x0b, 0x01) => match find_tlv(&fields, 0x01) {
             Some([1]) => Some(true),
-            Some([0]) => Some(false),
+            Some([0] | [2]) => Some(false),
             _ => None,
         },
         (0x37, 0x01) => {
@@ -6483,6 +6483,7 @@ mod tests {
     fn parses_find_phone_events_for_legacy_and_datasync() {
         assert_eq!(parse_find_phone_event(0x0b, 0x01, &[1, 1, 1]), Some(true));
         assert_eq!(parse_find_phone_event(0x0b, 0x01, &[1, 1, 0]), Some(false));
+        assert_eq!(parse_find_phone_event(0x0b, 0x01, &[1, 1, 2]), Some(false));
         assert_eq!(parse_find_phone_event(0x0b, 0x01, &[2, 1, 1]), None);
 
         let mut start = Vec::new();

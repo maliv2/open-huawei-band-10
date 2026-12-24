@@ -5,11 +5,11 @@ from pathlib import PurePosixPath
 
 private = (
     "agents.md", "handoff.md", ".env", ".env.*", "*.key", "*.pem", "*.p12",
-    "*.mobileprovision", "*.ipa*", "*.pcap*", "*.btsnoop", "*.bandvault",
+    "*.mobileprovision", "*.ipa*", "*.apk", "*.aab", "*.pcap*", "*.btsnoop", "*.bandvault",
     "*.sqlite*", "*.db", "*.db-*", "*.csv", "*.tsv", "*.log", "*.hwt",
     "export.xml", "export.zip", "*.pyc",
 )
-folders = {"backups", "exports", "target", ".antigravity-local", "__pycache__", "apple_health_export"}
+folders = {"backups", "exports", "target", ".antigravity-local", "__pycache__", "apple_health_export", ".gradle", ".kotlin"}
 files = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
 for name in filter(None, files):
     path = PurePosixPath(name.lower())

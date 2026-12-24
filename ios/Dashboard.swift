@@ -757,7 +757,7 @@ struct DeviceTools: View {
           systemImage: "dot.radiowaves.left.and.right")
       }.disabled(!band.canSync && !band.locating)
       if band.ringing {
-        Button(label("Silence iPhone", "iPhone’u sustur")) { band.phoneAlert(false) }
+        Button(label("Silence iPhone", "iPhone’u sustur")) { band.phoneAlert(false, notifyBand: true) }
       }
       OperationStatus(band: band, scope: .find)
       if band.working && band.context == .sync { ProgressView(band.progress) }

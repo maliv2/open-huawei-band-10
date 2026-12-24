@@ -492,7 +492,11 @@ enum BandReply: Equatable {
     let matches = expected?.0 == service && expected?.1 == cmd
     let battery = service == 1 && cmd == 8
     if (matches || battery) && Wire.integer(fields[127]) == 0x186a4 { return .expired }
-    guard matches || battery || (service == 1 && cmd == 0x10) || (service == 15 && cmd == 4) else {
+    let unsolicitedEvent =
+      (service == 1 && cmd == 0x10) || (service == 15 && cmd == 4)
+      || (service == 11 && cmd == 1) || (service == 55 && cmd == 1)
+      || (service == 0x25 && (1...3).contains(cmd))
+    guard matches || battery || unsolicitedEvent else {
       return .ignored
     }
     return .fields(fields)

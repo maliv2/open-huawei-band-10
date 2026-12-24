@@ -1397,19 +1397,32 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
 }
 
 extension DirectBand {
-  func phoneAlert(_ start: Bool) {
+  func phoneAlert(_ start: Bool, notifyBand: Bool = false) {
     ringTimer?.invalidate()
+    ringTimer = nil
+    let wasRinging = ringing
     ringing = start
-    guard start else { return }
+    if !start {
+      if notifyBand && wasRinging && ready {
+        try? send(11, 1, [1, 1, 2])
+      }
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      return
+    }
+    let session = AVAudioSession.sharedInstance()
+    try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
+    try? session.setActive(true)
     AudioServicesPlayAlertSound(1005)
+    AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
     let deadline = Date().addingTimeInterval(20)
-    ringTimer = mainTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+    ringTimer = mainTimer(withTimeInterval: 1.5, repeats: true) { [weak self] timer in
       guard Date() < deadline else {
         self?.phoneAlert(false)
         timer.invalidate()
         return
       }
       AudioServicesPlayAlertSound(1005)
+      AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
     }
   }
   func findBand() {

@@ -90,7 +90,7 @@ struct BandRoute: App {
           Form {
             Section {
               NavigationLink { PCView(session: pc, band: band, recorder: recorder) } label: {
-                Label("Linux PC", systemImage: "desktopcomputer")
+                Label(label("Computer", "Bilgisayar"), systemImage: "desktopcomputer")
               }
               if pc.active { Text(pc.note).font(.footnote) }
             }
@@ -106,6 +106,25 @@ struct BandRoute: App {
         NavigationStack { ArchiveView(archive: band.archive) }
           .tabItem { Label(label("Archive", "Arşiv"), systemImage: "archivebox.fill") }.tag(4)
       }.id(language)
+        .overlay(alignment: .top) {
+          if band.ringing {
+            HStack {
+              Text(label("Band is ringing your phone", "Bileklik telefonunu çaldırıyor"))
+                .font(.subheadline.bold())
+                .foregroundStyle(.white)
+              Spacer()
+              Button(label("Silence", "Sustur")) { band.phoneAlert(false, notifyBand: true) }
+                .buttonStyle(.borderedProminent)
+                .tint(.white)
+                .foregroundStyle(.red)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color.red, in: RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+          }
+        }
         .environmentObject(recorder)
         .environment(\.locale, language == "system" ? .current : Locale(identifier: language))
         .preferredColorScheme(theme == "dark" ? .dark : theme == "light" ? .light : nil)

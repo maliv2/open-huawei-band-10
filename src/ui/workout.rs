@@ -409,8 +409,8 @@ fn append_route(body: &gtk::Box, start: i64, end: i64) {
         }
         let section = card(&slot);
         section.append(&text(&tr_format!(
-            "iPhone GPS · {:.2} km",
-            "iPhone GPS · {:.2} km",
+            "Phone GPS · {:.2} km",
+            "Telefon GPS · {:.2} km",
             distance / 1000.
         )));
         let area = gtk::DrawingArea::builder()

@@ -118,15 +118,15 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
     use crate::companion::Session;
     let (row, body) = band_expander(
         group,
-        "iPhone · Wi-Fi",
+        tr!("Phone · Wi-Fi", "Telefon · Wi-Fi"),
         tr!(
-            "Sync health and control via iPhone",
-            "iPhone üzerinden eşitleme ve kontrol"
+            "Sync health and control via phone",
+            "Telefon üzerinden eşitleme ve kontrol"
         ),
         "phone-symbolic",
         "oxygen",
     );
-    body.append(&text(tr!("Keep the band connected to your iPhone. In Open Band 10, go to Band → Linux PC. Scan privately within 3 minutes. This session shares band history both ways. The phone enables controls and copies routes to this PC without disk encryption. Pairing is saved until forgotten.","Bileklik iPhone’a bağlı kalsın. Open Band 10’da Bileklik → Linux PC bölümünden 3 dakika içinde kodu okut. Kodu paylaşma. Bileklik geçmişi iki yönde aktarılır. Kontrol açık olur ve kayıtlı rotalar PC’ye şifresiz kaydedilir. Eşleşme silinene kadar otomatik bağlanır.")));
+    body.append(&text(tr!("Keep the band connected to your phone. In Open Band 10, go to Band → Computer. Scan privately within 3 minutes. This session shares band history both ways. The phone enables controls and copies routes to this PC without disk encryption. Pairing is saved until forgotten.","Bileklik telefona bağlı kalsın. Open Band 10’da Bileklik → Bilgisayar bölümünden 3 dakika içinde kodu okut. Kodu paylaşma. Bileklik geçmişi iki yönde aktarılır. Kontrol açık olur ve kayıtlı rotalar bilgisayara şifresiz kaydedilir. Eşleşme silinene kadar otomatik bağlanır.")));
 
     let toggle = gtk::Button::with_label(tr!("Start Wi-Fi session", "Wi-Fi oturumu başlat"));
     let qr = gtk::Picture::new();
@@ -250,7 +250,7 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
         if let Some(link) = session.as_ref() {
             let mut s = link.state.lock().unwrap();
             toggle.set_label(if s.remembered {
-                tr!("Forget iPhone", "iPhone’u unut")
+                tr!("Forget phone", "Telefonu unut")
             } else {
                 tr!("End session", "Oturumu bitir")
             });
@@ -275,8 +275,8 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
             if waiting && s.measuring() {
                 if !s.online() {
                     ui.measurement.set_text(tr!(
-                        "Waiting for iPhone. Keep Open Band 10 open.",
-                        "iPhone bekleniyor. Open Band 10’u açık tut."
+                        "Waiting for phone. Keep Open Band 10 open.",
+                        "Telefon bekleniyor. Open Band 10’u açık tut."
                     ));
                 } else if !s.message.is_empty() {
                     ui.measurement.set_text(&s.message);
@@ -320,17 +320,17 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
                     revision = current;
                     refresh(&ui);
                 }
-                toggle.set_label(tr!("Forget iPhone", "iPhone’u unut"));
+                toggle.set_label(tr!("Forget phone", "Telefonu unut"));
                 row.set_subtitle(tr!(
-                    "Paired · Waiting for iPhone",
-                    "Eşleşti · iPhone bekleniyor"
+                    "Paired · Waiting for phone",
+                    "Eşleşti · Telefon bekleniyor"
                 ));
             } else {
                 revision = 0;
                 toggle.set_label(tr!("Start Wi-Fi session", "Wi-Fi oturumu başlat"));
                 row.set_subtitle(tr!(
-                    "Sync health and control via iPhone",
-                    "iPhone üzerinden eşitleme ve kontrol"
+                    "Sync health and control via phone",
+                    "Telefon üzerinden eşitleme ve kontrol"
                 ));
             }
             qr.set_visible(false);
@@ -355,7 +355,7 @@ pub(super) fn begin(ui: &Ui, mut link: crate::companion::Session) {
     ui.bar.battery.set(None);
     dashboard::update_battery(&ui.battery, None);
     ui.status
-        .set_text(tr!("Waiting for iPhone…", "iPhone bekleniyor…"));
+        .set_text(tr!("Waiting for phone…", "Telefon bekleniyor…"));
 }
 
 fn end(ui: &Rc<Ui>) {
@@ -368,8 +368,8 @@ fn end(ui: &Rc<Ui>) {
     dashboard::update_battery(&ui.battery, None);
     if interrupted {
         ui.measurement.set_text(tr!(
-            "iPhone disconnected during measurement.",
-            "Ölçüm sırasında iPhone bağlantısı kesildi."
+            "Phone disconnected during measurement.",
+            "Ölçüm sırasında telefon bağlantısı kesildi."
         ));
     }
     ui.status.set_text(tr!("Session ended", "Oturum sona erdi"));
@@ -384,16 +384,16 @@ fn end(ui: &Rc<Ui>) {
 
 pub(super) fn status(s: &State) -> &'static str {
     if !s.online() {
-        tr!("Waiting for iPhone…", "iPhone bekleniyor…")
+        tr!("Waiting for phone…", "Telefon bekleniyor…")
     } else if s.connected {
         tr!(
-            "Band connected via iPhone",
-            "Bileklik iPhone üzerinden bağlı"
+            "Band connected via phone",
+            "Bileklik telefon üzerinden bağlı"
         )
     } else {
         tr!(
-            "iPhone online · Band offline",
-            "iPhone çevrimiçi · Bileklik bağlı değil"
+            "Phone online · Band offline",
+            "Telefon çevrimiçi · Bileklik bağlı değil"
         )
     }
 }
@@ -428,7 +428,7 @@ pub(super) fn send(ui: &Ui, action: &str) -> bool {
             "pulse" => tr!("Measuring heart rate…", "Nabız ölçülüyor…"),
             "stress" => tr!("Measuring stress…", "Stres ölçülüyor…"),
             "sync" => tr!("Syncing…", "Eşitleniyor…"),
-            _ => tr!("Waiting for iPhone…", "iPhone bekleniyor…"),
+            _ => tr!("Waiting for phone…", "Telefon bekleniyor…"),
         }
     } else {
         tr!(
@@ -474,8 +474,8 @@ fn render_features(ui: &Rc<Ui>, state: &State, expanded: &Expanded) {
             "weather",
             tr!("Weather", "Hava durumu"),
             tr!(
-                "Use the location selected on iPhone",
-                "iPhone’da seçilen konumu kullan"
+                "Use the location selected on phone",
+                "Telefonda seçilen konumu kullan"
             ),
             "weather-clear-symbolic",
             "stress",
@@ -484,7 +484,7 @@ fn render_features(ui: &Rc<Ui>, state: &State, expanded: &Expanded) {
         (
             "clock",
             tr!("Band clock", "Bileklik saati"),
-            tr!("Use iPhone time", "iPhone saatini kullan"),
+            tr!("Use phone time", "Telefon saatini kullan"),
             "alarm-symbolic",
             "sleep",
             tr!("Sync", "Eşitle"),
@@ -504,8 +504,8 @@ fn render_features(ui: &Rc<Ui>, state: &State, expanded: &Expanded) {
     }
     let settings = band_group(container, tr!("Band settings", "Bileklik ayarları"));
     settings.set_description(Some(tr!(
-        "Last choices saved on iPhone. A dash means unknown.",
-        "iPhone’da kaydedilen son seçimler. Çizgi, durumun bilinmediğini gösterir."
+        "Last choices saved on phone. A dash means unknown.",
+        "Telefonda kaydedilen son seçimler. Çizgi, durumun bilinmediğini gösterir."
     )));
     let support = band::MeasurementSupport {
         trusleep: true,

@@ -773,13 +773,13 @@ enum PCWire {
           VStack(spacing: 16) {
             Image(systemName: session.active ? "desktopcomputer" : "qrcode.viewfinder")
               .font(.system(size: 54, weight: .light)).foregroundStyle(.blue)
-            Text(session.active ? session.note : label("Connect to Linux", "Linux’a bağlan"))
+            Text(session.active ? session.note : label("Connect to computer", "Bilgisayara bağlan"))
               .font(.title3.bold())
             if !session.active {
               Text(
                 label(
-                  "On your PC, open Band → iPhone · Wi-Fi and start a session.",
-                  "PC’de Bileklik → iPhone · Wi-Fi bölümünden oturum başlat.")
+                  "On your computer, open Band → Phone · Wi-Fi and start a session.",
+                  "Bilgisayarda Bileklik → Telefon · Wi-Fi bölümünden oturum başlat.")
               )
               .foregroundStyle(.secondary)
               if !session.note.isEmpty {
@@ -815,7 +815,7 @@ enum PCWire {
             Button(label("Connect", "Bağlan")) { connect(code) }.disabled(code.isEmpty)
           }
         }
-      }.navigationTitle("Linux PC").scrollDismissesKeyboard(.immediately)
+      }.navigationTitle(label("Computer", "Bilgisayar")).scrollDismissesKeyboard(.immediately)
         .sheet(isPresented: $scanning) {
           VStack {
             Button(label("Cancel", "Vazgeç")) { scanning = false }

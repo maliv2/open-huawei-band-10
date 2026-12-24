@@ -1107,7 +1107,7 @@ enum Find {
   }
 
   static func phone(_ service: UInt8, _ f: Fields) -> Bool? {
-    if service == 11 { return f[1] == [1] ? true : f[1] == [0] ? false : nil }
+    if service == 11 { return f[1] == [1] ? true : (f[1] == [0] || f[1] == [2]) ? false : nil }
     guard service == 55,
       [1, 2].contains(where: {
         String(decoding: f[$0] ?? [], as: UTF8.self).lowercased().contains("findphone")

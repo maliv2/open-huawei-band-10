@@ -610,7 +610,7 @@ do {
     customZones.limits[0] = 85
     check(customZones.valid)
   }
-  check(Find.phone(11, [1: [1]]) == true && Find.phone(11, [1: [0]]) == false)
+  check(Find.phone(11, [1: [1]]) == true && Find.phone(11, [1: [0]]) == false && Find.phone(11, [1: [2]]) == false)
   check(try Find.phone(55, Wire.fields(Find.payload(true))) == nil)
   let dictionary =
     Wire.tlv(9, Wire.big(UInt32(500_031_195))) + Wire.tlv(10, Wire.big(3.0.bitPattern))

@@ -49,3 +49,12 @@ xcuserdata/
 # Static Omarchy plugin metadata and translations
 !/omarchy/mali.band-panel/manifest.json
 !/omarchy/mali.band-panel/i18n/*.json
+
+# Android build outputs and local SDK path
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/app/build/
+/android/local.properties
+*.apk
+*.aab
