@@ -104,14 +104,32 @@ object BandCipher {
             if (iv.size < 12) throw BandError.Packet()
             return open(data, PIN_KEY, iv.copyOfRange(0, 12))
         }
-        if (iv.size < 16) throw BandError.Packet()
-        return try {
-            val cipher = JcaCipher.getInstance("AES/CBC/PKCS5Padding")
+        if (iv.size < 16 || data.size % 16 != 0) throw BandError.Packet()
+        val padded = try {
+            // Legacy Huawei BLE PIN handshake (gcm = false) uses AES-128-CBC with PKCS#7 padding.
+            // Decrypt with NoPadding and validate PKCS#7 in constant time to avoid padding-oracle exposure.
+            val cipher = JcaCipher.getInstance("AES/CBC/NoPadding")
             cipher.init(JcaCipher.DECRYPT_MODE, SecretKeySpec(PIN_KEY, "AES"), IvParameterSpec(iv.copyOfRange(0, 16)))
             cipher.doFinal(data)
         } catch (e: Exception) {
             throw BandError.Authentication()
         }
+        return unpadPkcs7(padded)
+    }
+
+    internal fun unpadPkcs7(padded: ByteArray): ByteArray {
+        if (padded.isEmpty() || padded.size % 16 != 0) throw BandError.Authentication()
+        val pad = padded.last().toInt() and 0xff
+        val validLen = pad in 1..16 && pad <= padded.size
+        var diff = if (validLen) 0 else 1
+        val checkStart = padded.size - 16
+        for (i in 0 until 16) {
+            val byteVal = padded[checkStart + i].toInt() and 0xff
+            val inPad = ((i - (16 - pad)) ushr 31) xor 1
+            diff = diff or ((byteVal xor pad) and -inPad)
+        }
+        if (diff != 0) throw BandError.Authentication()
+        return padded.copyOfRange(0, padded.size - pad)
     }
 
     fun wrap(data: ByteArray, key: ByteArray): ByteArray {

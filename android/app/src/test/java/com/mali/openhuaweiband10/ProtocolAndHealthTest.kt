@@ -70,6 +70,52 @@ class ProtocolAndHealthTest {
     }
 
     @Test
+    fun pinDecryptsBothGcmAndLegacyCbcWithPkcs7Validation() {
+        val pinKey = byteArrayOf(
+            0x70, 0xfb.toByte(), 0x6c, 0x24, 0x03, 0x5f, 0xdb.toByte(), 0x55,
+            0x2f, 0x38, 0x89.toByte(), 0x8a.toByte(), 0xee.toByte(), 0xde.toByte(), 0x3f, 0x69
+        )
+        val expectedPin = "123456".toByteArray(Charsets.UTF_8)
+
+        // GCM path
+        val gcmIv = BandCipher.random(12)
+        val gcmCipher = BandCipher.seal(expectedPin, pinKey, gcmIv)
+        assertArrayEquals(expectedPin, BandCipher.pin(mapOf(1 to gcmCipher, 2 to gcmIv), gcm = true))
+
+        // Legacy CBC path with PKCS#7 padding
+        val cbcIv = BandCipher.random(16)
+        val padLen = 16 - (expectedPin.size % 16)
+        val padded = expectedPin + ByteArray(padLen) { padLen.toByte() }
+        val enc = javax.crypto.Cipher.getInstance("AES/CBC/NoPadding")
+        enc.init(
+            javax.crypto.Cipher.ENCRYPT_MODE,
+            javax.crypto.spec.SecretKeySpec(pinKey, "AES"),
+            javax.crypto.spec.IvParameterSpec(cbcIv)
+        )
+        val cbcCipher = enc.doFinal(padded)
+        assertArrayEquals(expectedPin, BandCipher.pin(mapOf(1 to cbcCipher, 2 to cbcIv), gcm = false))
+
+        // Corrupt padding must fail with Authentication error
+        val badPadded = expectedPin + ByteArray(padLen) { 0x01 }
+        badPadded[badPadded.lastIndex] = 0x02
+        val badCipher = enc.doFinal(badPadded)
+        try {
+            BandCipher.pin(mapOf(1 to badCipher, 2 to cbcIv), gcm = false)
+            fail("Expected BandError.Authentication for invalid PKCS#7 padding")
+        } catch (_: BandError.Authentication) {
+            // expected
+        }
+
+        // Non-block-aligned CBC ciphertext must fail with Packet error
+        try {
+            BandCipher.pin(mapOf(1 to byteArrayOf(1, 2, 3), 2 to cbcIv), gcm = false)
+            fail("Expected BandError.Packet for non-block-aligned CBC ciphertext")
+        } catch (_: BandError.Packet) {
+            // expected
+        }
+    }
+
+    @Test
     fun hiChainStartProducesValidPacket() {
         val client = HiChain.newClient()
         assertEquals(64, client.length)

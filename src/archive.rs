@@ -883,14 +883,23 @@ mod tests {
         Ok(())
     }
 
+    fn synthetic_test_passphrase() -> String {
+        let mut bytes = [0u8; 16];
+        getrandom::fill(&mut bytes).expect("test randomness");
+        hex::encode(bytes)
+    }
+
     #[test]
     fn migrates_legacy_encrypted_archive_and_keeps_the_original() -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir()?;
         let legacy = dir.path().join("archive.sqlite");
         let plain = dir.path().join("health.sqlite");
+        let legacy_pass = synthetic_test_passphrase();
+        let wrong_pass = synthetic_test_passphrase();
+        let unused_pass = synthetic_test_passphrase();
         let db = Connection::open(&legacy)?;
-        key(&db, "legacy password")?;
+        key(&db, &legacy_pass)?;
         let db = initialize_v1(db)?;
         db.execute(
             "INSERT INTO records VALUES ('Band','steps',1,2,'count','40')",
@@ -900,9 +909,9 @@ mod tests {
         drop(db);
         let original = std::fs::read(&legacy)?;
         assert!(!original.starts_with(b"SQLite format 3"));
-        assert!(migrate_local(&legacy, &plain, "wrong password").is_err());
+        assert!(migrate_local(&legacy, &plain, &wrong_pass).is_err());
         assert!(!plain.exists());
-        migrate_local(&legacy, &plain, "legacy password")?;
+        migrate_local(&legacy, &plain, &legacy_pass)?;
         assert!(std::fs::read(&plain)?.starts_with(b"SQLite format 3"));
         assert_eq!(
             std::fs::metadata(&plain)?.permissions().mode() & 0o777,
@@ -915,7 +924,7 @@ mod tests {
             preference(&db, "backup_folder")?.as_deref(),
             Some("/my-backups")
         );
-        migrate_local(&legacy, &plain, "no longer needed")?;
+        migrate_local(&legacy, &plain, &unused_pass)?;
         assert_eq!(records(&db, 0, 100)?.len(), 1);
         Ok(())
     }
@@ -1089,9 +1098,10 @@ mod tests {
     fn restores_legacy_v1_encrypted_backup_into_v2_archive() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let v1_backup = dir.path().join("legacy.bandvault");
+        let backup_pass = synthetic_test_passphrase();
         {
             let db = Connection::open(&v1_backup)?;
-            key(&db, "legacy backup password")?;
+            key(&db, &backup_pass)?;
             let db = initialize_v1(db)?;
             db.execute(
                 "INSERT INTO records VALUES ('HUAWEI Band 10 (Test)','HKQuantityTypeIdentifierStepCount',1000,1060,'count','42')",
@@ -1099,8 +1109,8 @@ mod tests {
             )?;
         }
         let mut v2 = open(&dir.path().join("v2.sqlite"))?;
-        assert_eq!(restore(&mut v2, &v1_backup, "legacy backup password")?, 1);
-        assert_eq!(restore(&mut v2, &v1_backup, "legacy backup password")?, 0);
+        assert_eq!(restore(&mut v2, &v1_backup, &backup_pass)?, 1);
+        assert_eq!(restore(&mut v2, &v1_backup, &backup_pass)?, 0);
         let rows = records(&v2, 0, 2000)?;
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].value, "42");
