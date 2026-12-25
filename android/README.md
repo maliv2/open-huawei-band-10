@@ -1,6 +1,8 @@
 # Open Band 10 for Android
 
-**English** · [Türkçe](README.tr.md) · [Download for Android 8.0+](https://github.com/maliv2/open-huawei-band-10/releases/latest)
+**English** · [Türkçe](i18n/README.tr.md) · [Deutsch](i18n/README.de.md) · [Español](i18n/README.es.md) · [Français](i18n/README.fr.md) · [Italiano](i18n/README.it.md) · [Português](i18n/README.pt.md) · [Русский](i18n/README.ru.md) · [中文](i18n/README.zh.md) · [日本語](i18n/README.ja.md) · [한국어](i18n/README.ko.md) · [العربية](i18n/README.ar.md)
+
+[Download for Android 8.0+](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
 Open Band 10 connects directly to your Huawei Band 10 over Bluetooth Low Energy on Android 8.0 (API 26) and newer. It works without a Huawei account or Google Play Services, keeps your health history on your phone, and uses internet access only for Open-Meteo weather forecasts.
 

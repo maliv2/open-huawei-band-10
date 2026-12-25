@@ -1,6 +1,8 @@
 # Android için Open Band 10
 
-[English](README.md) · **Türkçe** · [Android 8.0+ için indir](https://github.com/maliv2/open-huawei-band-10/releases/latest)
+[English](../README.md) · **Türkçe** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
+
+[Android 8.0+ için indir](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
 Open Band 10, Android 8.0 (API 26) ve üzeri cihazlarda Huawei Band 10’a doğrudan Bluetooth Low Energy ile bağlanır. Huawei hesabı veya Google Play Hizmetleri gerektirmez, sağlık geçmişini telefonunda saklar ve internet erişimini yalnızca Open-Meteo hava tahminleri için kullanır.
 
@@ -21,7 +23,7 @@ Open Band 10, Android 8.0 (API 26) ve üzeri cihazlarda Huawei Band 10’a doğr
 
 ## Wi-Fi ile Linux’a bağlan
 
-Bileklik Android telefonuna bağlı kalsın. Güvendiğin bir ağda [Wi-Fi kurulum adımlarını](../docs/i18n/README.tr.md#telefon-ve-linuxu-wi-fi-ile-birlikte-kullan) izle: Linux’ta **Bileklik → Telefon · Wi-Fi** altından oturum başlat, Android’de **Bileklik → Linux PC** ekranını açıp QR kodu okut (CameraX + ZXing ile çevrimdışı çalışır).
+Bileklik Android telefonuna bağlı kalsın. Güvendiğin bir ağda [Wi-Fi kurulum adımlarını](../../docs/i18n/README.tr.md#telefon-ve-linuxu-wi-fi-ile-birlikte-kullan) izle: Linux’ta **Bileklik → Telefon · Wi-Fi** altından oturum başlat, Android’de **Bileklik → Linux PC** ekranını açıp QR kodu okut (CameraX + ZXing ile çevrimdışı çalışır).
 
 Şifreli oturum her iki cihazdaki yakın tarihli eksik kayıtları tamamlar ve kayıtlı GPS rotalarını Linux’a kopyalar. Masaüstünden ölçüm başlatmak için Android uygulamasını açık tut.
 
@@ -36,4 +38,4 @@ cd android
 
 Alternatif olarak `./.github/scripts/build-android.sh` betiği APK’yı derler, yapısını ve imzasını doğrular ve `SHA256SUMS` ile birlikte `dist/OpenBand10-v<sürüm>.apk` çıktısını üretir.
 
-[Hava durumu protokolü](../docs/weather-protocol.md) · [Gizlilik ve güvenlik](../SECURITY.md) · [Katkılar](../NOTICE)
+[Hava durumu protokolü](../../docs/weather-protocol.md) · [Gizlilik ve güvenlik](../../SECURITY.md) · [Katkılar](../../NOTICE)

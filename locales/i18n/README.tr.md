@@ -1,6 +1,6 @@
 # Çeviriler (`locales/`)
 
-[English](README.md) · **Türkçe**
+[English](../README.md) · **Türkçe** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
 
 Üç uygulamanın tamamı (**Linux**, **iPhone** ve **Android**) bu tek `locales/` klasörünü kullanır.
 Herhangi bir Rust, Swift veya Kotlin kodu değiştirmeden yalnızca **tek bir JSON dosyası** ekleyerek üç platforma birden yeni dil desteği ekleyebilirsiniz.

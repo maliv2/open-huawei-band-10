@@ -1,6 +1,6 @@
 # Huawei Band Linux
 
-[English](linux.md) · **Türkçe** · [Ana sayfa](i18n/README.tr.md)
+[English](../linux.md) · **Türkçe** · [Deutsch](linux.de.md) · [Español](linux.es.md) · [Français](linux.fr.md) · [Italiano](linux.it.md) · [Português](linux.pt.md) · [Русский](linux.ru.md) · [中文](linux.zh.md) · [日本語](linux.ja.md) · [한국어](linux.ko.md) · [العربية](linux.ar.md) · [Ana sayfa](README.tr.md)
 
 ## İlk kurulum
 
@@ -12,12 +12,12 @@ Huawei Band 10 ve Bluetooth LE destekli bir Linux bilgisayar gerekir. Bu bağım
 4. **Bugün → Tümünü eşitle** ile ilk kayıtları al. **Ayarlar** bölümünde temayı değiştirebilir, 15, 30 veya 60 dakikada bir otomatik eşitlemeyi açabilirsin.
 
 <p align="center">
-  <img src="images/today-tr.png" width="560" alt="Bugün ekranında 12.569 adım, 7 saat 15 dakika uyku, uyku evreleri ve yüzde 78 pil">
+  <img src="../images/today-tr.png" width="560" alt="Bugün ekranında 12.569 adım, 7 saat 15 dakika uyku, uyku evreleri ve yüzde 78 pil">
   <br><em>Koyu temada Bugün ekranı, uyku evreleri ve günlük toplamlar. Tüm görsellerde örnek veriler kullanıldı.</em>
 </p>
 
 <p align="center">
-  <img src="images/panel-tr.png" width="480" alt="Omarchy panelinde Band 10 pil seviyesi, altı günlük gösterge ve uyku evrelerinin dağılımı">
+  <img src="../images/panel-tr.png" width="480" alt="Omarchy panelinde Band 10 pil seviyesi, altı günlük gösterge ve uyku evrelerinin dağılımı">
   <br><em>Omarchy’de sağ üstteki bileklik simgesine tıklayarak uyku evrelerini inceleyebilir, nabız veya stres ölçümü başlatabilirsin.</em>
 </p>
 
@@ -34,7 +34,7 @@ Huawei Band 10 ve Bluetooth LE destekli bir Linux bilgisayar gerekir. Bu bağım
 Bölge süreleri, dakikalık nabız ortalamaları ve bileklik için kaydedilen eşiklerle tahmin edilir. Kayıtlı eşik yoksa varsayılanlar kullanılır. Ölçüm olmayan dakikalar ve ısınma eşiğinin altındaki değerler hesaba katılmaz. Son antrenmanların toparlanma sürelerini almak için **Antrenmanlar** verilerini yeniden eşitle. Bileklik süre bildirdiğinde yüzde, bu sürenin antrenman bitiminden itibaren ne kadarının geçtiğini gösterir.
 
 <p align="center">
-  <img src="images/workout-tr.png" width="520" alt="5,80 kilometrelik açık hava koşusunda 08.10 ile 08.50 arasındaki nabız ve SpO₂ grafikleri">
+  <img src="../images/workout-tr.png" width="520" alt="5,80 kilometrelik açık hava koşusunda 08.10 ile 08.50 arasındaki nabız ve SpO₂ grafikleri">
 </p>
 
 **Grafikler görünmüyor mu?** Antrenman eşitlemesi yalnızca özeti getirir. Aynı kaynaktan ölçümleri de almak için antrenmandan sonraki 24 saat içinde **Aktivite** verilerini eşitle. **Sağlık** ve **Antrenmanlar** aynı tarih aralığını kullanır.
@@ -45,7 +45,7 @@ Alarm kurmak, adım hedefini değiştirmek veya sağlık takibini ayarlamak içi
 
 | Hava durumu | Kadranlar |
 | :--- | :--- |
-| <img src="images/weather-tr.png" width="340" alt="İzmir için 12 °C sıcaklık, rüzgâr ve gün batımı bilgileri"> | <img src="images/watchface-tr.png" width="340" alt="Gece kadranının önizlemesi ve Yükle ve etkinleştir düğmesi"> |
+| <img src="../images/weather-tr.png" width="340" alt="İzmir için 12 °C sıcaklık, rüzgâr ve gün batımı bilgileri"> | <img src="../images/watchface-tr.png" width="340" alt="Gece kadranının önizlemesi ve Yükle ve etkinleştir düğmesi"> |
 | **Bileklik → Hava durumu → Şehir seç** ile arama metnin veya seçtiğin konumun koordinatları hava tahmini, ay bilgileri ve kıyı gelgitleri için [Open-Meteo](https://open-meteo.com/) hizmetine gönderilir. Tahminler açılışta, tam eşitlemede ve uygulama açıkken 30 dakikada bir yenilenir. | Eşitlemeden sonra **Kadranlar → .hwt seç…** ile güvendiğin bir Band 10 dosyasını (194 × 368) aç. Önizlemeyi kontrol edip **Yükle ve etkinleştir** düğmesine bas. Aktarım boyunca bilekliği yakında tut. |
 
 **Kadranlar → Kadran mağazası → Keşfet** bölümünde seçtiğin site tarayıcıda açılır. [4PDA](https://4pda.to/forum/index.php?showtopic=1025248&st=560) topluluk dosyaları sunar. [GoTo.WF](https://goto.wf/band6) kurulum için Huawei Health kullanır. [Amazfit Watch Faces](https://amazfitwatchfaces.com/h-band-6/fresh) ve [HHBand6](https://t.me/s/HHBand6) eski Band 6 tasarımlarını listeler. Kurmadan önce Band 10 uyumluluğunu kontrol et. Bazı siteler üyelik veya ödeme isteyebilir.
@@ -89,7 +89,7 @@ Desteklenen ayarlar, profil, adım hedefi, eksik etkinlik alarmları ve hâlâ y
 
 ### Kaynaktan derleme
 
-Rust 1.99.1 ([mise.toml](../mise.toml)), C derleyicisi, pkg-config, GTK 4.10+, libadwaita 1.5+, OpenSSL, BlueZ ve D-Bus gerekir. Eşleştirme için `secret-tool` ve kilidi açık bir Secret Service anahtarlığı, hava durumu için `curl` kullanılır.
+Rust 1.99.1 ([mise.toml](../../mise.toml)), C derleyicisi, pkg-config, GTK 4.10+, libadwaita 1.5+, OpenSSL, BlueZ ve D-Bus gerekir. Eşleştirme için `secret-tool` ve kilidi açık bir Secret Service anahtarlığı, hava durumu için `curl` kullanılır.
 
 Rust kurulu bir Arch Linux veya Omarchy sisteminde şu komutları çalıştırabilirsin.
 
@@ -106,7 +106,7 @@ Arch paketi için proje dizininde `cd packaging && makepkg -si` çalıştır. De
 <details>
 <summary>İndirilen dosyaları doğrulama ve masaüstü desteği</summary>
 
-İstediğin paketleri ve `SHA256SUMS` dosyasını aynı sürümden aynı dizine indirip `sha256sum -c --ignore-missing SHA256SUMS` çalıştır. İndirdiğin her dosyanın doğrulandığını kontrol et. [iPhone IPA dosyasını](../ios/README.tr.md) kurmadan önce imzala. Ubuntu’da `sudo apt install ./huawei-band-linux_*_amd64.deb` ile kurabilirsin. Taşınabilir arşiv için uyumlu sistem kütüphaneleri gerekir.
+İstediğin paketleri ve `SHA256SUMS` dosyasını aynı sürümden aynı dizine indirip `sha256sum -c --ignore-missing SHA256SUMS` çalıştır. İndirdiğin her dosyanın doğrulandığını kontrol et. [iPhone IPA dosyasını](../../ios/i18n/README.tr.md) kurmadan önce imzala. Ubuntu’da `sudo apt install ./huawei-band-linux_*_amd64.deb` ile kurabilirsin. Taşınabilir arşiv için uyumlu sistem kütüphaneleri gerekir.
 
 Tepsi simgesi GNOME’da AppIndicator, KDE Plasma’da StatusNotifierItem desteği gerektirir. Müzik kontrolü MPRIS, sistem sesi PipeWire (`wpctl`) kullanır. Parça değiştirme desteği oynatıcıya bağlıdır.
 
@@ -148,10 +148,10 @@ node omarchy/model.test.cjs
 cargo test --locked companion::tests::swift_rust_loopback -- --exact --ignored
 ```
 
-[CI](../.github/workflows/ci.yml) her PR’da ve `dev` ile `main` dallarına gönderimlerde çalışır. Gizli bilgi ve Rust güvenlik taramalarını, iki dilde testleri, Omarchy ve çevrimdışı protokol testlerini, Rust–Swift yerel bağlantı testini ve Xcode ile iPhone derlemesini kapsar. Zorunlu `linux` kontrolü bütün işlerin geçmesini bekler.
+[CI](../../.github/workflows/ci.yml) her PR’da ve `dev` ile `main` dallarına gönderimlerde çalışır. Gizli bilgi ve Rust güvenlik taramalarını, iki dilde testleri, Omarchy ve çevrimdışı protokol testlerini, Rust–Swift yerel bağlantı testini ve Xcode ile iPhone derlemesini kapsar. Zorunlu `linux` kontrolü bütün işlerin geçmesini bekler.
 
-Başarılı Actions çalışmasından `linux-x86_64` (Ubuntu paketi ve tar arşivi) ile `iphone-unsigned` (IPA) çıktılarını indir. Her birini ayrı dizine çıkar ve her dizinde `sha256sum -c SHA256SUMS` çalıştır. IPA’yı kurmadan önce kendin imzala. `main` dalında CI başarılı olunca [yayımlama iş akışı](../.github/workflows/release.yml) her yeni Cargo sürümünü etiketler ve iki Linux paketi, imzasız iPhone IPA dosyası ve ortak SHA-256 listesini yayımlar. Mevcut sürümler korunur. Veri güvenliği ve özel bildirim için [güvenlik belgesine](../SECURITY.md) bak.
+Başarılı Actions çalışmasından `linux-x86_64` (Ubuntu paketi ve tar arşivi) ile `iphone-unsigned` (IPA) çıktılarını indir. Her birini ayrı dizine çıkar ve her dizinde `sha256sum -c SHA256SUMS` çalıştır. IPA’yı kurmadan önce kendin imzala. `main` dalında CI başarılı olunca [yayımlama iş akışı](../../.github/workflows/release.yml) her yeni Cargo sürümünü etiketler ve iki Linux paketi, imzasız iPhone IPA dosyası ve ortak SHA-256 listesini yayımlar. Mevcut sürümler korunur. Veri güvenliği ve özel bildirim için [güvenlik belgesine](../../SECURITY.md) bak.
 
 Varsayılan testler örnek veriler kullanır. Donanım kontrolü için uygulamayı kapat ve tek bir eşleşmiş bileklikle `cargo test --locked paired_band_status -- --ignored --nocapture` çalıştır. Donanım testlerini tek tek çalıştır. Bazıları ayarları değiştirir veya uyarı başlatır. Hata bildirimlerinden sağlık verilerini, cihaz kimliklerini ve anahtarları çıkar.
 
-[AGPL-3.0-or-later](../LICENSE) · [Protokol kaynakları ve katkılar](../NOTICE)
+[AGPL-3.0-or-later](../../LICENSE) · [Protokol kaynakları ve katkılar](../../NOTICE)

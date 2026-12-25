@@ -13,7 +13,7 @@ Huawei Band 10을 Bluetooth로 **Linux, iPhone 또는 Android**에 연결하세�
 | 다운로드 | Ubuntu 24.04 `.deb` 또는 Linux x86_64 `.tar.gz` | iOS 16+ · `OpenBand10-v…-unsigned.ipa` | Android 8.0+ · `OpenBand10-v….apk` |
 | 첫 단계 | Linux Bluetooth 설정에서 페어링한 뒤 **밴드 → HiChain으로 페어링**을 선택하세요. | **설치 전 IPA에 서명하세요.** 기기 카드를 열고 **Band 10 찾기**를 탭하세요. | APK를 직접 설치하고 기기 카드를 연 뒤 **Band 10 찾기**를 탭하세요. |
 | 플랫폼 기능 | 데스크톱 패널, Apple 건강 XML 가져오기 및 암호화 백업 | 야외 GPS 경로 및 위치 기반 일기예보 | 야외 GPS 경로, 알림 전달, 범용 음악 제어 및 오프라인 QR 동기화 (Google Play 서비스 불필요) |
-| 안내 | [Linux 설치 및 빌드 가이드](../linux.md) | [iPhone 설치 및 서명 가이드](../../ios/README.md) | [Android 설치 및 빌드 가이드](../../android/README.md) |
+| 안내 | [Linux 설치 및 빌드 가이드](linux.ko.md) | [iPhone 설치 및 서명 가이드](../../ios/i18n/README.ko.md) | [Android 설치 및 빌드 가이드](../../android/i18n/README.ko.md) |
 
 새로 페어링할 때는 프로필을 입력하고 밴드에서 확인하세요. 이미 iPhone이나 Android에 연결되어 있다면 다시 페어링하지 않고 Wi-Fi로 Linux를 추가할 수 있습니다.
 
@@ -22,7 +22,7 @@ Huawei Band 10을 Bluetooth로 **Linux, iPhone 또는 Android**에 연결하세�
 - 걸음 수, 거리, 칼로리, 수면 단계, 운동 기록을 확인하고 심박수, 혈중 산소, 스트레스 추이를 추적합니다.
 - 심박수 또는 스트레스 측정을 시작하고 알람과 목표를 설정하며 호환 워치 페이스를 설치합니다.
 - 일기예보, 달의 위상, 조수 정보를 밴드로 전송하고 알림을 받으며 손목에서 음악을 제어합니다. 지원 여부는 권한 및 펌웨어에 따라 다릅니다.
-- 단일 공유 [`locales/`](../../locales/README.md) 폴더를 통해 **12개 기본 언어**(English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية)를 전환할 수 있으며, JSON 파일 하나만 추가하면 Linux·iPhone·Android 모두에 새 언어를 추가할 수 있습니다.
+- 단일 공유 [`locales/`](../../locales/i18n/README.ko.md) 폴더를 통해 **12개 기본 언어**(English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية)를 전환할 수 있으며, JSON 파일 하나만 추가하면 Linux·iPhone·Android 모두에 새 언어를 추가할 수 있습니다.
 
 <p align="center">
   <img src="../images/today-en.png" width="520" alt="활동 합계와 수면 타임라인이 표시된 Linux 오늘 화면">
@@ -45,6 +45,6 @@ Huawei Band 10을 Bluetooth로 **Linux, iPhone 또는 Android**에 연결하세�
 
 암호화된 세션이 양쪽 기기의 최근 기록 공백을 채우고 저장된 GPS 경로를 Linux로 복사합니다.
 
-[번역 (`locales/`)](../../locales/README.md) · [개인정보 및 보안](../../SECURITY.md) · [크레딧](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
+[번역 (`locales/`)](../../locales/i18n/README.ko.md) · [개인정보 및 보안](../../SECURITY.md) · [크레딧](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
 
 이 독립 프로젝트는 Huawei와 무관합니다.

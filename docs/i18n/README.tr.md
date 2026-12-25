@@ -13,7 +13,7 @@ Huawei Band 10’u Bluetooth ile **Linux bilgisayarına, iPhone’una veya Andro
 | İndir | Ubuntu 24.04 için `.deb` veya Linux x86_64 için `.tar.gz` | iOS 16 ve üzeri · `OpenBand10-v…-unsigned.ipa` | Android 8.0 ve üzeri · `OpenBand10-v….apk` |
 | İlk adım | Linux Bluetooth ayarlarında eşleştir, ardından **Bileklik → HiChain ile eşleştir** seçeneğine bas. | **Kurulumdan önce IPA dosyasını imzala.** Cihaz kartını açıp **Band 10’u ara** seçeneğine dokun. | APK dosyasını doğrudan kur, cihaz kartını açıp **Band 10’u ara** seçeneğine dokun. |
 | Platforma özgü özellikler | Masaüstü paneli, Apple Sağlık XML içe aktarma ve şifreli yedekler | Açık hava antrenmanlarında GPS rotaları ve konuma göre hava tahmini | Açık hava GPS rotaları, bildirim iletme, tüm uygulamalarda müzik kontrolü ve Google Play Hizmetleri olmadan çevrimdışı QR eşitleme |
-| Kılavuz | [Linux kurulumu ve derleme](../linux.tr.md) | [iPhone kurulumu ve imzalama](../../ios/README.tr.md) | [Android kurulumu ve derleme](../../android/README.tr.md) |
+| Kılavuz | [Linux kurulumu ve derleme](linux.tr.md) | [iPhone kurulumu ve imzalama](../../ios/i18n/README.tr.md) | [Android kurulumu ve derleme](../../android/i18n/README.tr.md) |
 
 Yeni eşleştirmede profil bilgilerini gir ve bileklikteki isteği onayla. Bileklik zaten iPhone veya Android telefonuna bağlıysa yeniden eşleştirmeden Wi-Fi ile Linux’u ekleyebilirsin.
 
@@ -22,7 +22,7 @@ Yeni eşleştirmede profil bilgilerini gir ve bileklikteki isteği onayla. Bilek
 - Adım, mesafe, kalori, uyku evreleri ve antrenmanlarını incele. Nabız, kandaki oksijen ve stres düzeyindeki değişimleri takip et.
 - Nabız veya stres ölçümü başlat, alarm ve hedeflerini ayarla, uyumlu kadranları yükle.
 - Hava tahminini, ay evrelerini ve kıyılarda gelgit bilgilerini bilekliğe gönder; bildirimleri al ve müziği bileğinden yönet. Kullanılabilen özellikler izinlere ve bileklik yazılımına bağlıdır.
-- Linux, iPhone ve Android için ortak [`locales/`](../../locales/README.tr.md) klasörüyle gelen **12 dahili dil** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) arasında geçiş yap — isteyen herkes tek bir JSON dosyası ekleyerek üç platforma birden yeni dil desteği kazandırabilir.
+- Linux, iPhone ve Android için ortak [`locales/`](../../locales/i18n/README.tr.md) klasörüyle gelen **12 dahili dil** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) arasında geçiş yap — isteyen herkes tek bir JSON dosyası ekleyerek üç platforma birden yeni dil desteği kazandırabilir.
 
 <p align="center">
   <img src="../images/today-tr.png" width="520" alt="Linux’ta günlük aktivite toplamları ve uyku evreleriyle Bugün ekranı">
@@ -60,6 +60,6 @@ Bileklik iPhone veya Android telefonuna bağlı kalsın. İki cihaz da güvendi�
 
 Şifreli bağlantı, iki cihazdaki yakın tarihli eksik kayıtları tamamlar ve kayıtlı GPS rotalarını Linux’a kopyalar. Masaüstünden ölçüm başlatmak için telefon uygulamasını açık tut. Linux, geçmişi ve rotaları yerel veritabanlarında şifresiz saklar.
 
-[Çeviriler (`locales/`)](../../locales/README.tr.md) · [Gizlilik ve güvenlik](../../SECURITY.md) · [Katkılar](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
+[Çeviriler (`locales/`)](../../locales/i18n/README.tr.md) · [Gizlilik ve güvenlik](../../SECURITY.md) · [Katkılar](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
 
 Bu bağımsız projenin Huawei ile resmî bir bağlantısı yoktur.

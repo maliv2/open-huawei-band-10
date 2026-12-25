@@ -1,6 +1,6 @@
 # Band 10 protokol haritası
 
-[English](README.md) · **Türkçe** · [iPhone kılavuzu](../README.tr.md)
+[English](README.md) · **Türkçe** · [iPhone kılavuzu](../i18n/README.tr.md)
 
 Tablodaki aday komutlar araştırma amaçlıdır. Doğrulanan paketler için [hava durumu protokolüne](../../docs/weather-protocol.md) bak. Yalnızca mevcut bağlantıyı kullan. Test için sıfırlama, eşleşme kaldırma veya anahtar aktarımı yapma.
 

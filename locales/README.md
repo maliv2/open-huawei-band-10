@@ -1,6 +1,6 @@
 # Translations (`locales/`)
 
-**English** · [Türkçe](README.tr.md)
+**English** · [Türkçe](i18n/README.tr.md) · [Deutsch](i18n/README.de.md) · [Español](i18n/README.es.md) · [Français](i18n/README.fr.md) · [Italiano](i18n/README.it.md) · [Português](i18n/README.pt.md) · [Русский](i18n/README.ru.md) · [中文](i18n/README.zh.md) · [日本語](i18n/README.ja.md) · [한국어](i18n/README.ko.md) · [العربية](i18n/README.ar.md)
 
 All three apps (**Linux**, **iPhone**, and **Android**) share this single `locales/` folder.
 You can add a new language to every platform at once by adding **one JSON file** — no Rust, Swift, or Kotlin code changes required.

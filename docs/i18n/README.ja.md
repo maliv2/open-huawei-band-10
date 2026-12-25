@@ -13,7 +13,7 @@ Huawei Band 10 を Bluetooth で **Linux、iPhone、Android** に接続できま
 | ダウンロード | Ubuntu 24.04 `.deb` または Linux x86_64 `.tar.gz` | iOS 16 以降 · `OpenBand10-v…-unsigned.ipa` | Android 8.0 以降 · `OpenBand10-v….apk` |
 | 最初のステップ | Linux の Bluetooth 設定でペアリングし、**バンド → HiChain でペアリング** を選択します。 | **インストール前に IPA に署名してください。** デバイスカードを開き **Band 10 を検索** をタップします。 | APK を直接インストールし、デバイスカードを開いて **Band 10 を検索** をタップします。 |
 | プラットフォーム機能 | デスクトップパネル、Apple ヘルスケア XML インポート、暗号化バックアップ | 屋外 GPS ルートと位置情報ベースの天気予報 | 屋外 GPS ルート、通知転送、汎用音楽コントロール、オフライン QR 同期（Google Play 開発者サービス不要） |
-| ガイド | [Linux セットアップ・ビルドガイド](../linux.md) | [iPhone セットアップと署名](../../ios/README.md) | [Android セットアップ・ビルドガイド](../../android/README.md) |
+| ガイド | [Linux セットアップ・ビルドガイド](linux.ja.md) | [iPhone セットアップと署名](../../ios/i18n/README.ja.md) | [Android セットアップ・ビルドガイド](../../android/i18n/README.ja.md) |
 
 新規ペアリング時はプロフィールを入力し、バンド側で確認してください。すでに iPhone または Android に接続している場合は、再ペアリングせずに Wi-Fi で Linux を追加できます。
 
@@ -22,7 +22,7 @@ Huawei Band 10 を Bluetooth で **Linux、iPhone、Android** に接続できま
 - 歩数、距離、カロリー、睡眠ステージ、ワークアウトを確認し、心拍数・血中酸素・ストレスの推移を記録できます。
 - 心拍数やストレスの測定開始、アラームや目標の設定、対応ウォッチフェイスのインストールに対応しています。
 - 天気予報・月齢・潮汐をバンドへ送信し、通知の受信や手元からの音楽操作を行えます（権限とファームウェアに依存します）。
-- 共通の [`locales/`](../../locales/README.md) フォルダにより **12 言語を標準搭載**（English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية）。JSON ファイルを 1 つ追加するだけで Linux・iPhone・Android の全プラットフォームに新しい言語を追加できます。
+- 共通の [`locales/`](../../locales/i18n/README.ja.md) フォルダにより **12 言語を標準搭載**（English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية）。JSON ファイルを 1 つ追加するだけで Linux・iPhone・Android の全プラットフォームに新しい言語を追加できます。
 
 <p align="center">
   <img src="../images/today-en.png" width="520" alt="Linux の今日画面（アクティビティ合計と睡眠タイムライン）">
@@ -45,6 +45,6 @@ Huawei Band 10 を Bluetooth で **Linux、iPhone、Android** に接続できま
 
 暗号化セッションにより両端末の直近履歴の欠損を補完し、保存済み GPS ルートを Linux にコピーします。
 
-[翻訳 (`locales/`)](../../locales/README.md) · [プライバシーとセキュリティ](../../SECURITY.md) · [謝辞](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
+[翻訳 (`locales/`)](../../locales/i18n/README.ja.md) · [プライバシーとセキュリティ](../../SECURITY.md) · [謝辞](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
 
 本プロジェクトは独立したオープンソースプロジェクトであり、Huawei とは無関係です。

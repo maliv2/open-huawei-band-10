@@ -1,6 +1,8 @@
 # iPhone için Open Band 10
 
-[English](README.md) · **Türkçe** · [iOS 16 ve üzeri için indir](https://github.com/maliv2/open-huawei-band-10/releases/latest)
+[English](../README.md) · **Türkçe** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
+
+[iOS 16 ve üzeri için indir](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
 Open Band 10, Huawei Band 10’a Bluetooth üzerinden doğrudan bağlanır. Bilgisayar yanında olmasa da geçmişini eşitleyebilir ve inceleyebilirsin. Hava tahminleri için internet gerekir.
 
@@ -21,7 +23,7 @@ Open Band 10, Huawei Band 10’a Bluetooth üzerinden doğrudan bağlanır. Bilg
 
 ## Linux’a Wi-Fi ile bağlan
 
-Bileklik iPhone’a bağlı kalsın. Güvendiğin bir ağda [Wi-Fi kurulumunu](../docs/i18n/README.tr.md) tamamla. QR kodunu gizli tut. Telefon uygulaması açıkken bilgisayardan ölçüm başlatabilir, eşitleme yapabilir, hava durumunu gönderebilir ve desteklenen ayarları değiştirebilirsin.
+Bileklik iPhone’a bağlı kalsın. Güvendiğin bir ağda [Wi-Fi kurulumunu](../../docs/i18n/README.tr.md) tamamla. QR kodunu gizli tut. Telefon uygulaması açıkken bilgisayardan ölçüm başlatabilir, eşitleme yapabilir, hava durumunu gönderebilir ve desteklenen ayarları değiştirebilirsin.
 
 Eşitleme son 30 gündeki eksikleri tamamlar ve oturum sırasında son günü yeniler. Mevcut yerel kayıtlar önceliklidir. Düzenleme ve silmeler diğer cihaza aktarılmaz. Kayıtlı rotalar otomatik olarak Linux’a kopyalanır. Erişimi kaldırmak için iPhone’da **PC’yi unut**, Linux’ta **iPhone’u unut** seçeneklerini kullan.
 
@@ -31,4 +33,4 @@ Depo kökünde `./ios/tests/run.sh` ile Bluetooth simülasyonunu ve protokol tes
 
 İsteğe bağlı Linux ev ağı servisi (`ios/share.sh`) son tamamlanan paketi 53317 numaralı portta HTTP üzerinden `/OpenBand10.ipa` adresinde sunar. Yalnızca güvendiğin ev ağında kullan. Kurulum için imza gerekir.
 
-[Protokol haritası](mapping/README.tr.md) · [Hava durumu protokolü](../docs/weather-protocol.md) · [Katkılar](../NOTICE)
+[Protokol haritası](../mapping/README.tr.md) · [Hava durumu protokolü](../../docs/weather-protocol.md) · [Katkılar](../../NOTICE)

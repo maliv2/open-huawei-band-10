@@ -1,6 +1,6 @@
 # Huawei Band Linux
 
-**English** · [Türkçe](linux.tr.md) · [Overview](../README.md)
+**English** · [Türkçe](i18n/linux.tr.md) · [Deutsch](i18n/linux.de.md) · [Español](i18n/linux.es.md) · [Français](i18n/linux.fr.md) · [Italiano](i18n/linux.it.md) · [Português](i18n/linux.pt.md) · [Русский](i18n/linux.ru.md) · [中文](i18n/linux.zh.md) · [日本語](i18n/linux.ja.md) · [한국어](i18n/linux.ko.md) · [العربية](i18n/linux.ar.md) · [Overview](../README.md)
 
 ## Get started
 

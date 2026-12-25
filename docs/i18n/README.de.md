@@ -13,7 +13,7 @@ Verbinde dein Huawei Band 10 über Bluetooth mit **Linux, iPhone oder Android**.
 | Download | Ubuntu 24.04 `.deb` oder Linux x86_64 `.tar.gz` | iOS 16+ · `OpenBand10-v…-unsigned.ipa` | Android 8.0+ · `OpenBand10-v….apk` |
 | Erster Schritt | In den Linux-Bluetooth-Einstellungen koppeln, dann **Band → Über HiChain koppeln** wählen. | **IPA vor der Installation signieren.** Gerätekarte öffnen und **Band 10 suchen** tippen. | APK direkt installieren, Gerätekarte öffnen und **Band 10 suchen** tippen. |
 | Plattformfunktionen | Desktop-Panel, Apple-Health-XML-Import und verschlüsselte Backups | Outdoor-GPS-Routen und standortbasierte Wettervorhersagen | Outdoor-GPS-Routen, Benachrichtigungsweiterleitung, universelle Musiksteuerung und Offline-QR-Sync (ohne Google Play Services) |
-| Anleitung | [Linux-Einrichtung und Build-Anleitung](../linux.md) | [iPhone-Einrichtung und Signierung](../../ios/README.md) | [Android-Einrichtung und Build-Anleitung](../../android/README.md) |
+| Anleitung | [Linux-Einrichtung und Build-Anleitung](linux.de.md) | [iPhone-Einrichtung und Signierung](../../ios/i18n/README.de.md) | [Android-Einrichtung und Build-Anleitung](../../android/i18n/README.de.md) |
 
 Gib bei einer neuen Kopplung dein Profil ein und bestätige auf dem Band. Wenn das Band bereits mit deinem iPhone oder Android-Smartphone verbunden ist, nutze WLAN, um Linux ohne erneutes Koppeln hinzuzufügen.
 
@@ -22,7 +22,7 @@ Gib bei einer neuen Kopplung dein Profil ein und bestätige auf dem Band. Wenn d
 - Schritte, Distanz, Kalorien, Schlafphasen und Workouts einsehen. Herzfrequenz, Blutsauerstoff und Stress im Zeitverlauf verfolgen.
 - Herzfrequenz- oder Stressmessung starten, Wecker und Ziele festlegen und kompatible Zifferblätter installieren.
 - Wettervorhersagen, Mondphasen und Gezeiten ans Band senden, Benachrichtigungen empfangen und Musik vom Handgelenk aus steuern. Verfügbarkeit hängt von Berechtigungen und Firmware ab.
-- Zwischen **12 integrierten Sprachen** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) wechseln, bereitgestellt über einen gemeinsamen [`locales/`](../../locales/README.md)-Ordner — jeder kann durch Hinzufügen einer einzigen JSON-Datei eine neue Sprache für Linux, iPhone und Android ergänzen.
+- Zwischen **12 integrierten Sprachen** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) wechseln, bereitgestellt über einen gemeinsamen [`locales/`](../../locales/i18n/README.de.md)-Ordner — jeder kann durch Hinzufügen einer einzigen JSON-Datei eine neue Sprache für Linux, iPhone und Android ergänzen.
 
 <p align="center">
   <img src="../images/today-en.png" width="520" alt="Linux-Heute-Ansicht mit Tagesaktivität und Schlafverlauf">
@@ -45,6 +45,6 @@ Lass das Band mit deinem iPhone oder Android-Smartphone verbunden. Öffne im sel
 
 Die verschlüsselte Sitzung schließt Lücken im aktuellen Verlauf beider Geräte und kopiert gespeicherte GPS-Routen nach Linux.
 
-[Übersetzungen (`locales/`)](../../locales/README.md) · [Datenschutz und Sicherheit](../../SECURITY.md) · [Danksagungen](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
+[Übersetzungen (`locales/`)](../../locales/i18n/README.de.md) · [Datenschutz und Sicherheit](../../SECURITY.md) · [Danksagungen](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
 
 Dieses unabhängige Projekt steht in keiner Verbindung zu Huawei.
