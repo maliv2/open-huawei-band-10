@@ -15,11 +15,11 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p dist "$stage/$base" "$stage/pkg/DEBIAN"
 install -m755 "target/release/$name" "$stage/$base/"
-install -m644 README*.md LICENSE NOTICE packaging/*.desktop "$stage/$base/"
+install -m644 README.md LICENSE NOTICE packaging/*.desktop "$stage/$base/"
 tar -C "$stage" -czf "dist/$base.tar.gz" "$base"
 install -Dm755 "$stage/$base/$name" "$stage/pkg/usr/bin/$name"
 install -Dm644 packaging/*.desktop -t "$stage/pkg/usr/share/applications/"
-install -Dm644 README*.md LICENSE NOTICE -t "$stage/pkg/usr/share/doc/$name/"
+install -Dm644 README.md LICENSE NOTICE -t "$stage/pkg/usr/share/doc/$name/"
 cat >"$stage/pkg/DEBIAN/control" <<CONTROL
 Package: $name
 Version: $version

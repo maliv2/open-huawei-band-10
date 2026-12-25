@@ -21,7 +21,7 @@ Open Band 10, Android 8.0 (API 26) ve üzeri cihazlarda Huawei Band 10’a doğr
 
 ## Wi-Fi ile Linux’a bağlan
 
-Bileklik Android telefonuna bağlı kalsın. Güvendiğin bir ağda [Wi-Fi kurulum adımlarını](../README.tr.md#telefon-ve-linuxu-wi-fi-ile-birlikte-kullan) izle: Linux’ta **Bileklik → Telefon · Wi-Fi** altından oturum başlat, Android’de **Bileklik → Linux PC** ekranını açıp QR kodu okut (CameraX + ZXing ile çevrimdışı çalışır).
+Bileklik Android telefonuna bağlı kalsın. Güvendiğin bir ağda [Wi-Fi kurulum adımlarını](../docs/i18n/README.tr.md#telefon-ve-linuxu-wi-fi-ile-birlikte-kullan) izle: Linux’ta **Bileklik → Telefon · Wi-Fi** altından oturum başlat, Android’de **Bileklik → Linux PC** ekranını açıp QR kodu okut (CameraX + ZXing ile çevrimdışı çalışır).
 
 Şifreli oturum her iki cihazdaki yakın tarihli eksik kayıtları tamamlar ve kayıtlı GPS rotalarını Linux’a kopyalar. Masaüstünden ölçüm başlatmak için Android uygulamasını açık tut.
 

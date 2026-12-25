@@ -12,7 +12,7 @@ for bin in "$stage/huawei-band-linux" "$stage/deb/usr/bin/huawei-band-linux"; do
   test -x "$bin"
   cmp target/release/huawei-band-linux "$bin"
 done
-for file in NOTICE LICENSE README.md README.tr.md; do
+for file in NOTICE LICENSE README.md; do
   cmp "$file" "$stage/$file"
   cmp "$file" "$stage/deb/usr/share/doc/huawei-band-linux/$file"
 done

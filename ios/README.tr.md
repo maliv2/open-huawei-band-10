@@ -21,7 +21,7 @@ Open Band 10, Huawei Band 10’a Bluetooth üzerinden doğrudan bağlanır. Bilg
 
 ## Linux’a Wi-Fi ile bağlan
 
-Bileklik iPhone’a bağlı kalsın. Güvendiğin bir ağda [Wi-Fi kurulumunu](../README.tr.md) tamamla. QR kodunu gizli tut. Telefon uygulaması açıkken bilgisayardan ölçüm başlatabilir, eşitleme yapabilir, hava durumunu gönderebilir ve desteklenen ayarları değiştirebilirsin.
+Bileklik iPhone’a bağlı kalsın. Güvendiğin bir ağda [Wi-Fi kurulumunu](../docs/i18n/README.tr.md) tamamla. QR kodunu gizli tut. Telefon uygulaması açıkken bilgisayardan ölçüm başlatabilir, eşitleme yapabilir, hava durumunu gönderebilir ve desteklenen ayarları değiştirebilirsin.
 
 Eşitleme son 30 gündeki eksikleri tamamlar ve oturum sırasında son günü yeniler. Mevcut yerel kayıtlar önceliklidir. Düzenleme ve silmeler diğer cihaza aktarılmaz. Kayıtlı rotalar otomatik olarak Linux’a kopyalanır. Erişimi kaldırmak için iPhone’da **PC’yi unut**, Linux’ta **iPhone’u unut** seçeneklerini kullan.
 

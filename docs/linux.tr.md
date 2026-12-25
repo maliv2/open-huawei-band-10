@@ -1,6 +1,6 @@
 # Huawei Band Linux
 
-[English](linux.md) · **Türkçe** · [Ana sayfa](../README.tr.md)
+[English](linux.md) · **Türkçe** · [Ana sayfa](i18n/README.tr.md)
 
 ## İlk kurulum
 
