@@ -1,6 +1,6 @@
 # Open Huawei Band 10
 
-[English](README.md) · [Türkçe](README.tr.md) · [Deutsch](README.de.md) · **Español** · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
+[English](../../README.md) · [Türkçe](../../README.tr.md) · [Deutsch](README.de.md) · **Español** · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
 
 [Descargar la última versión](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
@@ -13,7 +13,7 @@ Conecta tu Huawei Band 10 a **Linux, iPhone o Android** por Bluetooth. Cada app 
 | Descarga | Ubuntu 24.04 `.deb` o Linux x86_64 `.tar.gz` | iOS 16+ · `OpenBand10-v…-unsigned.ipa` | Android 8.0+ · `OpenBand10-v….apk` |
 | Primer paso | Empareja en los ajustes Bluetooth de Linux y elige **Pulsera → Emparejar por HiChain**. | **Firma el IPA antes de instalar.** Abre la tarjeta del dispositivo y pulsa **Buscar Band 10**. | Instala el APK directamente, abre la tarjeta del dispositivo y pulsa **Buscar Band 10**. |
 | Funciones por plataforma | Panel de escritorio, importación XML de Apple Salud y copias cifradas | Rutas GPS al aire libre y pronósticos por ubicación | Rutas GPS al aire libre, reenvío de notificaciones, control universal de música y sincronización QR sin conexión (sin Google Play Services) |
-| Guía | [Guía de instalación y compilación en Linux](docs/linux.md) | [Instalación y firma en iPhone](ios/README.md) | [Guía de instalación y compilación en Android](android/README.md) |
+| Guía | [Guía de instalación y compilación en Linux](../linux.md) | [Instalación y firma en iPhone](../../ios/README.md) | [Guía de instalación y compilación en Android](../../android/README.md) |
 
 En un emparejamiento nuevo, introduce tu perfil y confirma en la pulsera. Si la pulsera ya está conectada a tu iPhone o Android, usa Wi-Fi para añadir Linux sin volver a emparejarla.
 
@@ -22,10 +22,10 @@ En un emparejamiento nuevo, introduce tu perfil y confirma en la pulsera. Si la 
 - Consulta pasos, distancia, calorías, fases del sueño y entrenamientos. Sigue la frecuencia cardíaca, el oxígeno en sangre y el estrés a lo largo del tiempo.
 - Inicia mediciones de pulso o estrés, configura alarmas y objetivos e instala esferas compatibles.
 - Envía pronósticos del tiempo, fases lunares y mareas a la pulsera, recibe notificaciones y controla la música desde la muñeca. La disponibilidad depende de los permisos y el firmware.
-- Cambia entre **12 idiomas integrados** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) desde una única carpeta compartida [`locales/`](locales/README.md) — cualquiera puede añadir un nuevo idioma para Linux, iPhone y Android agregando un solo archivo JSON.
+- Cambia entre **12 idiomas integrados** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) desde una única carpeta compartida [`locales/`](../../locales/README.md) — cualquiera puede añadir un nuevo idioma para Linux, iPhone y Android agregando un solo archivo JSON.
 
 <p align="center">
-  <img src="docs/images/today-en.png" width="520" alt="Pantalla Hoy en Linux con totales de actividad y línea de sueño">
+  <img src="../images/today-en.png" width="520" alt="Pantalla Hoy en Linux con totales de actividad y línea de sueño">
   <br><em>Huawei Band Linux con datos de ejemplo</em>
 </p>
 
@@ -45,6 +45,6 @@ Mantén la pulsera conectada a tu iPhone o Android. En la misma red de confianza
 
 La sesión cifrada completa los huecos del historial reciente en ambos dispositivos y copia las rutas GPS guardadas a Linux.
 
-[Traducciones (`locales/`)](locales/README.md) · [Privacidad y seguridad](SECURITY.md) · [Créditos](NOTICE) · [AGPL-3.0-or-later](LICENSE)
+[Traducciones (`locales/`)](../../locales/README.md) · [Privacidad y seguridad](../../SECURITY.md) · [Créditos](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
 
 Este proyecto independiente no está afiliado con Huawei.

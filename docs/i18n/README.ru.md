@@ -1,6 +1,6 @@
 # Open Huawei Band 10
 
-[English](README.md) · [Türkçe](README.tr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · **Русский** · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
+[English](../../README.md) · [Türkçe](../../README.tr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · **Русский** · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
 
 [Скачать последнюю версию](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
@@ -13,7 +13,7 @@
 | Загрузка | Ubuntu 24.04 `.deb` или Linux x86_64 `.tar.gz` | iOS 16+ · `OpenBand10-v…-unsigned.ipa` | Android 8.0+ · `OpenBand10-v….apk` |
 | Первый шаг | Выполните сопряжение в настройках Bluetooth Linux, затем выберите **Браслет → Сопряжение через HiChain**. | **Подпишите IPA перед установкой.** Откройте карточку устройства и нажмите **Найти Band 10**. | Установите APK напрямую, откройте карточку устройства и нажмите **Найти Band 10**. |
 | Особенности платформы | Панель рабочего стола, импорт XML из Apple Health и шифрованные резервные копии | GPS-маршруты на улице и прогноз погоды по местоположению | GPS-маршруты на улице, пересылка уведомлений, универсальное управление музыкой и офлайн-синхронизация по QR (без Google Play Services) |
-| Инструкция | [Установка и сборка для Linux](docs/linux.md) | [Установка и подпись для iPhone](ios/README.md) | [Установка и сборка для Android](android/README.md) |
+| Инструкция | [Установка и сборка для Linux](../linux.md) | [Установка и подпись для iPhone](../../ios/README.md) | [Установка и сборка для Android](../../android/README.md) |
 
 При новом сопряжении укажите данные профиля и подтвердите запрос на браслете. Если браслет уже подключён к iPhone или Android, используйте Wi-Fi, чтобы подключить Linux без повторного сопряжения.
 
@@ -22,10 +22,10 @@
 - Просматривайте шаги, дистанцию, калории, фазы сна и тренировки. Отслеживайте пульс, уровень кислорода в крови и стресс в динамике.
 - Запускайте измерение пульса или стресса, настраивайте будильники и цели, устанавливайте совместимые циферблаты.
 - Отправляйте на браслет прогноз погоды, фазы Луны и приливы, получайте уведомления и управляйте музыкой с запястья. Доступность зависит от разрешений и прошивки.
-- Переключайтесь между **12 встроенными языками** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) из общей папки [`locales/`](locales/README.md) — добавить новый язык сразу для Linux, iPhone и Android можно одним JSON-файлом.
+- Переключайтесь между **12 встроенными языками** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) из общей папки [`locales/`](../../locales/README.md) — добавить новый язык сразу для Linux, iPhone и Android можно одним JSON-файлом.
 
 <p align="center">
-  <img src="docs/images/today-en.png" width="520" alt="Экран Сегодня в Linux с итогами активности и графиком сна">
+  <img src="../images/today-en.png" width="520" alt="Экран Сегодня в Linux с итогами активности и графиком сна">
   <br><em>Huawei Band Linux с демонстрационными данными</em>
 </p>
 
@@ -45,6 +45,6 @@
 
 Зашифрованный сеанс заполняет пробелы в недавней истории на обоих устройствах и копирует сохранённые GPS-маршруты на Linux.
 
-[Переводы (`locales/`)](locales/README.md) · [Конфиденциальность и безопасность](SECURITY.md) · [Благодарности](NOTICE) · [AGPL-3.0-or-later](LICENSE)
+[Переводы (`locales/`)](../../locales/README.md) · [Конфиденциальность и безопасность](../../SECURITY.md) · [Благодарности](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
 
 Этот независимый проект не связан с Huawei.

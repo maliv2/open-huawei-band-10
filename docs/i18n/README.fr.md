@@ -1,6 +1,6 @@
 # Open Huawei Band 10
 
-[English](README.md) · [Türkçe](README.tr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Français** · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
+[English](../../README.md) · [Türkçe](../../README.tr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Français** · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
 
 [Télécharger la dernière version](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
@@ -13,7 +13,7 @@ Connectez votre Huawei Band 10 à **Linux, iPhone ou Android** en Bluetooth. Cha
 | Téléchargement | Ubuntu 24.04 `.deb` ou Linux x86_64 `.tar.gz` | iOS 16+ · `OpenBand10-v…-unsigned.ipa` | Android 8.0+ · `OpenBand10-v….apk` |
 | Première étape | Associez dans les paramètres Bluetooth Linux, puis choisissez **Bracelet → Associer via HiChain**. | **Signez l’IPA avant l’installation.** Ouvrez la carte de l’appareil et touchez **Rechercher Band 10**. | Installez l’APK directement, ouvrez la carte de l’appareil et touchez **Rechercher Band 10**. |
 | Fonctions par plateforme | Panneau de bureau, import XML Apple Santé et sauvegardes chiffrées | Tracés GPS en extérieur et météo géolocalisée | Tracés GPS en extérieur, transfert des notifications, contrôle musical universel et synchro QR hors ligne (sans Google Play Services) |
-| Guide | [Installation et compilation Linux](docs/linux.md) | [Installation et signature iPhone](ios/README.md) | [Installation et compilation Android](android/README.md) |
+| Guide | [Installation et compilation Linux](../linux.md) | [Installation et signature iPhone](../../ios/README.md) | [Installation et compilation Android](../../android/README.md) |
 
 Lors d’un nouvel appairage, saisissez votre profil et confirmez sur le bracelet. S’il est déjà connecté à votre iPhone ou Android, utilisez le Wi-Fi pour ajouter Linux sans réappairer le bracelet.
 
@@ -22,10 +22,10 @@ Lors d’un nouvel appairage, saisissez votre profil et confirmez sur le bracele
 - Consultez pas, distance, calories, phases de sommeil et entraînements. Suivez fréquence cardiaque, oxygène sanguin et stress dans le temps.
 - Lancez une mesure de fréquence cardiaque ou de stress, réglez alarmes et objectifs et installez des cadrans compatibles.
 - Envoyez météo, phases lunaires et marées au bracelet, recevez vos notifications et contrôlez la musique depuis votre poignet. La disponibilité dépend des autorisations et du firmware.
-- Basculez entre **12 langues intégrées** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) grâce à un dossier partagé unique [`locales/`](locales/README.md) — chacun peut ajouter une nouvelle langue pour Linux, iPhone et Android avec un seul fichier JSON.
+- Basculez entre **12 langues intégrées** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) grâce à un dossier partagé unique [`locales/`](../../locales/README.md) — chacun peut ajouter une nouvelle langue pour Linux, iPhone et Android avec un seul fichier JSON.
 
 <p align="center">
-  <img src="docs/images/today-en.png" width="520" alt="Écran Aujourd'hui sous Linux avec totaux d'activité et chronologie du sommeil">
+  <img src="../images/today-en.png" width="520" alt="Écran Aujourd'hui sous Linux avec totaux d'activité et chronologie du sommeil">
   <br><em>Huawei Band Linux avec données d’exemple</em>
 </p>
 
@@ -45,6 +45,6 @@ Gardez le bracelet connecté à votre iPhone ou Android. Sur le même réseau de
 
 La session chiffrée complète l’historique récent sur les deux appareils et copie les tracés GPS enregistrés vers Linux.
 
-[Traductions (`locales/`)](locales/README.md) · [Confidentialité et sécurité](SECURITY.md) · [Crédits](NOTICE) · [AGPL-3.0-or-later](LICENSE)
+[Traductions (`locales/`)](../../locales/README.md) · [Confidentialité et sécurité](../../SECURITY.md) · [Crédits](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
 
 Ce projet indépendant n’est pas affilié à Huawei.

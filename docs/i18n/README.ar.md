@@ -2,7 +2,7 @@
 
 # Open Huawei Band 10
 
-[English](README.md) · [Türkçe](README.tr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **العربية**
+[English](../../README.md) · [Türkçe](../../README.tr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **العربية**
 
 [تحميل أحدث إصدار](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
@@ -15,7 +15,7 @@
 | التحميل | Ubuntu 24.04 `.deb` أو Linux x86_64 `.tar.gz` | iOS 16+ · `OpenBand10-v…-unsigned.ipa` | Android 8.0+ · `OpenBand10-v….apk` |
 | الخطوة الأولى | قم بالإقران من إعدادات البلوتوث في Linux، ثم اختر **السوار ← الإقران عبر HiChain**. | **وقّع ملف IPA قبل التثبيت.** افتح بطاقة الجهاز واضغط **البحث عن Band 10**. | ثبّت ملف APK مباشرة، افتح بطاقة الجهاز واضغط **البحث عن Band 10**. |
 | ميزات المنصة | لوحة سطح المكتب، استيراد Apple Health XML ونسخ احتياطية مشفّرة | مسارات GPS الخارجية وتوقعات الطقس حسب الموقع | مسارات GPS الخارجية، إعادة توجيه الإشعارات، التحكم الشامل بالموسيقى ومزامنة QR دون إنترنت (بدون خدمات Google Play) |
-| الدليل | [دليل التثبيت والبناء لـ Linux](docs/linux.md) | [دليل التثبيت والتوقيع لـ iPhone](ios/README.md) | [دليل التثبيت والبناء لـ Android](android/README.md) |
+| الدليل | [دليل التثبيت والبناء لـ Linux](../linux.md) | [دليل التثبيت والتوقيع لـ iPhone](../../ios/README.md) | [دليل التثبيت والبناء لـ Android](../../android/README.md) |
 
 عند الإقران الجديد، أدخل ملفك الشخصي وأكّد على السوار. وإذا كان السوار متصلاً بالفعل بهاتف iPhone أو Android، استخدم Wi-Fi لإضافة Linux دون إعادة الإقران.
 
@@ -24,10 +24,10 @@
 - استعرض الخطوات، المسافة، السعرات الحرارية، مراحل النوم والتمارين، وتابع معدل ضربات القلب، الأكسجين في الدم والتوتر بمرور الوقت.
 - ابدأ قياس النبض أو التوتر، واضبط المنبهات والأهداف، وثبّت واجهات الساعة المتوافقة.
 - أرسل توقعات الطقس وأطوار القمر والمدّ والجزر إلى السوار، واستقبل الإشعارات وتحكّم بالموسيقى من معصمك. يعتمد التوفر على الأذونات والبرنامج الثابت.
-- بدّل بين **12 لغة مدمجة** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) عبر مجلد مشترك واحد [`locales/`](locales/README.md) — يمكن لأي شخص إضافة لغة جديدة لأنظمة Linux وiPhone وAndroid بإضافة ملف JSON واحد فقط.
+- بدّل بين **12 لغة مدمجة** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) عبر مجلد مشترك واحد [`locales/`](../../locales/README.md) — يمكن لأي شخص إضافة لغة جديدة لأنظمة Linux وiPhone وAndroid بإضافة ملف JSON واحد فقط.
 
 <p align="center">
-  <img src="docs/images/today-en.png" width="520" alt="شاشة اليوم في Linux مع إجماليات النشاط والجدول الزمني للنوم">
+  <img src="../images/today-en.png" width="520" alt="شاشة اليوم في Linux مع إجماليات النشاط والجدول الزمني للنوم">
   <br><em>Huawei Band Linux مع بيانات تجريبية</em>
 </p>
 
@@ -47,7 +47,7 @@
 
 تُكمل الجلسة المشفّرة الفجوات في السجل الحديث على كلا الجهازين وتنسخ مسارات GPS المحفوظة إلى Linux.
 
-[الترجمات (`locales/`)](locales/README.md) · [الخصوصية والأمان](SECURITY.md) · [الشكر والتقدير](NOTICE) · [AGPL-3.0-or-later](LICENSE)
+[الترجمات (`locales/`)](../../locales/README.md) · [الخصوصية والأمان](../../SECURITY.md) · [الشكر والتقدير](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
 
 هذا المشروع مستقل وغير تابع لشركة Huawei.
 

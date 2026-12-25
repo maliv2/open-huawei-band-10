@@ -1,6 +1,6 @@
 # Open Huawei Band 10
 
-[English](README.md) · [Türkçe](README.tr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · **中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
+[English](../../README.md) · [Türkçe](../../README.tr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · **中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
 
 [下载最新版本](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
@@ -13,7 +13,7 @@
 | 下载 | Ubuntu 24.04 `.deb` 或 Linux x86_64 `.tar.gz` | iOS 16+ · `OpenBand10-v…-unsigned.ipa` | Android 8.0+ · `OpenBand10-v….apk` |
 | 第一步 | 在 Linux 蓝牙设置中配对，然后选择 **手环 → 通过 HiChain 配对**。 | **安装前请先签名 IPA。** 打开设备卡片并点击 **搜索 Band 10**。 | 直接安装 APK，打开设备卡片并点击 **搜索 Band 10**。 |
 | 平台特性 | 桌面面板、Apple 健康 XML 导入与加密备份 | 户外 GPS 轨迹与定位天气预报 | 户外 GPS 轨迹、通知转发、通用音乐控制与离线二维码同步（无需 Google Play 服务） |
-| 指南 | [Linux 安装与构建指南](docs/linux.md) | [iPhone 安装与签名指南](ios/README.md) | [Android 安装与构建指南](android/README.md) |
+| 指南 | [Linux 安装与构建指南](../linux.md) | [iPhone 安装与签名指南](../../ios/README.md) | [Android 安装与构建指南](../../android/README.md) |
 
 首次配对时请输入个人资料并在手环上确认。如果手环已连接至 iPhone 或 Android，可通过 Wi-Fi 添加 Linux，无需重新配对。
 
@@ -22,10 +22,10 @@
 - 查看步数、距离、卡路里、睡眠阶段和锻炼记录，长期追踪心率、血氧和压力变化。
 - 发起心率或压力测量，设置闹钟与目标，并安装兼容表盘。
 - 向手环推送天气预报、月相和潮汐信息，接收通知并在手腕上控制音乐播放。可用性取决于权限和固件版本。
-- 内置 **12 种语言**（English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية），由统一的 [`locales/`](locales/README.md) 目录驱动——只需添加一个 JSON 文件即可同时为 Linux、iPhone 和 Android 新增语言支持。
+- 内置 **12 种语言**（English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية），由统一的 [`locales/`](../../locales/README.md) 目录驱动——只需添加一个 JSON 文件即可同时为 Linux、iPhone 和 Android 新增语言支持。
 
 <p align="center">
-  <img src="docs/images/today-en.png" width="520" alt="Linux 今日界面，展示活动统计与睡眠时间轴">
+  <img src="../images/today-en.png" width="520" alt="Linux 今日界面，展示活动统计与睡眠时间轴">
   <br><em>使用示例数据的 Huawei Band Linux</em>
 </p>
 
@@ -45,6 +45,6 @@
 
 加密会话会自动补齐两端的近期历史记录，并将保存的 GPS 轨迹同步到 Linux。
 
-[翻译 (`locales/`)](locales/README.md) · [隐私与安全](SECURITY.md) · [致谢](NOTICE) · [AGPL-3.0-or-later](LICENSE)
+[翻译 (`locales/`)](../../locales/README.md) · [隐私与安全](../../SECURITY.md) · [致谢](../../NOTICE) · [AGPL-3.0-or-later](../../LICENSE)
 
 本项目为独立开源项目，与华为无任何关联。
