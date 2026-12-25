@@ -222,7 +222,7 @@ fn show_settings(ui: &Rc<Ui>) {
     use crate::i18n;
     let current = ui.settings.borrow().clone();
     let dialog = adw::Dialog::new();
-    dialog.set_title(tr!("Settings", "Ayarlar"));
+    dialog.set_title(tr!("Settings"));
     let form = gtk::Box::new(gtk::Orientation::Vertical, 12);
     dialog.set_follows_content_size(true);
     form.add_css_class("settings-form");
@@ -237,54 +237,45 @@ fn show_settings(ui: &Rc<Ui>) {
         card.set_spacing(6);
         form.append(card);
     }
-    let lang_label = text(tr!(
-        "App language (does not change band language)",
-        "Uygulama dili (bileklik dilini değiştirmez)"
-    ));
+    let lang_label = text(tr!("App language (does not change band language)"));
     lang_label.add_css_class("heading");
     preferences.append(&lang_label);
-    let lang_picker = gtk::DropDown::from_strings(&["English", "Türkçe"]);
-    lang_picker.set_selected(u32::from(i18n::turkish()));
+    let languages = i18n::available_languages();
+    let lang_names: Vec<&str> = languages.iter().map(|l| l.name.as_str()).collect();
+    let lang_picker = gtk::DropDown::from_strings(&lang_names);
+    let current_lang_idx = languages
+        .iter()
+        .position(|l| l.code == i18n::current_code())
+        .unwrap_or(0) as u32;
+    lang_picker.set_selected(current_lang_idx);
     preferences.append(&lang_picker);
 
-    let theme_label = text(tr!("Appearance", "Görünüm"));
+    let theme_label = text(tr!("Appearance"));
     theme_label.add_css_class("heading");
     preferences.append(&theme_label);
-    let theme_picker = gtk::DropDown::from_strings(&[
-        tr!("System default", "Sistem varsayılanı"),
-        tr!("Light", "Açık"),
-        tr!("Dark", "Koyu"),
-    ]);
+    let theme_picker =
+        gtk::DropDown::from_strings(&[tr!("System default"), tr!("theme.Light"), tr!("Dark")]);
     theme_picker.set_selected(current.theme.index());
     preferences.append(&theme_picker);
     let panel = tray::PanelControl::new(ui, &preferences);
 
-    let sync_label = text(tr!(
-        "Automatic health sync",
-        "Periyodik otomatik sağlık eşitlemesi"
-    ));
+    let sync_label = text(tr!("Automatic health sync"));
     sync_label.add_css_class("heading");
     automation.append(&sync_label);
     let sync_picker = gtk::DropDown::from_strings(&[
-        tr!("Off", "Kapalı"),
-        tr!("Every 15 minutes", "15 dakikada bir"),
-        tr!("Every 30 minutes", "30 dakikada bir"),
-        tr!("Every 60 minutes", "60 dakikada bir"),
+        tr!("Off"),
+        tr!("Every 15 minutes"),
+        tr!("Every 30 minutes"),
+        tr!("Every 60 minutes"),
     ]);
     sync_picker.set_selected(current.auto_sync_index());
     automation.append(&sync_picker);
-    let pause = gtk::CheckButton::with_label(tr!(
-        "Pause automatic Bluetooth reconnection",
-        "Otomatik Bluetooth bağlantısını duraklat"
-    ));
+    let pause = gtk::CheckButton::with_label(tr!("Pause automatic Bluetooth reconnection"));
     pause.set_active(current.pause_reconnect);
     automation.append(&pause);
 
     let notif_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let notif_label = text(tr!(
-        "Forward desktop notifications to the band",
-        "Masaüstü bildirimlerini bilekliğe otomatik ilet"
-    ));
+    let notif_label = text(tr!("Forward desktop notifications to the band"));
     notif_label.set_hexpand(true);
     let notif_switch = gtk::Switch::new();
     notif_switch.set_valign(gtk::Align::Center);
@@ -294,10 +285,7 @@ fn show_settings(ui: &Rc<Ui>) {
     automation.append(&notif_row);
 
     let exclude_entry = gtk::Entry::builder()
-        .placeholder_text(tr!(
-            "Ignored apps, separated by commas",
-            "Yoksayılan uygulamalar (virgülle ayır)"
-        ))
+        .placeholder_text(tr!("Ignored apps, separated by commas"))
         .text(&current.excluded_notification_apps)
         .sensitive(current.forward_notifications)
         .build();
@@ -307,7 +295,7 @@ fn show_settings(ui: &Rc<Ui>) {
     });
     automation.append(&exclude_entry);
 
-    let find_cmd_label = text(tr!("Find Phone command", "Telefonu bul komutu"));
+    let find_cmd_label = text(tr!("Find Phone command"));
     find_cmd_label.add_css_class("heading");
     command.append(&find_cmd_label);
     let find_cmd_entry = gtk::TextView::builder()
@@ -320,10 +308,7 @@ fn show_settings(ui: &Rc<Ui>) {
         .build();
     let find_cmd_buffer = find_cmd_entry.buffer();
     find_cmd_buffer.set_text(&current.find_phone_command);
-    let hint = text(tr!(
-        "Leave empty for the default alert",
-        "Varsayılan uyarı için boş bırak"
-    ));
+    let hint = text(tr!("Leave empty for the default alert"));
     hint.add_css_class("dim-label");
     hint.set_selectable(false);
     hint.set_visible(find_cmd_buffer.char_count() == 0);
@@ -355,8 +340,8 @@ fn show_settings(ui: &Rc<Ui>) {
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(false);
     header.set_show_start_title_buttons(false);
-    let cancel = gtk::Button::with_label(tr!("Cancel", "Vazgeç"));
-    let save = gtk::Button::with_label(tr!("Save", "Kaydet"));
+    let cancel = gtk::Button::with_label(tr!("Cancel"));
+    let save = gtk::Button::with_label(tr!("Save"));
     save.add_css_class("suggested-action");
     header.pack_start(&cancel);
     header.pack_end(&save);
@@ -389,27 +374,25 @@ fn show_settings(ui: &Rc<Ui>) {
         };
         let theme = updated.theme;
         if let Err(e) = panel.save(&ui, updated) {
-            ui.status.set_text(&tr_format!(
-                "Could not save settings. {e}",
-                "Ayarlar kaydedilemedi. {e}"
-            ));
+            ui.status.set_text(&tr_format!("Could not save settings. {0}", e));
             return;
         }
         theme.apply();
-        ui.status.set_text(tr!("Settings saved.", "Ayarlar kaydedildi."));
+        ui.status.set_text(tr!("Settings saved."));
 
-        let turkish = lang_picker.selected() == 1;
-        if turkish == i18n::turkish() {
+        let languages = i18n::available_languages();
+        let selected_code = languages
+            .get(lang_picker.selected() as usize)
+            .map(|l| l.code.as_str())
+            .unwrap_or("en");
+        if selected_code == i18n::current_code() {
             return;
         }
         if ui.busy.get() || ui.device_busy.get() {
-            ui.status.set_text(tr!(
-                "Wait for the current operation to finish or stop the music session, then change the language.",
-                "İşlemin bitmesini bekle veya müzik oturumunu durdur, ardından dili değiştir."
-            ));
+            ui.status.set_text(tr!("Wait for the current operation to finish or stop the music session, then change the language."));
             return;
         }
-        match i18n::save(turkish) {
+        match i18n::save(selected_code) {
             Ok(()) => {
                 if let Some(app) = ui.window.application() {
                     crate::RESTART_BAR.store(ui.bar.enabled.get(), Ordering::Relaxed);
@@ -417,10 +400,7 @@ fn show_settings(ui: &Rc<Ui>) {
                     app.quit();
                 }
             }
-            Err(e) => ui.status.set_text(&tr_format!(
-                "Could not save language. {e}",
-                "Dil kaydedilemedi. {e}"
-            )),
+            Err(e) => ui.status.set_text(&tr_format!("Could not save language. {0}", e)),
         }
     });
     dialog.present(Some(&ui.window));
@@ -470,26 +450,18 @@ fn handle_find_phone(ui: &Rc<Ui>, start: bool) {
         if let Some(dialog) = ui.find_phone_dialog.borrow_mut().take() {
             dialog.force_close();
         }
-        ui.status.set_text(tr!(
-            "Band stopped looking for this computer.",
-            "Bileklik bilgisayarı aramayı durdurdu."
-        ));
+        ui.status
+            .set_text(tr!("Band stopped looking for this computer."));
         return;
     }
     let custom_cmd = normalize_find_phone_command(&ui.settings.borrow().find_phone_command);
     if !custom_cmd.is_empty() {
-        let message = tr!(
-            "Band triggered a custom command.",
-            "Bileklik özel komutu çalıştırdı."
-        );
+        let message = tr!("Band triggered a custom command.");
         ui.status.set_text(message);
         let status = ui.status.clone();
         glib::spawn_future_local(async move {
             let result = gio::spawn_blocking(move || -> Result<()> {
-                band::notifications::send_desktop_alert(
-                    tr!("Band shortcut triggered", "Bileklik kısayolu çalıştırıldı"),
-                    message,
-                );
+                band::notifications::send_desktop_alert(tr!("Band shortcut triggered"), message);
                 let mut child = find_phone_process(&custom_cmd)
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
@@ -508,8 +480,8 @@ fn handle_find_phone(ui: &Rc<Ui>, start: bool) {
             .await;
             if let Ok(Err(err)) = result {
                 status.set_text(&tr_format!(
-                    "Find Phone command failed: {err:#}",
-                    "Telefonu bul komutu başarısız: {err:#}"
+                    "Find Phone command failed: {0}",
+                    format!("{:#}", err)
                 ));
             }
         });
@@ -520,27 +492,18 @@ fn handle_find_phone(ui: &Rc<Ui>, start: bool) {
     }
     std::thread::spawn(|| {
         band::notifications::send_desktop_alert(
-            tr!("Find computer", "Bilgisayarı bul"),
-            tr!(
-                "Your Huawei Band 10 is ringing this computer.",
-                "Huawei Band 10 bu bilgisayarı çaldırıyor."
-            ),
+            tr!("Find computer"),
+            tr!("Your Huawei Band 10 is ringing this computer."),
         );
     });
     if ui.find_phone_dialog.borrow().is_some() {
         return;
     }
     let dialog = adw::AlertDialog::new(
-        Some(tr!(
-            "Your band is looking for this computer",
-            "Bilekliğin bu bilgisayarı arıyor"
-        )),
-        Some(tr!(
-            "Find Phone was triggered from your Huawei Band 10.",
-            "Huawei Band 10 üzerinden Telefonu Bul başlatıldı."
-        )),
+        Some(tr!("Your band is looking for this computer")),
+        Some(tr!("Find Phone was triggered from your Huawei Band 10.")),
     );
-    dialog.add_response("ok", tr!("Dismiss", "Tamam"));
+    dialog.add_response("ok", tr!("Dismiss"));
     dialog.set_default_response(Some("ok"));
     dialog.set_close_response("ok");
     dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -597,12 +560,12 @@ fn forward_desktop_notifications(
         .await;
         match res {
             Ok(Ok(())) => status.set_text(&tr_format!(
-                "Forwarded {count} desktop notification(s) to the band.",
-                "{count} masaüstü bildirimi bilekliğe iletildi."
+                "Forwarded {0} desktop notification(s) to the band.",
+                count
             )),
             Ok(Err(err)) => status.set_text(&tr_format!(
-                "Could not forward desktop notification. {err:#}",
-                "Masaüstü bildirimi iletilemedi. {err:#}"
+                "Could not forward desktop notification. {0}",
+                format!("{:#}", err)
             )),
             Err(_) => {}
         }
@@ -651,30 +614,20 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         stack.add_titled_with_icon(&scroller, Some(name), title, icon);
         content
     };
-    let today = add("today", tr!("Today", "Bugün"), "go-home-symbolic", 850);
+    let today = add("today", tr!("Today"), "go-home-symbolic", 850);
     today.set_margin_top(12);
     today.set_margin_bottom(10);
     today.set_spacing(9);
-    let health_page = add("health", tr!("Health", "Sağlık"), "view-grid-symbolic", 900);
-    let workouts_page = add(
-        "workouts",
-        tr!("Workouts", "Antrenmanlar"),
-        "view-list-symbolic",
-        780,
-    );
-    let device = add("device", tr!("Band", "Bileklik"), "bluetooth-symbolic", 760);
+    let health_page = add("health", tr!("Health"), "view-grid-symbolic", 900);
+    let workouts_page = add("workouts", tr!("Workouts"), "view-list-symbolic", 780);
+    let device = add("device", tr!("Band"), "bluetooth-symbolic", 760);
     let watch = add(
         "faces",
-        tr!("Watch faces", "Kadranlar"),
+        tr!("Watch faces"),
         "preferences-desktop-wallpaper-symbolic",
         740,
     );
-    let tools = add(
-        "archive",
-        tr!("Archive", "Arşiv"),
-        "folder-documents-symbolic",
-        740,
-    );
+    let tools = add("archive", tr!("Archive"), "folder-documents-symbolic", 740);
 
     let header = adw::HeaderBar::new();
     let switcher = adw::ViewSwitcher::builder()
@@ -695,7 +648,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     status_bar.set_margin_bottom(8);
     let spinner = gtk::Spinner::new();
     spinner.set_visible(false);
-    let status = text(tr!("Opening archive…", "Arşiv açılıyor…"));
+    let status = text(tr!("Opening archive…"));
     status.add_css_class("dim-label");
     status.set_hexpand(true);
     status_bar.append(&spinner);
@@ -717,10 +670,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     let title = text("HUAWEI Band 10");
     title.set_selectable(false);
     title.add_css_class("title-1");
-    let today_status = text(tr!(
-        "Waiting for a paired band…",
-        "Eşleşmiş bileklik bekleniyor…"
-    ));
+    let today_status = text(tr!("Waiting for a paired band…"));
     today_status.add_css_class("status-pill");
     today_status.set_halign(gtk::Align::Start);
     today_status.set_selectable(false);
@@ -730,7 +680,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     today_sync_button.set_child(Some(
         &adw::ButtonContent::builder()
             .icon_name("view-refresh-symbolic")
-            .label(tr!("Sync all", "Tümünü eşitle"))
+            .label(tr!("Sync all"))
             .build(),
     ));
     today_sync_button.add_css_class("suggested-action");
@@ -746,31 +696,24 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     measurement.connect_label_notify(|label| label.set_visible(!label.text().is_empty()));
     today.append(&measurement);
     let today_content = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    today_content.append(&text(tr!(
-        "Opening local archive…",
-        "Yerel arşiv açılıyor…"
-    )));
+    today_content.append(&text(tr!("Opening local archive…")));
     today.append(&today_content);
 
     let devices = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let sync_button = gtk::Button::with_label(tr!("Sync all", "Tümünü eşitle"));
+    let sync_button = gtk::Button::with_label(tr!("Sync all"));
     sync_button.add_css_class("suggested-action");
     sync_button.set_halign(gtk::Align::Start);
     sync_button.set_sensitive(false);
 
     let health_header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let health_title = design::heading(
-        tr!("Health history", "Sağlık geçmişi"),
-        "view-grid-symbolic",
-        "pulse",
-    );
+    let health_title = design::heading(tr!("Health history"), "view-grid-symbolic", "pulse");
     health_title.set_hexpand(true);
     let history = gtk::DropDown::from_strings(&[
-        tr!("Today", "Bugün"),
-        tr!("7 days", "7 gün"),
-        tr!("30 days", "30 gün"),
-        tr!("365 days", "365 gün"),
-        tr!("All time", "Tüm geçmiş"),
+        tr!("Today"),
+        tr!("7 days"),
+        tr!("30 days"),
+        tr!("365 days"),
+        tr!("All time"),
     ]);
     history.set_selected(1);
     history.set_valign(gtk::Align::Center);
@@ -780,11 +723,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
 
     let health = gtk::Box::new(gtk::Orientation::Vertical, 12);
     health_page.append(&health);
-    let workout_header = design::heading(
-        tr!("Workouts", "Antrenmanlar"),
-        "view-list-symbolic",
-        "calories",
-    );
+    let workout_header = design::heading(tr!("Workouts"), "view-list-symbolic", "calories");
     let range = gtk::DropDown::new(history.model(), None::<gtk::Expression>);
     history
         .bind_property("selected", &range, "selected")
@@ -807,7 +746,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         archive: RefCell::new(None),
         settings: RefCell::new(loaded_settings),
         busy: Cell::new(false),
-        scan_button: gtk::Button::with_label(tr!("Scan", "Ara")),
+        scan_button: gtk::Button::with_label(tr!("Scan")),
         scan_busy: Cell::new(false),
         scan_retry: RefCell::new(None),
         auth_failure: Cell::new(None),
@@ -836,7 +775,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
 
     let settings_btn = gtk::Button::builder()
         .icon_name("emblem-system-symbolic")
-        .tooltip_text(tr!("Settings", "Ayarlar"))
+        .tooltip_text(tr!("Settings"))
         .build();
     let weak = Rc::downgrade(&ui);
     settings_btn.connect_clicked(move |_| {
@@ -860,11 +799,11 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     });
 
     device.append(&design::heading(
-        tr!("Band", "Bileklik"),
+        tr!("Band"),
         "bluetooth-symbolic",
         "oxygen",
     ));
-    let connection_group = band_group(&device, tr!("Connection and sync", "Bağlantı ve eşitleme"));
+    let connection_group = band_group(&device, tr!("Connection and sync"));
     iphone::append(&ui, &connection_group);
     let app_ui = Rc::downgrade(&ui);
     ui.scan_button.connect_clicked(move |_| {
@@ -877,51 +816,33 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     let connection = action_row(
         &connection_group,
         "Bluetooth",
-        tr!("Waiting for the band…", "Bileklik bağlantısı bekleniyor…"),
+        tr!("Waiting for the band…"),
         "bluetooth-symbolic",
         "oxygen",
         &ui.scan_button,
     );
     action_row(
         &connection_group,
-        tr!("Health data", "Sağlık verileri"),
-        tr!("Update the local archive", "Yerel arşivi güncelle"),
+        tr!("Health data"),
+        tr!("Update the local archive"),
         "view-refresh-symbolic",
         "steps",
         &ui.sync_button,
     );
     let row = band_details(
         &connection_group,
-        tr!("Sync one category", "Tek bir veri türünü eşitle"),
-        tr!(
-            "Activity, sleep, stress or workouts",
-            "Aktivite, uyku, stres veya antrenmanlar"
-        ),
+        tr!("Sync one category"),
+        tr!("Activity, sleep, stress or workouts"),
         "view-list-symbolic",
         "sleep",
     );
 
     let categories = [
-        (
-            band::SyncKind::Activity,
-            tr!("Activity · 24 hours", "Aktivite · 24 saat"),
-        ),
-        (
-            band::SyncKind::Sleep,
-            tr!("Basic sleep · 48 hours", "Temel uyku · 48 saat"),
-        ),
-        (
-            band::SyncKind::TruSleep,
-            tr!("TruSleep · 7 days", "TruSleep · 7 gün"),
-        ),
-        (
-            band::SyncKind::Stress,
-            tr!("Stress · 7 days", "Stres · 7 gün"),
-        ),
-        (
-            band::SyncKind::Workouts,
-            tr!("Workouts · 30 days", "Antrenmanlar · 30 gün"),
-        ),
+        (band::SyncKind::Activity, tr!("Activity · 24 hours")),
+        (band::SyncKind::Sleep, tr!("Basic sleep · 48 hours")),
+        (band::SyncKind::TruSleep, tr!("TruSleep · 7 days")),
+        (band::SyncKind::Stress, tr!("Stress · 7 days")),
+        (band::SyncKind::Workouts, tr!("Workouts · 30 days")),
     ];
     let labels: Vec<_> = categories.iter().map(|(_, label)| *label).collect();
     let picker = gtk::DropDown::from_strings(&labels);
@@ -929,18 +850,13 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     picker.set_hexpand(true);
     row.append(&picker);
     let weak = Rc::downgrade(&ui);
-    button(&row, tr!("Sync selected", "Seçileni eşitle"), move || {
+    button(&row, tr!("Sync selected"), move || {
         let Some(ui) = weak.upgrade() else { return };
         if ui.sync_target.borrow().is_none() && ui.phone.borrow().is_none() {
-            ui.status.set_text(tr!(
-                "Select a paired band first.",
-                "Önce eşleşmiş bir bileklik seç."
-            ));
+            ui.status.set_text(tr!("Select a paired band first."));
         } else if ui.device_busy.get() || ui.pending_sync.get().is_some() {
-            ui.status.set_text(tr!(
-                "Try again after the Bluetooth operation finishes.",
-                "Bekleyen Bluetooth işlemi tamamlanınca tekrar dene."
-            ));
+            ui.status
+                .set_text(tr!("Try again after the Bluetooth operation finishes."));
         } else if let Some(&(kind, name)) = categories.get(picker.selected() as usize) {
             request_sync(&ui, SyncRequest::Health(kind, name));
         }
@@ -1000,10 +916,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
         } else if band::session_expired() {
             retry_at = now + Duration::from_secs(12);
             (
-                tr!(
-                    "Bluetooth connected · HiChain will reconnect on the next request",
-                    "Bluetooth bağlı · HiChain oturumu sonraki işlemde yenilenecek"
-                ),
+                tr!("Bluetooth connected · HiChain will reconnect on the next request"),
                 2,
             )
         } else if band::connected() {
@@ -1020,51 +933,24 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
                 last_auto_sync = now;
                 request_sync(&ui, SyncRequest::All);
             }
-            (
-                tr!(
-                    "Bluetooth connected · HiChain session active",
-                    "Bluetooth bağlı · HiChain oturumu açık"
-                ),
-                1,
-            )
+            (tr!("Bluetooth connected · HiChain session active"), 1)
         } else if ui.device_busy.get() {
-            (tr!("Connecting to the band…", "Bilekliğe bağlanılıyor…"), 0)
+            (tr!("Connecting to the band…"), 0)
         } else if ui.auth_failure.get().is_some() {
             (
-                tr!(
-                    "Bluetooth authentication failed · Automatic retries paused",
-                    "Bluetooth doğrulaması başarısız · Otomatik denemeler durdu"
-                ),
+                tr!("Bluetooth authentication failed · Automatic retries paused"),
                 2,
             )
         } else if ui.settings.borrow().pause_reconnect {
-            (
-                tr!(
-                    "Automatic connection paused · Sync manually",
-                    "Otomatik bağlantı durdu · Elle eşitle"
-                ),
-                0,
-            )
+            (tr!("Automatic connection paused · Sync manually"), 0)
         } else if ui.sync_target.borrow().is_some() {
             if now >= retry_at && !ui.busy.get() && ui.pending_sync.get().is_none() {
                 retry_at = now + Duration::from_secs(45);
                 request_sync(&ui, SyncRequest::All);
             }
-            (
-                tr!(
-                    "Disconnected · Will retry",
-                    "Bağlantı yok · Yeniden denenecek"
-                ),
-                2,
-            )
+            (tr!("Disconnected · Will retry"), 2)
         } else {
-            (
-                tr!(
-                    "Waiting for a paired band…",
-                    "Eşleşmiş bileklik bekleniyor…"
-                ),
-                0,
-            )
+            (tr!("Waiting for a paired band…"), 0)
         };
         connection.set_subtitle(message);
         update_status_pill(&ui.today_status, message, state);
@@ -1072,7 +958,7 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     });
 
     let archive_title = design::heading(
-        tr!("Archive & backups", "Arşiv ve yedekler"),
+        tr!("Archive & backups"),
         "folder-documents-symbolic",
         "stress",
     );
@@ -1080,8 +966,8 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
 
     let add_archive_group = |title: &str, desc: &str, items: &[(&str, &str, &str, Action)]| {
         let group = adw::PreferencesGroup::builder()
-            .title(title)
-            .description(desc)
+            .title(gtk::glib::markup_escape_text(title))
+            .description(gtk::glib::markup_escape_text(desc))
             .build();
         for &(row_title, row_sub, btn_label, action) in items {
             let (icon, tone) = match action {
@@ -1100,91 +986,60 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     };
 
     add_archive_group(
-        tr!("Local archive and import", "Yerel arşiv ve içe aktarma"),
-        tr!(
-            "All health data stays local in SQLite. Apple Health imports add only Huawei records.",
-            "Tüm sağlık verileri yerelde SQLite içinde saklanır. Apple Sağlık içe aktarması yalnızca Huawei kayıtlarını alır."
-        ),
+        tr!("Local archive and import"),
+        tr!("All health data stays local in SQLite. Apple Health imports add only Huawei records."),
         &[
             (
-                tr!("Open archive", "Arşivi aç"),
-                tr!(
-                    "Reload the local health database",
-                    "Yerel sağlık veritabanını yeniden aç"
-                ),
-                tr!("Open", "Aç"),
+                tr!("Open archive"),
+                tr!("Reload the local health database"),
+                tr!("Open"),
                 Action::Unlock,
             ),
             (
-                tr!("Import Apple Health XML", "Apple Sağlık XML içe aktar"),
-                tr!(
-                    "Select export.xml from an Apple Health export",
-                    "Apple Sağlık dışa aktarımındaki export.xml dosyasını seç"
-                ),
-                tr!("Import", "İçe aktar"),
+                tr!("Import Apple Health XML"),
+                tr!("Select export.xml from an Apple Health export"),
+                tr!("Import"),
                 Action::Import,
             ),
         ],
     );
 
     add_archive_group(
-        tr!("Encrypted backups", "Şifreli yedekler"),
+        tr!("Encrypted backups"),
         tr!(
-            "Move your health history safely between Linux machines with password-protected archives.",
-            "Sağlık geçmişini parolayla şifrelenmiş yedeklerle Linux bilgisayarlar arasında güvenle taşı."
+            "Move your health history safely between Linux machines with password-protected archives."
         ),
         &[
             (
-                tr!("Create encrypted backup", "Şifreli yedek oluştur"),
-                tr!(
-                    "Save a password-encrypted copy of all records",
-                    "Tüm kayıtların parolayla şifrelenmiş kopyasını kaydet"
-                ),
-                tr!("Create", "Oluştur"),
+                tr!("Create encrypted backup"),
+                tr!("Save a password-encrypted copy of all records"),
+                tr!("Create"),
                 Action::Backup,
             ),
             (
-                tr!(
-                    "Restore from encrypted backup",
-                    "Şifreli yedekten geri yükle"
-                ),
-                tr!(
-                    "Merge records from a portable encrypted backup",
-                    "Taşınabilir şifreli yedekteki kayıtları birleştirerek al"
-                ),
-                tr!("Restore", "Geri yükle"),
+                tr!("Restore from encrypted backup"),
+                tr!("Merge records from a portable encrypted backup"),
+                tr!("Restore"),
                 Action::Restore,
             ),
             (
-                tr!(
-                    "Restore history from local band backup",
-                    "Yerel bileklik yedeğinden geçmişi getir"
-                ),
-                tr!(
-                    "Import records from a Band-*.bandvault snapshot",
-                    "Band-*.bandvault yerel yedeğinden kayıtları al"
-                ),
-                tr!("Restore", "Getir"),
+                tr!("Restore history from local band backup"),
+                tr!("Import records from a Band-*.bandvault snapshot"),
+                tr!("Restore"),
                 Action::RestoreLocal,
             ),
             (
-                tr!("Automatic backup folder", "Otomatik yedek klasörü"),
-                tr!(
-                    "Keep up to one encrypted backup per day when data changes",
-                    "Veri değiştiğinde günde bir kez otomatik şifreli yedek al"
-                ),
-                tr!("Choose folder", "Klasör seç"),
+                tr!("Automatic backup folder"),
+                tr!("Keep up to one encrypted backup per day when data changes"),
+                tr!("Choose folder"),
                 Action::AutoBackup,
             ),
         ],
     );
 
     let ai_group = adw::PreferencesGroup::builder()
-        .title(tr!("Export for AI", "Yapay zeka için dışa aktar"))
-        .description(tr!(
-            "Compact Markdown report with a ready-to-use prompt (< 1 MB) in the app language. Upload the file directly to ChatGPT, Claude, or Gemini.",
-            "Uygulama dilinde hazır prompt içeren kompakt Markdown raporu (< 1 MB). Dosyayı doğrudan ChatGPT, Claude veya Gemini'ye yükleyebilirsin."
-        ))
+        .title(gtk::glib::markup_escape_text(tr!("Export for AI")))
+        .description(gtk::glib::markup_escape_text(tr!("Compact Markdown report with a ready-to-use prompt (< 1 MB) in the app language. Upload the file directly to ChatGPT, Claude, or Gemini.")))
         .build();
     let ai_ranges: Vec<&str> = ai_export::AiRange::ALL
         .iter()
@@ -1194,10 +1049,9 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     ai_range_picker.set_selected(2); // 30 days default
     let ai_range_row = adw::ActionRow::builder()
         .use_markup(false)
-        .title(tr!("Date range", "Tarih aralığı"))
+        .title(tr!("Date range"))
         .subtitle(tr!(
-            "30 days is recommended for trend analysis; 1 day adds hourly detail",
-            "Eğilim analizi için 30 gün önerilir; 1 gün saatlik dağılım ekler"
+            "30 days is recommended for trend analysis; 1 day adds hourly detail"
         ))
         .build();
     ai_range_row.add_prefix(&design::badge("x-office-calendar-symbolic", "sleep"));
@@ -1206,8 +1060,8 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     ai_group.add(&ai_range_row);
     let ai_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     ai_buttons.set_valign(gtk::Align::Center);
-    let ai_copy_btn = gtk::Button::with_label(tr!("Copy", "Kopyala"));
-    let ai_save_btn = gtk::Button::with_label(tr!("Save .md", ".md kaydet"));
+    let ai_copy_btn = gtk::Button::with_label(tr!("Copy"));
+    let ai_save_btn = gtk::Button::with_label(tr!("Save .md"));
     ai_save_btn.add_css_class("suggested-action");
     ai_buttons.append(&ai_copy_btn);
     ai_buttons.append(&ai_save_btn);
@@ -1236,10 +1090,9 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     }
     let ai_action_row = adw::ActionRow::builder()
         .use_markup(false)
-        .title(tr!("AI health report", "Yapay zeka sağlık raporu"))
+        .title(tr!("AI health report"))
         .subtitle(tr!(
-            "Includes analysis prompt, daily metrics, sleep details and workouts (unencrypted)",
-            "Analiz promptu, günlük metrikler, uyku detayları ve antrenmanları içerir (şifresiz)"
+            "Includes analysis prompt, daily metrics, sleep details and workouts (unencrypted)"
         ))
         .build();
     ai_action_row.add_prefix(&design::badge("document-send-symbolic", "steps"));
@@ -1248,25 +1101,19 @@ pub fn build(app: &adw::Application) -> Rc<Ui> {
     tools.append(&ai_group);
 
     add_archive_group(
-        tr!("Export data", "Verileri dışa aktar"),
-        tr!(
-            "Export your local health archive for spreadsheets or custom tools.",
-            "Yerel sağlık arşivini tablolar veya kendi araçların için dışa aktar."
-        ),
+        tr!("Export data"),
+        tr!("Export your local health archive for spreadsheets or custom tools."),
         &[
             (
-                tr!("Export CSV", "CSV dışa aktar"),
-                tr!("Spreadsheet-friendly table", "E-tablo uyumlu tablo biçimi"),
-                tr!("Export CSV", "CSV"),
+                tr!("Export CSV"),
+                tr!("Spreadsheet-friendly table"),
+                tr!("Export CSV"),
                 Action::Csv,
             ),
             (
-                tr!("Export JSON", "JSON dışa aktar"),
-                tr!(
-                    "Structured machine-readable file",
-                    "Yapılandırılmış JSON dosyası"
-                ),
-                tr!("Export JSON", "JSON"),
+                tr!("Export JSON"),
+                tr!("Structured machine-readable file"),
+                tr!("Export JSON"),
                 Action::Json,
             ),
         ],
@@ -1293,10 +1140,8 @@ where
     G: FnOnce(&Rc<Ui>, T) + 'static,
 {
     if ui.busy.replace(true) {
-        ui.status.set_text(tr!(
-            "An archive operation is in progress.",
-            "Arşiv işlemi sürüyor."
-        ));
+        ui.status
+            .set_text(tr!("An archive operation is in progress."));
         return;
     }
     let ui = ui.clone();
@@ -1306,10 +1151,7 @@ where
         match result {
             Ok(Ok(value)) => on_success(&ui, value),
             Ok(Err(error)) => ui.status.set_text(&format!("{error}")),
-            Err(_) => ui.status.set_text(tr!(
-                "Archive operation stopped.",
-                "Arşiv işlemi sonlandırıldı."
-            )),
+            Err(_) => ui.status.set_text(tr!("Archive operation stopped.")),
         }
         start_pending_sync(&ui);
     });
@@ -1345,13 +1187,9 @@ fn unlock(ui: &Rc<Ui>) {
         },
         |ui, (path, legacy)| {
             if let Some(legacy) = legacy {
-                ask_password(
-                    ui,
-                    tr!("Legacy archive password", "Eski arşivin parolası"),
-                    move |ui, key| {
-                        open_archive(ui, path, Some((legacy, key)));
-                    },
-                );
+                ask_password(ui, tr!("Legacy archive password"), move |ui, key| {
+                    open_archive(ui, path, Some((legacy, key)));
+                });
             } else {
                 open_archive(ui, path, None);
             }
@@ -1368,16 +1206,9 @@ fn open_archive(ui: &Rc<Ui>, path: PathBuf, migration: Option<(PathBuf, Key)>) {
             }
             let db = archive::open(&path)?;
             let message = match auto_backup(&db) {
-                Ok(true) => tr!(
-                    "Local archive opened and encrypted backup created.",
-                    "Yerel arşiv açıldı ve şifreli yedek alındı."
-                )
-                .to_owned(),
-                Ok(false) => tr!("Local archive open.", "Yerel arşiv açık.").to_owned(),
-                Err(err) => tr_format!(
-                    "Archive open. Automatic backup failed. {err}",
-                    "Arşiv açık. Otomatik yedek alınamadı. {err}"
-                ),
+                Ok(true) => tr!("Local archive opened and encrypted backup created.").to_owned(),
+                Ok(false) => tr!("Local archive open.").to_owned(),
+                Err(err) => tr_format!("Archive open. Automatic backup failed. {0}", err),
             };
             let waiting = crate::companion::Session::restore(path.clone()).unwrap_or_default();
             Ok((Archive { path }, message, waiting))
@@ -1395,10 +1226,8 @@ fn auto_backup(db: &rusqlite::Connection) -> Result<bool> {
     if archive::preference(db, "backup_folder")?.is_none() {
         return Ok(false);
     }
-    let key = secrets::lookup("backup")?.context(tr!(
-        "Backup password not found in the keyring.",
-        "Yedek parolası anahtarlıkta bulunamadı."
-    ))?;
+    let key =
+        secrets::lookup("backup")?.context(tr!("Backup password not found in the keyring."))?;
     archive::automatic_backup(db, &key)
 }
 
@@ -1407,10 +1236,7 @@ fn ask_password(ui: &Rc<Ui>, title: &str, apply: impl FnOnce(&Rc<Ui>, Key) + 'st
     let dialog = adw::AlertDialog::new(Some(title), None);
     let entry = gtk::PasswordEntry::builder().show_peek_icon(true).build();
     dialog.set_extra_child(Some(&entry));
-    dialog.add_responses(&[
-        ("cancel", tr!("Cancel", "Vazgeç")),
-        ("ok", tr!("Continue", "Devam")),
-    ]);
+    dialog.add_responses(&[("cancel", tr!("Cancel")), ("ok", tr!("Continue"))]);
     dialog.set_default_response(Some("ok"));
     dialog.set_close_response("cancel");
     let ui = ui.clone();
@@ -1437,8 +1263,7 @@ fn format_ai_size(bytes: usize) -> String {
 
 fn run_ai_save(ui: &Rc<Ui>, range: ai_export::AiRange) {
     let Some(current) = ui.archive.borrow().clone() else {
-        ui.status
-            .set_text(tr!("Open the archive first.", "Önce arşivi aç."));
+        ui.status.set_text(tr!("Open the archive first."));
         return;
     };
     let dialog = gtk::FileDialog::new();
@@ -1448,10 +1273,7 @@ fn run_ai_save(ui: &Rc<Ui>, range: ai_export::AiRange) {
     dialog.save(Some(&parent), gio::Cancellable::NONE, move |result| {
         let Ok(file) = result else { return };
         let Some(path) = file.path() else {
-            ui.status.set_text(tr!(
-                "Choose a local file or folder.",
-                "Yerel bir dosya veya klasör seç."
-            ));
+            ui.status.set_text(tr!("Choose a local file or folder."));
             return;
         };
         threaded(
@@ -1463,8 +1285,8 @@ fn run_ai_save(ui: &Rc<Ui>, range: ai_export::AiRange) {
             move |ui, report| {
                 let size = format_ai_size(report.bytes);
                 ui.status.set_text(&tr_format!(
-                    "AI report saved ({size}, {} days).",
-                    "Yapay zeka raporu kaydedildi ({size}, {} gün).",
+                    "AI report saved ({0}, {1} days).",
+                    size,
                     report.days
                 ));
             },
@@ -1474,8 +1296,7 @@ fn run_ai_save(ui: &Rc<Ui>, range: ai_export::AiRange) {
 
 fn run_ai_copy(ui: &Rc<Ui>, range: ai_export::AiRange, source_widget: &gtk::Button) {
     let Some(current) = ui.archive.borrow().clone() else {
-        ui.status
-            .set_text(tr!("Open the archive first.", "Önce arşivi aç."));
+        ui.status.set_text(tr!("Open the archive first."));
         return;
     };
     let widget = source_widget.clone();
@@ -1489,8 +1310,8 @@ fn run_ai_copy(ui: &Rc<Ui>, range: ai_export::AiRange, source_widget: &gtk::Butt
             widget.clipboard().set_text(&report.markdown);
             let size = format_ai_size(report.bytes);
             ui.status.set_text(&tr_format!(
-                "AI report copied to clipboard ({size}, {} days).",
-                "Yapay zeka raporu panoya kopyalandı ({size}, {} gün).",
+                "AI report copied to clipboard ({0}, {1} days).",
+                size,
                 report.days
             ));
         },
@@ -1515,8 +1336,7 @@ fn run_action(ui: &Rc<Ui>, action: Action) {
         return;
     }
     let Some(current) = ui.archive.borrow().clone() else {
-        ui.status
-            .set_text(tr!("Open the archive first.", "Önce arşivi aç."));
+        ui.status.set_text(tr!("Open the archive first."));
         return;
     };
     let dialog = gtk::FileDialog::new();
@@ -1530,10 +1350,7 @@ fn run_action(ui: &Rc<Ui>, action: Action) {
     let chosen = move |result: Result<gio::File, glib::Error>| {
         let Ok(file) = result else { return };
         let Some(path) = file.path() else {
-            ui.status.set_text(tr!(
-                "Choose a local file or folder.",
-                "Yerel bir dosya veya klasör seç."
-            ));
+            ui.status.set_text(tr!("Choose a local file or folder."));
             return;
         };
         let needs_password = matches!(
@@ -1541,11 +1358,9 @@ fn run_action(ui: &Rc<Ui>, action: Action) {
             Action::Backup | Action::Restore | Action::AutoBackup
         );
         if needs_password {
-            ask_password(
-                &ui,
-                tr!("Backup password", "Yedek parolası"),
-                move |ui, key| archive_action(ui, action, current, path, Some(key)),
-            );
+            ask_password(&ui, tr!("Backup password"), move |ui, key| {
+                archive_action(ui, action, current, path, Some(key))
+            });
         } else {
             archive_action(&ui, action, current, path, None);
         }
@@ -1577,68 +1392,44 @@ fn archive_action(ui: &Rc<Ui>, action: Action, current: Archive, path: PathBuf, 
             let password = key.as_deref().map(String::as_str);
             let msg = match action {
                 Action::Import => tr_format!(
-                    "Imported {} new Huawei records.",
-                    "{} yeni Huawei kaydı aktarıldı.",
+                    "Imported {0} new Huawei records.",
                     archive::apple_xml(&mut db, &path)?
                 ),
                 Action::Restore | Action::RestoreLocal => tr_format!(
-                    "Restored {} new records.",
-                    "{} yeni kayıt geri yüklendi.",
+                    "Restored {0} new records.",
                     archive::restore(
                         &mut db,
                         &path,
-                        password
-                            .context(tr!("Backup password missing.", "Yedek parolası eksik."))?
+                        password.context(tr!("Backup password missing."))?,
                     )?
                 ),
                 Action::Backup => {
                     archive::backup(
                         &db,
                         &path,
-                        password
-                            .context(tr!("Backup password missing.", "Yedek parolası eksik."))?,
+                        password.context(tr!("Backup password missing."))?,
                     )?;
-                    tr!(
-                        "Encrypted backup verified and saved.",
-                        "Şifreli yedek doğrulandı ve kaydedildi."
-                    )
-                    .to_owned()
+                    tr!("Encrypted backup verified and saved.").to_owned()
                 }
                 Action::AutoBackup => {
-                    let password = password
-                        .context(tr!("Backup password missing.", "Yedek parolası eksik."))?;
+                    let password = password.context(tr!("Backup password missing."))?;
                     ensure!(
                         password.chars().count() >= 12,
-                        tr!(
-                            "Use at least 12 characters for the backup password.",
-                            "Yedek parolası en az 12 karakter olmalı."
-                        )
+                        tr!("Use at least 12 characters for the backup password.")
                     );
-                    ensure!(
-                        path.is_dir(),
-                        tr!("Backup folder not found.", "Yedek klasörü bulunamadı.")
-                    );
-                    let folder = path.to_str().context(tr!(
-                        "The backup path must be valid UTF-8.",
-                        "Yedek yolu UTF-8 olmalı."
-                    ))?;
+                    ensure!(path.is_dir(), tr!("Backup folder not found."));
+                    let folder = path
+                        .to_str()
+                        .context(tr!("The backup path must be valid UTF-8."))?;
                     secrets::store("backup", password)?;
                     archive::set_preference(&db, "backup_folder", folder)?;
                     archive::set_preference(&db, "last_backup_day", "")?;
                     archive::set_preference(&db, "last_backup_count", "")?;
-                    tr!(
-                        "Automatic backups configured.",
-                        "Otomatik yedekleme ayarlandı."
-                    )
-                    .to_owned()
+                    tr!("Automatic backups configured.").to_owned()
                 }
                 Action::Csv | Action::Json => {
                     archive::export(&db, &path, matches!(action, Action::Json))?;
-                    tr!(
-                        "Unencrypted export saved.",
-                        "Dışa aktarılan dosya şifresiz olarak kaydedildi."
-                    )
-                    .to_owned()
+                    tr!("Unencrypted export saved.").to_owned()
                 }
                 Action::Unlock => unreachable!(),
             };
@@ -1648,15 +1439,9 @@ fn archive_action(ui: &Rc<Ui>, action: Action, current: Archive, path: PathBuf, 
                     Action::Import | Action::Restore | Action::RestoreLocal | Action::AutoBackup
                 ) {
                     match auto_backup(&db) {
-                        Ok(true) => tr_format!(
-                            "{msg} Automatic backup verified.",
-                            "{msg} Otomatik yedek doğrulandı."
-                        ),
+                        Ok(true) => tr_format!("{0} Automatic backup verified.", msg),
                         Ok(false) => msg,
-                        Err(err) => tr_format!(
-                            "{msg} Automatic backup failed. {err}",
-                            "{msg} Otomatik yedek alınamadı. {err}"
-                        ),
+                        Err(err) => tr_format!("{0} Automatic backup failed. {1}", msg, err),
                     }
                 } else {
                     msg
@@ -1675,10 +1460,8 @@ fn scan(ui: &Rc<Ui>) {
         return;
     }
     if ui.device_busy.get() {
-        ui.status.set_text(tr!(
-            "A Bluetooth operation is in progress.",
-            "Bluetooth işlemi sürüyor."
-        ));
+        ui.status
+            .set_text(tr!("A Bluetooth operation is in progress."));
         return;
     }
     if ui.scan_busy.replace(true) {
@@ -1693,23 +1476,19 @@ fn scan(ui: &Rc<Ui>) {
     ui.sync_target.replace(None);
     clear(&ui.watchfaces);
     ui.watchfaces.append(&design::heading(
-        tr!("Watch faces", "Kadranlar"),
+        tr!("Watch faces"),
         "preferences-desktop-wallpaper-symbolic",
         "sleep",
     ));
     watchface::add_store(ui, None);
     ui.watchfaces.append(&design::empty_state(
         ui,
-        tr!(
-            "Installed watch faces will appear here after syncing.",
-            "Bileklik eşitlenince yüklü kadranlar burada görünecek."
-        ),
+        tr!("Installed watch faces will appear here after syncing."),
     ));
     ui.set_sync_sensitive(false);
     ui.pending_sync.set(None);
     clear(&ui.devices);
-    ui.devices
-        .append(&text(tr!("Searching for Band 10…", "Band 10 aranıyor…")));
+    ui.devices.append(&text(tr!("Searching for Band 10…")));
     let ui = ui.clone();
     glib::spawn_future_local(async move {
         let found = gio::spawn_blocking(|| {
@@ -1724,8 +1503,7 @@ fn scan(ui: &Rc<Ui>) {
         match found {
             Ok(Ok(found)) if found.is_empty() => {
                 ui.devices.append(&text(tr!(
-                    "Band 10 not found. It may be hidden while connected to your phone.",
-                    "Band 10 bulunamadı. Telefonla bağlıyken bileklik görünmeyebilir."
+                    "Band 10 not found. It may be hidden while connected to your phone."
                 )));
                 retry_scan(&ui);
             }
@@ -1733,20 +1511,16 @@ fn scan(ui: &Rc<Ui>) {
                 let mut targets = Vec::new();
                 for band in found {
                     let row = gtk::Box::new(gtk::Orientation::Vertical, 16);
-                    let group = band_group(&row, tr!("Device", "Cihaz"));
+                    let group = band_group(&row, tr!("Device"));
                     let result = text("");
-                    let connect =
-                        gtk::Button::with_label(tr!("Pair via HiChain", "HiChain ile eşleştir"));
+                    let connect = gtk::Button::with_label(tr!("Pair via HiChain"));
                     let device_row = action_row(
                         &group,
                         &band.name,
                         if band.paired {
-                            tr!("Paired in Linux", "Linux ile eşleşti")
+                            tr!("Paired in Linux")
                         } else {
-                            tr!(
-                                "Pair in Linux Bluetooth settings first",
-                                "Önce Linux Bluetooth ayarlarından eşleştir"
-                            )
+                            tr!("Pair in Linux Bluetooth settings first")
                         },
                         "preferences-system-devices-symbolic",
                         "oxygen",
@@ -1782,8 +1556,7 @@ fn scan(ui: &Rc<Ui>) {
                     } else {
                         connect.set_sensitive(false);
                         connect.set_tooltip_text(Some(tr!(
-                            "Pair the band in Linux Bluetooth settings first, then scan again.",
-                            "Önce bilekliği Linux Bluetooth ayarlarından eşleştir, sonra tekrar ara."
+                            "Pair the band in Linux Bluetooth settings first, then scan again."
                         )));
                     }
                     ui.devices.append(&row);
@@ -1807,10 +1580,7 @@ fn scan(ui: &Rc<Ui>) {
                             }
                         });
                         ui.devices.prepend(&device_picker);
-                        ui.devices.prepend(&text(tr!(
-                            "Select the band to sync.",
-                            "Eşitlenecek bilekliği seç."
-                        )));
+                        ui.devices.prepend(&text(tr!("Select the band to sync.")));
                     }
                 }
             }
@@ -1818,10 +1588,7 @@ fn scan(ui: &Rc<Ui>) {
                 ui.devices.append(&text(&err.to_string()));
                 retry_scan(&ui);
             }
-            Err(_) => ui.devices.append(&text(tr!(
-                "Bluetooth scan stopped.",
-                "Bluetooth taraması sonlandırıldı."
-            ))),
+            Err(_) => ui.devices.append(&text(tr!("Bluetooth scan stopped."))),
         }
     });
 }
@@ -1843,10 +1610,9 @@ fn load_device_features(ui: &Rc<Ui>, target: BandSync) {
     if ui.device_busy.replace(true) {
         return;
     }
-    target.result.set_text(tr!(
-        "Reading alarms and watch faces…",
-        "Alarmlar ve kadranlar okunuyor…"
-    ));
+    target
+        .result
+        .set_text(tr!("Reading alarms and watch faces…"));
     let band = target.band.clone();
     let ui = ui.clone();
     glib::spawn_future_local(async move {
@@ -1861,8 +1627,7 @@ fn load_device_features(ui: &Rc<Ui>, target: BandSync) {
         let message = match response {
             Ok(Ok(features)) => {
                 let message = tr_format!(
-                    "Found {} alarms and {} watch faces.",
-                    "{} alarm · {} kadran okundu.",
+                    "Found {0} alarms and {1} watch faces.",
                     features.alarms.len(),
                     features.watchfaces.len()
                 );
@@ -1876,15 +1641,10 @@ fn load_device_features(ui: &Rc<Ui>, target: BandSync) {
                 }
                 message
             }
-            Ok(Err(err)) => tr_format!(
-                "Could not read band information. {err:#}",
-                "Bileklik bilgileri okunamadı. {err:#}"
-            ),
-            Err(_) => tr!(
-                "Bluetooth operation stopped.",
-                "Bluetooth işlemi sonlandırıldı."
-            )
-            .into(),
+            Ok(Err(err)) => {
+                tr_format!("Could not read band information. {0}", format!("{:#}", err))
+            }
+            Err(_) => tr!("Bluetooth operation stopped.").into(),
         };
         target.result.set_text(&message);
         ui.status.set_text(&message);
@@ -1894,22 +1654,22 @@ fn load_device_features(ui: &Rc<Ui>, target: BandSync) {
 
 fn alarm_days() -> [(&'static str, &'static str); 7] {
     [
-        (tr!("Monday", "Pazartesi"), tr!("Mon", "Pzt")),
-        (tr!("Tuesday", "Salı"), tr!("Tue", "Sal")),
-        (tr!("Wednesday", "Çarşamba"), tr!("Wed", "Çar")),
-        (tr!("Thursday", "Perşembe"), tr!("Thu", "Per")),
-        (tr!("Friday", "Cuma"), tr!("Fri", "Cum")),
-        (tr!("Saturday", "Cumartesi"), tr!("Sat", "Cmt")),
-        (tr!("Sunday", "Pazar"), tr!("Sun", "Paz")),
+        (tr!("Monday"), tr!("Mon")),
+        (tr!("Tuesday"), tr!("Tue")),
+        (tr!("Wednesday"), tr!("Wed")),
+        (tr!("Thursday"), tr!("Thu")),
+        (tr!("Friday"), tr!("Fri")),
+        (tr!("Saturday"), tr!("Sat")),
+        (tr!("Sunday"), tr!("Sun")),
     ]
 }
 
 fn alarm_repeat_label(repeat: u8) -> String {
     match repeat & 0x7f {
-        0 => tr!("Once", "Bir kez").into(),
-        0x7f => tr!("Every day", "Her gün").into(),
-        0x1f => tr!("Weekdays", "Hafta içi").into(),
-        0x60 => tr!("Weekends", "Hafta sonu").into(),
+        0 => tr!("Once").into(),
+        0x7f => tr!("Every day").into(),
+        0x1f => tr!("Weekdays").into(),
+        0x60 => tr!("Weekends").into(),
         days => alarm_days()
             .iter()
             .enumerate()
@@ -1933,10 +1693,7 @@ impl AlarmPanel {
         };
         clear(&list);
         if alarms.is_empty() {
-            list.append(&text(tr!(
-                "No alarms on this band.",
-                "Bileklikte kayıtlı alarm yok."
-            )));
+            list.append(&text(tr!("No alarms on this band.")));
         }
         let alarms = Rc::new(alarms);
         for alarm in alarms.iter() {
@@ -1954,14 +1711,14 @@ impl AlarmPanel {
             let edit_panel = self.clone();
             let edit_alarms = alarms.clone();
             let original = alarm.clone();
-            button(&row, tr!("Edit", "Düzenle"), move || {
+            button(&row, tr!("Edit"), move || {
                 edit_panel.edit(edit_alarms.clone(), Some(original.clone()));
             });
             let switch = gtk::Switch::builder()
                 .active(alarm.enabled)
                 .valign(gtk::Align::Center)
                 .build();
-            switch.set_tooltip_text(Some(tr!("Turn alarm on or off", "Alarmı aç veya kapat")));
+            switch.set_tooltip_text(Some(tr!("Turn alarm on or off")));
             let switch_panel = self.clone();
             let switch_alarms = alarms.clone();
             let original = alarm.clone();
@@ -1989,7 +1746,7 @@ impl AlarmPanel {
         }
         if alarms.len() < band::MAX_EVENT_ALARMS {
             let panel = self.clone();
-            button(&list, tr!("Add alarm", "Alarm ekle"), move || {
+            button(&list, tr!("Add alarm"), move || {
                 panel.edit(alarms.clone(), None)
             });
         }
@@ -2003,9 +1760,9 @@ impl AlarmPanel {
             return;
         };
         let heading = if original.is_some() {
-            tr!("Edit alarm", "Alarmı düzenle")
+            tr!("Edit alarm")
         } else {
-            tr!("Add alarm", "Alarm ekle")
+            tr!("Add alarm")
         };
         let dialog = adw::AlertDialog::new(Some(heading), None);
         let form = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -2019,7 +1776,7 @@ impl AlarmPanel {
         });
         let name = gtk::Entry::builder()
             .text(&draft.name)
-            .placeholder_text(tr!("Alarm name", "Alarm adı"))
+            .placeholder_text(tr!("Alarm name"))
             .build();
         form.append(&name);
         let time = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -2027,13 +1784,13 @@ impl AlarmPanel {
         hour.set_value(f64::from(draft.hour));
         let minute = gtk::SpinButton::with_range(0.0, 59.0, 1.0);
         minute.set_value(f64::from(draft.minute));
-        time.append(&text(tr!("Hour", "Saat")));
+        time.append(&text(tr!("Hour")));
         time.append(&hour);
-        time.append(&text(tr!("Minute", "Dakika")));
+        time.append(&text(tr!("Minute")));
         time.append(&minute);
         form.append(&time);
 
-        form.append(&text(tr!("Repeat on", "Tekrar günleri")));
+        form.append(&text(tr!("Repeat on")));
         let grid = gtk::Grid::builder()
             .column_spacing(12)
             .row_spacing(4)
@@ -2049,29 +1806,20 @@ impl AlarmPanel {
             })
             .collect();
         form.append(&grid);
-        let hint = text(tr!(
-            "Leave all days unselected for a one-time alarm.",
-            "Gün seçilmezse alarm bir kez çalar."
-        ));
+        let hint = text(tr!("Leave all days unselected for a one-time alarm."));
         hint.add_css_class("dim-label");
         form.append(&hint);
 
         dialog.set_extra_child(Some(&form));
-        dialog.add_responses(&[
-            ("cancel", tr!("Cancel", "Vazgeç")),
-            ("save", tr!("Save", "Kaydet")),
-        ]);
+        dialog.add_responses(&[("cancel", tr!("Cancel")), ("save", tr!("Save"))]);
         if original.is_some() {
-            dialog.add_response("delete", tr!("Delete alarm", "Alarmı sil"));
+            dialog.add_response("delete", tr!("Delete alarm"));
             dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
         }
         dialog.set_close_response("cancel");
         dialog.set_default_response(Some("save"));
         dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
-        let name_error = text(tr!(
-            "Alarm names cannot exceed 24 bytes.",
-            "Alarm adı en fazla 24 bayt olabilir."
-        ));
+        let name_error = text(tr!("Alarm names cannot exceed 24 bytes."));
         name_error.add_css_class("error");
         let valid_name =
             |entry: &gtk::Entry| entry.text().trim().len() <= band::MAX_ALARM_NAME_BYTES;
@@ -2142,10 +1890,7 @@ impl AlarmPanel {
             return;
         }
         list.set_sensitive(false);
-        self.result.set_text(tr!(
-            "Saving alarm to the band…",
-            "Alarm bilekliğe kaydediliyor…"
-        ));
+        self.result.set_text(tr!("Saving alarm to the band…"));
         let panel = self.clone();
         let band = self.band.clone();
         glib::spawn_future_local(async move {
@@ -2162,24 +1907,21 @@ impl AlarmPanel {
                 Ok(Ok(update)) => {
                     panel.render(update.alarms);
                     panel.result.set_text(if update.confirmed {
-                        tr!("Alarm updated on the band.", "Alarm bileklikte güncellendi.")
+                        tr!("Alarm updated on the band.")
                     } else {
-                        tr!("Latest alarms retrieved. The change has not been confirmed yet.", "Bileklikten son alarm listesi alındı. İstenen değişiklik henüz doğrulanamadı.")
+                        tr!("Latest alarms retrieved. The change has not been confirmed yet.")
                     });
                 }
                 Ok(Err(err)) => {
                     panel.render(previous.as_ref().clone());
                     panel.result.set_text(&tr_format!(
-                        "Could not verify the alarm change. {err:#}",
-                        "Alarm değişikliği doğrulanamadı. {err:#}"
+                        "Could not verify the alarm change. {0}",
+                        format!("{:#}", err)
                     ));
                 }
                 Err(_) => {
                     panel.render(previous.as_ref().clone());
-                    panel.result.set_text(tr!(
-                        "Bluetooth operation stopped.",
-                        "Bluetooth işlemi sonlandırıldı."
-                    ));
+                    panel.result.set_text(tr!("Bluetooth operation stopped."));
                 }
             }
         });
@@ -2195,26 +1937,23 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     );
     clear(container);
 
-    let quick = band_group(container, tr!("Quick actions", "Hızlı işlemler"));
+    let quick = band_group(container, tr!("Quick actions"));
     if features.measurement_support.find_device {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         row.set_valign(gtk::Align::Center);
         let status = text("");
         let active = Rc::new(RefCell::new(None::<Arc<AtomicBool>>));
-        for (label, start) in [(tr!("Find", "Bul"), true), (tr!("Stop", "Durdur"), false)] {
+        for (label, start) in [(tr!("Find"), true), (tr!("Stop"), false)] {
             let (band, waiting, status) = (band.clone(), waiting.clone(), status.clone());
             let active = active.clone();
             button(&row, label, move || {
                 if !start && let Some(stop) = active.borrow().as_ref() {
                     stop.store(true, Ordering::Relaxed);
-                    status.set_text(tr!("Stopping alert…", "Uyarı kapatılıyor…"));
+                    status.set_text(tr!("Stopping alert…"));
                     return;
                 }
                 if waiting.replace(true) {
-                    status.set_text(tr!(
-                        "A Bluetooth operation is in progress.",
-                        "Bluetooth işlemi sürüyor."
-                    ));
+                    status.set_text(tr!("A Bluetooth operation is in progress."));
                     return;
                 }
                 let active = active.clone();
@@ -2226,16 +1965,13 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
                     if current.upgrade().is_some()
                         && let Some(notice) = notice.upgrade()
                     {
-                        notice.set_text(tr!(
-                            "Waiting for stop confirmation. If disconnected, stop the alert on the band.",
-                            "Durdurma onayı bekleniyor. Bağlantı koptuysa uyarıyı bileklikten kapat."
-                        ));
+                        notice.set_text(tr!("Waiting for stop confirmation. If disconnected, stop the alert on the band."));
                     }
                 });
                 status.set_text(if start {
-                    tr!("Locating band…", "Bileklik aranıyor…")
+                    tr!("Locating band…")
                 } else {
-                    tr!("Stopping alert…", "Uyarı kapatılıyor…")
+                    tr!("Stopping alert…")
                 });
                 let (band, waiting, status) = (band.clone(), waiting.clone(), status.clone());
                 glib::spawn_future_local(async move {
@@ -2249,21 +1985,16 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
                     active.take();
                     waiting.set(false);
                     match response {
-                        Ok(Ok(())) => {
-                            status.set_text(tr!("Find alert stopped.", "Bulma uyarısı kapatıldı."))
-                        }
+                        Ok(Ok(())) => status.set_text(tr!("Find alert stopped.")),
                         Ok(Err(err)) => status.set_text(&format!("{err:#}")),
-                        Err(_) => status.set_text(tr!(
-                            "Bluetooth operation stopped.",
-                            "Bluetooth işlemi sonlandırıldı."
-                        )),
+                        Err(_) => status.set_text(tr!("Bluetooth operation stopped.")),
                     }
                 });
             });
         }
         let find = adw::ActionRow::builder()
-            .title(tr!("Find my band", "Bilekliği bul"))
-            .subtitle(tr!("Play an alert for 5 seconds", "5 saniyelik uyarı çal"))
+            .title(tr!("Find my band"))
+            .subtitle(tr!("Play an alert for 5 seconds"))
             .use_markup(false)
             .build();
         find.add_prefix(&design::badge("find-location-symbolic", "stress"));
@@ -2272,7 +2003,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         status.bind_property("label", &find, "subtitle").build();
     }
     let view = ui.stack.downgrade();
-    let faces = gtk::Button::with_label(tr!("Show", "Göster"));
+    let faces = gtk::Button::with_label(tr!("Show"));
     faces.connect_clicked(move |_| {
         if let Some(view) = view.upgrade() {
             view.set_visible_child_name("faces");
@@ -2280,8 +2011,8 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     });
     action_row(
         &quick,
-        tr!("Watch faces", "Kadranlar"),
-        tr!("Manage installed watch faces", "Yüklü kadranları yönet"),
+        tr!("Watch faces"),
+        tr!("Manage installed watch faces"),
         "preferences-desktop-wallpaper-symbolic",
         "sleep",
         &faces,
@@ -2296,11 +2027,8 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     if features.measurement_support.weather {
         let (header, weather_card) = band_expander(
             &quick,
-            tr!("Weather", "Hava durumu"),
-            tr!(
-                "Choose a city or refresh the forecast",
-                "Şehir seç veya tahmini yenile"
-            ),
+            tr!("Weather"),
+            tr!("Choose a city or refresh the forecast"),
             "weather-clear-symbolic",
             "stress",
         );
@@ -2308,11 +2036,8 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     }
     let alarm_card = band_details(
         &quick,
-        tr!("Alarms", "Alarmlar"),
-        tr!(
-            "Add, edit or disable alarms",
-            "Alarm ekle, düzenle veya kapat"
-        ),
+        tr!("Alarms"),
+        tr!("Add, edit or disable alarms"),
         "alarm-symbolic",
         "sleep",
     );
@@ -2338,17 +2063,14 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
 
     let support = &features.measurement_support;
     // The first supported detail row reveals this group.
-    let settings = band_group(container, tr!("Band settings", "Bileklik ayarları"));
+    let settings = band_group(container, tr!("Band settings"));
     settings.set_visible(false);
     render_measurement_settings(band, waiting, &settings, support);
     if support.date_format || support.wear_location || support.language {
         let inner = band_details(
             &settings,
-            tr!("Display and language", "Ekran ve dil"),
-            tr!(
-                "Wrist, date, time and units",
-                "Takıldığı bilek, tarih, saat ve birimler"
-            ),
+            tr!("Display and language"),
+            tr!("Wrist, date, time and units"),
             "preferences-desktop-display-symbolic",
             "oxygen",
         );
@@ -2360,11 +2082,8 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     if support.user_profile || support.step_goal {
         let inner = band_details(
             &settings,
-            tr!("Profile and goal", "Profil ve hedef"),
-            tr!(
-                "Personal details and daily step goal",
-                "Kişisel bilgiler ve günlük adım hedefi"
-            ),
+            tr!("Profile and goal"),
+            tr!("Personal details and daily step goal"),
             "avatar-default-symbolic",
             "steps",
         );
@@ -2374,43 +2093,33 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     if support.hr_zones {
         let inner = band_details(
             &settings,
-            tr!("Heart rate zones", "Nabız bölgeleri"),
-            tr!(
-                "Zone limits and high heart rate alert",
-                "Bölge sınırları ve yüksek nabız uyarısı"
-            ),
+            tr!("Heart rate zones"),
+            tr!("Zone limits and high heart rate alert"),
             "preferences-system-symbolic",
             "pulse",
         );
         render_heart_rate_zones(band, waiting, &inner, support);
     }
 
-    let system = band_group(
-        container,
-        tr!("Computer and backup", "Bilgisayar ve yedekleme"),
-    );
+    let system = band_group(container, tr!("Computer and backup"));
     target.supports_notifications.set(support.notifications);
     if support.notifications {
         let inner = band_details(
             &system,
-            tr!("Notifications", "Bildirimler"),
-            tr!(
-                "Desktop forwarding and test messages",
-                "Masaüstü bildirimlerini iletme ve deneme mesajı"
-            ),
+            tr!("Notifications"),
+            tr!("Desktop forwarding and test messages"),
             "preferences-system-notifications-symbolic",
             "oxygen",
         );
         let fwd_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let fwd_hint = text(tr!(
-            "Automatic Linux desktop notification forwarding can be configured in Settings.",
-            "Linux masaüstü bildirimlerini bilekliğe otomatik iletmeyi Ayarlar'dan açıp kapatabilirsin."
+            "Automatic Linux desktop notification forwarding can be configured in Settings."
         ));
         fwd_hint.add_css_class("dim-label");
         fwd_hint.set_hexpand(true);
         fwd_row.append(&fwd_hint);
         let weak = Rc::downgrade(ui);
-        button(&fwd_row, tr!("Settings", "Ayarlar"), move || {
+        button(&fwd_row, tr!("Settings"), move || {
             if let Some(ui) = weak.upgrade() {
                 show_settings(&ui);
             }
@@ -2419,18 +2128,18 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
 
         let n_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let title_entry = gtk::Entry::builder()
-            .placeholder_text(tr!("Title", "Başlık"))
-            .text(tr!("Computer", "Bilgisayar"))
+            .placeholder_text(tr!("Title"))
+            .text(tr!("Computer"))
             .build();
         let body_entry = gtk::Entry::builder()
-            .placeholder_text(tr!("Message", "Mesaj"))
+            .placeholder_text(tr!("Message"))
             .hexpand(true)
-            .text(tr!("Test notification", "Deneme bildirimi"))
+            .text(tr!("Test notification"))
             .build();
         n_row.append(&title_entry);
         n_row.append(&body_entry);
         let n_args = (band.clone(), result.clone(), waiting.clone());
-        button(&n_row, tr!("Send", "Gönder"), move || {
+        button(&n_row, tr!("Send"), move || {
             send_band_notification(
                 n_args.0.clone(),
                 n_args.1.clone(),
@@ -2445,24 +2154,23 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
     if support.music_info {
         let inner = band_details(
             &system,
-            tr!("Music control", "Müzik kontrolü"),
-            tr!("Automatic while connected", "Bağlıyken otomatik çalışır"),
+            tr!("Music control"),
+            tr!("Automatic while connected"),
             "folder-music-symbolic",
             "sleep",
         );
         let desc = text(tr!(
-            "Music playback (MPRIS) and system volume (PipeWire) work automatically whenever the band is connected — just open the Music screen on your band. Use the optional fields below only to send a sample track test.",
-            "Bileklik bağlıyken bilgisayardaki müzik kontrolü (MPRIS) ve ses ayarı (PipeWire) otomatik çalışır — bileklikte Müzik ekranını açman yeterli. Aşağıdaki isteğe bağlı alanlar yalnızca elle deneme parçası göndermek içindir."
+            "Music playback (MPRIS) and system volume (PipeWire) work automatically whenever the band is connected — just open the Music screen on your band. Use the optional fields below only to send a sample track test."
         ));
         desc.add_css_class("dim-label");
         inner.append(&desc);
         let result = text("");
         let m_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let artist_entry = gtk::Entry::builder()
-            .placeholder_text(tr!("Artist", "Sanatçı"))
+            .placeholder_text(tr!("Artist"))
             .build();
         let track_entry = gtk::Entry::builder()
-            .placeholder_text(tr!("Track", "Şarkı"))
+            .placeholder_text(tr!("Track"))
             .hexpand(true)
             .build();
         m_row.append(&artist_entry);
@@ -2474,7 +2182,7 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
             waiting.clone(),
             music_stop.clone(),
         );
-        button(&m_row, tr!("Test", "Dene"), move || {
+        button(&m_row, tr!("Test"), move || {
             start_music_session(
                 start_args.0.clone(),
                 start_args.1.clone(),
@@ -2486,13 +2194,10 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
         });
         let stop_ref = music_stop.clone();
         let stop_label = result.clone();
-        button(&m_row, tr!("Stop", "Durdur"), move || {
+        button(&m_row, tr!("Stop"), move || {
             if let Some(flag) = stop_ref.borrow_mut().take() {
                 flag.stop.store(true, Ordering::Relaxed);
-                stop_label.set_text(tr!(
-                    "Stopping music session…",
-                    "Canlı müzik oturumu durduruluyor…"
-                ));
+                stop_label.set_text(tr!("Stopping music session…"));
             }
         });
         inner.append(&m_row);
@@ -2501,11 +2206,8 @@ fn render_device_features(ui: &Rc<Ui>, target: &BandSync, features: band::Device
 
     let recovery_inner = band_details(
         &system,
-        tr!("Band backup", "Bileklik yedeği"),
-        tr!(
-            "Back up, restore or activate after a reset",
-            "Yedekle, geri yükle veya sıfırlama sonrası etkinleştir"
-        ),
+        tr!("Band backup"),
+        tr!("Back up, restore or activate after a reset"),
         "system-lock-screen-symbolic",
         "stress",
     );
@@ -2528,17 +2230,14 @@ fn render_watchfaces(
     let container = &ui.watchfaces;
     clear(container);
     let title = match resolution {
-        Some((w, h)) => tr_format!("Watch faces ({w}×{h})", "Kadranlar ({w}×{h})"),
-        None => tr!("Watch faces", "Kadranlar").into(),
+        Some((w, h)) => tr_format!("Watch faces ({0}×{1})", w, h),
+        None => tr!("Watch faces").into(),
     };
     let heading = design::heading(&title, "preferences-desktop-wallpaper-symbolic", "sleep");
     container.append(&heading);
     watchface::add_picker(ui, target, resolution, file_type, !faces.is_empty());
     if faces.is_empty() {
-        container.append(&text(tr!(
-            "Could not read installed watch faces.",
-            "Yüklü kadran listesi alınamadı."
-        )));
+        container.append(&text(tr!("Could not read installed watch faces.")));
         return;
     }
     let list = gtk::ListBox::new();
@@ -2546,10 +2245,10 @@ fn render_watchfaces(
     list.set_selection_mode(gtk::SelectionMode::None);
     for face in faces {
         let subtitle = match (face.current, face.factory) {
-            (true, true) => tr!("Active · Built-in", "Etkin · Fabrika"),
-            (true, false) => tr!("Active · Custom", "Etkin · Özel"),
-            (false, true) => tr!("Built-in", "Fabrika"),
-            (false, false) => tr!("Custom", "Özel"),
+            (true, true) => tr!("Active · Built-in"),
+            (true, false) => tr!("Active · Custom"),
+            (false, true) => tr!("Built-in"),
+            (false, false) => tr!("Custom"),
         };
         let row = adw::ActionRow::builder()
             .use_markup(false)
@@ -2561,7 +2260,7 @@ fn render_watchfaces(
             if face.current { "steps" } else { "sleep" },
         ));
         if face.current {
-            let badge = text(tr!("Active", "Etkin"));
+            let badge = text(tr!("Active"));
             badge.add_css_class("status-pill");
             badge.add_css_class("status-connected");
             badge.set_valign(gtk::Align::Center);
@@ -2570,7 +2269,7 @@ fn render_watchfaces(
         } else {
             let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             actions.set_valign(gtk::Align::Center);
-            let activate_btn = gtk::Button::with_label(tr!("Activate", "Etkinleştir"));
+            let activate_btn = gtk::Button::with_label(tr!("Activate"));
             activate_btn.add_css_class("suggested-action");
             let weak = Rc::downgrade(ui);
             let activation_target = target.clone();
@@ -2589,7 +2288,7 @@ fn render_watchfaces(
             });
             actions.append(&activate_btn);
             if !face.factory {
-                let delete_btn = gtk::Button::with_label(tr!("Delete", "Sil"));
+                let delete_btn = gtk::Button::with_label(tr!("Delete"));
                 delete_btn.add_css_class("destructive-action");
                 let weak = Rc::downgrade(ui);
                 let target = target.clone();
@@ -2609,17 +2308,10 @@ fn render_watchfaces(
 
 fn confirm_watchface_delete(ui: &Rc<Ui>, target: BandSync, face: band::Watchface) {
     let dialog = adw::AlertDialog::new(
-        Some(tr!("Delete watch face", "Kadranı sil")),
-        Some(&tr_format!(
-            "Delete {} from the band?",
-            "{} bileklikten silinsin mi?",
-            face.display_name
-        )),
+        Some(tr!("Delete watch face")),
+        Some(&tr_format!("Delete {0} from the band?", face.display_name)),
     );
-    dialog.add_responses(&[
-        ("cancel", tr!("Cancel", "Vazgeç")),
-        ("delete", tr!("Delete", "Sil")),
-    ]);
+    dialog.add_responses(&[("cancel", tr!("Cancel")), ("delete", tr!("Delete"))]);
     dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
@@ -2648,39 +2340,21 @@ fn format_hhmm(at: i64) -> String {
 
 fn heart_outcome_text(outcome: band::HeartOutcome) -> String {
     match outcome {
-        band::HeartOutcome::Measured { bpm, beats, at } => tr_format!(
-            "{bpm} bpm · {} ({beats} beats)",
-            "{bpm} atım/dk · {} ({beats} atım)",
-            format_hhmm(at)
-        ),
+        band::HeartOutcome::Measured { bpm, beats, at } => tr_format!("{0} bpm · {1} ({2} beats)", bpm, format_hhmm(at), beats),
         band::HeartOutcome::Recorded {
             bpm,
             at,
             band_code: Some(code),
-        } => tr_format!(
-            "Band ended live measurement (0x{code:08X}). Previous record · {bpm} bpm ({})",
-            "Bileklik anlık ölçümü sonlandırdı (0x{code:08X}). Önceki kayıt · {bpm} atım/dk ({})",
-            format_hhmm(at)
-        ),
+        } => tr_format!("Band ended live measurement (0x{0}). Previous record · {1} bpm ({2})", format!("{:08X}", code), bpm, format_hhmm(at)),
         band::HeartOutcome::Recorded {
             bpm,
             at,
             band_code: None,
-        } => tr_format!(
-            "No new reading. Previous record · {bpm} bpm ({})",
-            "Yeni ölçüm alınamadı. Önceki kayıt · {bpm} atım/dk ({})",
-            format_hhmm(at)
-        ),
-        band::HeartOutcome::BandError { code } => tr_format!(
-            "Band ended live measurement (0x{code:08X}). No recent reading available.",
-            "Bileklik anlık ölçümü sonlandırdı (0x{code:08X}). Son 30 dakikada kayıtlı nabız yok."
-        ),
-        band::HeartOutcome::NoSignal => tr!(
-            "No valid heart rate signal. Move the band slightly above your wrist, tighten it and try again.",
-            "Geçerli nabız sinyali alınamadı. Bilekliği bileğinin biraz üstüne sıkıca tak ve tekrar dene."
-        )
+        } => tr_format!("No new reading. Previous record · {0} bpm ({1})", bpm, format_hhmm(at)),
+        band::HeartOutcome::BandError { code } => tr_format!("Band ended live measurement (0x{0}). No recent reading available.", format!("{:08X}", code)),
+        band::HeartOutcome::NoSignal => tr!("No valid heart rate signal. Move the band slightly above your wrist, tighten it and try again.")
         .into(),
-        band::HeartOutcome::Stopped => tr!("Measurement stopped.", "Ölçüm durduruldu.").into(),
+        band::HeartOutcome::Stopped => tr!("Measurement stopped.").into(),
     }
 }
 
@@ -2691,25 +2365,17 @@ fn measure_heart(ui: Rc<Ui>, band: band::Band) {
     let stop = Arc::new(AtomicBool::new(false));
     let progress = Arc::new(Mutex::new(band::HeartProgress::default()));
     ui.bar.stop.replace(Some(stop.clone()));
-    readout.set_text(tr!(
-        "Measuring heart rate… 0 sec · 0 valid beats",
-        "Nabız ölçülüyor… 0 sn · 0 geçerli atım"
-    ));
+    readout.set_text(tr!("Measuring heart rate… 0 sec · 0 valid beats"));
     let started = std::time::Instant::now();
     let update_readout = readout.clone();
     let update_progress = progress.clone();
     let refresh_timer = glib::timeout_add_local(Duration::from_millis(250), move || {
         let state = *update_progress.lock().unwrap();
         let text = if state.restarting {
-            tr!(
-                "No signal. Restarting measurement…",
-                "Sinyal yok, ölçüm yeniden başlatılıyor…"
-            )
-            .into()
+            tr!("No signal. Restarting measurement…").into()
         } else {
             tr_format!(
-                "Measuring heart rate… {} sec · {} valid beats",
-                "Nabız ölçülüyor… {} sn · {} geçerli atım",
+                "Measuring heart rate… {0} sec · {1} valid beats",
                 started.elapsed().as_secs(),
                 state.valid_beats
             )
@@ -2729,10 +2395,7 @@ fn measure_heart(ui: Rc<Ui>, band: band::Band) {
             if let band::HeartOutcome::Measured { bpm, at, .. } = outcome {
                 let path = archive_path()?;
                 let mut db = archive::open(&path).with_context(|| {
-                    tr_format!(
-                        "Measured {bpm} bpm but could not open the archive.",
-                        "{bpm} atım/dk ölçüldü ancak arşiv açılamadı."
-                    )
+                    tr_format!("Measured {0} bpm but could not open the archive.", bpm)
                 })?;
                 let record = archive::Record {
                     source: format!("HUAWEI Band 10 ({band_name})"),
@@ -2743,10 +2406,7 @@ fn measure_heart(ui: Rc<Ui>, band: band::Band) {
                     value: bpm.to_string(),
                 };
                 archive::save_activity(&mut db, &[record]).with_context(|| {
-                    tr_format!(
-                        "Measured {bpm} bpm but could not save the reading.",
-                        "{bpm} atım/dk ölçüldü ancak kaydedilemedi."
-                    )
+                    tr_format!("Measured {0} bpm but could not save the reading.", bpm)
                 })?;
             }
             Ok(outcome)
@@ -2766,14 +2426,10 @@ fn measure_heart(ui: Rc<Ui>, band: band::Band) {
                     refresh(&ui);
                 }
             }
-            Ok(Err(err)) => readout.set_text(&tr_format!(
-                "Measurement failed. {err:#}",
-                "Ölçüm tamamlanamadı. {err:#}"
-            )),
-            Err(_) => readout.set_text(tr!(
-                "Heart rate measurement stopped.",
-                "Nabız ölçümü sonlandırıldı."
-            )),
+            Ok(Err(err)) => {
+                readout.set_text(&tr_format!("Measurement failed. {0}", format!("{:#}", err)))
+            }
+            Err(_) => readout.set_text(tr!("Heart rate measurement stopped.")),
         }
         start_pending_sync(&ui);
     });
@@ -2781,10 +2437,10 @@ fn measure_heart(ui: Rc<Ui>, band: band::Band) {
 
 fn stress_level_label(score: u8) -> &'static str {
     match score {
-        0..=29 => tr!("Relaxed", "Rahat"),
-        30..=59 => tr!("Normal", "Normal"),
-        60..=79 => tr!("Moderate", "Orta"),
-        _ => tr!("High", "Yüksek"),
+        0..=29 => tr!("Relaxed"),
+        30..=59 => tr!("Normal"),
+        60..=79 => tr!("Moderate"),
+        _ => tr!("High"),
     }
 }
 
@@ -2801,26 +2457,33 @@ fn stress_outcome_text(outcome: band::StressOutcome) -> String {
             let level = stress_level_label(score);
             if calibrated {
                 tr_format!(
-                    "Stress {score} ({level}) · HRV {rmssd_ms} ms · {bpm} bpm ({beats} beats) · Saved & calibrated",
-                    "Stres {score} ({level}) · HRV {rmssd_ms} ms · {bpm} atım/dk ({beats} atım) · Kaydedildi ve kalibre edildi"
+                    "Stress {0} ({1}) · HRV {2} ms · {3} bpm ({4} beats) · Saved & calibrated",
+                    score,
+                    level,
+                    rmssd_ms,
+                    bpm,
+                    beats
                 )
             } else {
                 tr_format!(
-                    "Stress {score} ({level}) · HRV {rmssd_ms} ms · {bpm} bpm ({beats} beats) · Saved",
-                    "Stres {score} ({level}) · HRV {rmssd_ms} ms · {bpm} atım/dk ({beats} atım) · Kaydedildi"
+                    "Stress {0} ({1}) · HRV {2} ms · {3} bpm ({4} beats) · Saved",
+                    score,
+                    level,
+                    rmssd_ms,
+                    bpm,
+                    beats
                 )
             }
         }
         band::StressOutcome::BandError { code } => tr_format!(
-            "Band ended stress measurement (0x{code:08X}). Keep the band snug and still.",
-            "Bileklik stres ölçümünü sonlandırdı (0x{code:08X}). Bilekliği sıkı ve hareketsiz tut."
+            "Band ended stress measurement (0x{0}). Keep the band snug and still.",
+            format!("{:08X}", code)
         ),
-        band::StressOutcome::NoSignal => tr!(
-            "Not enough valid HRV signal. Wear the band snugly, keep still, and try again.",
-            "Yeterli geçerli HRV sinyali alınamadı. Bilekliği sıkı takıp hareketsiz kalarak tekrar dene."
-        )
-        .into(),
-        band::StressOutcome::Stopped => tr!("Measurement stopped.", "Ölçüm durduruldu.").into(),
+        band::StressOutcome::NoSignal => {
+            tr!("Not enough valid HRV signal. Wear the band snugly, keep still, and try again.")
+                .into()
+        }
+        band::StressOutcome::Stopped => tr!("Measurement stopped.").into(),
     }
 }
 
@@ -2831,25 +2494,17 @@ fn measure_stress(ui: Rc<Ui>, band: band::Band, calibrate: bool) {
     let stop = Arc::new(AtomicBool::new(false));
     let progress = Arc::new(Mutex::new(band::HeartProgress::default()));
     ui.bar.stop.replace(Some(stop.clone()));
-    readout.set_text(tr!(
-        "Measuring stress… 0 sec · 0 valid beats",
-        "Stres ölçülüyor… 0 sn · 0 geçerli atım"
-    ));
+    readout.set_text(tr!("Measuring stress… 0 sec · 0 valid beats"));
     let started = std::time::Instant::now();
     let update_readout = readout.clone();
     let update_progress = progress.clone();
     let refresh_timer = glib::timeout_add_local(Duration::from_millis(250), move || {
         let state = *update_progress.lock().unwrap();
         let text = if state.restarting {
-            tr!(
-                "No signal. Restarting measurement…",
-                "Sinyal yok, ölçüm yeniden başlatılıyor…"
-            )
-            .into()
+            tr!("No signal. Restarting measurement…").into()
         } else {
             tr_format!(
-                "Measuring stress… {} sec · {} valid beats",
-                "Stres ölçülüyor… {} sn · {} geçerli atım",
+                "Measuring stress… {0} sec · {1} valid beats",
                 started.elapsed().as_secs(),
                 state.valid_beats
             )
@@ -2870,10 +2525,7 @@ fn measure_stress(ui: Rc<Ui>, band: band::Band, calibrate: bool) {
             if let band::StressOutcome::Measured { score, at, .. } = outcome {
                 let path = archive_path()?;
                 let mut db = archive::open(&path).with_context(|| {
-                    tr_format!(
-                        "Measured stress {score} but could not open the archive.",
-                        "Stres {score} ölçüldü ancak arşiv açılamadı."
-                    )
+                    tr_format!("Measured stress {0} but could not open the archive.", score)
                 })?;
                 let record = archive::Record {
                     source: format!("HUAWEI Band 10 ({band_name})"),
@@ -2884,10 +2536,7 @@ fn measure_stress(ui: Rc<Ui>, band: band::Band, calibrate: bool) {
                     value: score.to_string(),
                 };
                 archive::save_activity(&mut db, &[record]).with_context(|| {
-                    tr_format!(
-                        "Measured stress {score} but could not save the reading.",
-                        "Stres {score} ölçüldü ancak kaydedilemedi."
-                    )
+                    tr_format!("Measured stress {0} but could not save the reading.", score)
                 })?;
             }
             Ok(outcome)
@@ -2907,14 +2556,10 @@ fn measure_stress(ui: Rc<Ui>, band: band::Band, calibrate: bool) {
                     refresh(&ui);
                 }
             }
-            Ok(Err(err)) => readout.set_text(&tr_format!(
-                "Measurement failed. {err:#}",
-                "Ölçüm tamamlanamadı. {err:#}"
-            )),
-            Err(_) => readout.set_text(tr!(
-                "Stress measurement stopped.",
-                "Stres ölçümü sonlandırıldı."
-            )),
+            Ok(Err(err)) => {
+                readout.set_text(&tr_format!("Measurement failed. {0}", format!("{:#}", err)))
+            }
+            Err(_) => readout.set_text(tr!("Stress measurement stopped.")),
         }
         start_pending_sync(&ui);
     });
@@ -2928,7 +2573,7 @@ fn render_weather(ui: &Rc<Ui>, header: &adw::ExpanderRow, container: &gtk::Box) 
     feedback.add_css_class("dim-label");
     feedback.connect_label_notify(|label| label.set_visible(!label.label().is_empty()));
     feedback.set_visible(false);
-    let refresh = gtk::Button::with_label(tr!("Refresh now", "Şimdi yenile"));
+    let refresh = gtk::Button::with_label(tr!("Refresh now"));
     refresh.set_sensitive(false);
     let panel = Rc::new(WeatherPanel {
         ui: Rc::downgrade(ui),
@@ -2939,7 +2584,7 @@ fn render_weather(ui: &Rc<Ui>, header: &adw::ExpanderRow, container: &gtk::Box) 
     });
     let choose = panel.clone();
     let anchor = row.downgrade();
-    button(&row, tr!("Choose city", "Şehir seç"), move || {
+    button(&row, tr!("Choose city"), move || {
         if let Some(row) = anchor.upgrade() {
             choose.select_city(&row);
         }
@@ -2980,10 +2625,7 @@ fn render_weather(ui: &Rc<Ui>, header: &adw::ExpanderRow, container: &gtk::Box) 
     glib::spawn_future_local(async move {
         let result = gio::spawn_blocking(|| -> Result<_> {
             let path = archive_path()?;
-            let directory = path.parent().context(tr!(
-                "Weather folder not found.",
-                "Hava durumu klasörü bulunamadı."
-            ))?;
+            let directory = path.parent().context(tr!("Weather folder not found."))?;
             let config = weather::WeatherConfig::load(directory)?;
             if config.location.is_some() {
                 Ok((config.location, config.last))
@@ -2998,12 +2640,10 @@ fn render_weather(ui: &Rc<Ui>, header: &adw::ExpanderRow, container: &gtk::Box) 
                 panel.enable_refresh(location.is_some() || observation.is_some());
             }
             Ok(Err(err)) => panel.feedback.set_text(&tr_format!(
-                "Could not read weather. {err:#}",
-                "Hava durumu okunamadı. {err:#}"
+                "Could not read weather. {0}",
+                format!("{:#}", err)
             )),
-            Err(_) => panel
-                .feedback
-                .set_text(tr!("Could not read weather.", "Hava durumu okunamadı.")),
+            Err(_) => panel.feedback.set_text(tr!("Could not read weather.")),
         }
     });
 }
@@ -3011,22 +2651,19 @@ fn render_weather(ui: &Rc<Ui>, header: &adw::ExpanderRow, container: &gtk::Box) 
 fn weather_fields(o: &weather::Observation) -> Vec<(&'static str, String)> {
     let mut fields = Vec::new();
     if let Some((low, high)) = o.low_c.zip(o.high_c) {
-        fields.push((tr!("Today", "Bugün"), format!("{low}–{high} °C")));
+        fields.push((tr!("Today"), format!("{low}–{high} °C")));
     }
     if let Some(feel) = o.feels_like_c {
-        fields.push((tr!("Feels like", "Hissedilen"), format!("{feel} °C")));
+        fields.push((tr!("Feels like"), format!("{feel} °C")));
     }
     if let Some(hum) = o.humidity_pct {
-        fields.push((tr!("Humidity", "Nem"), tr_format!("{hum}%", "%{hum}")));
+        fields.push((tr!("Humidity"), tr_format!("{0}%", hum)));
     }
     if let Some(wind) = o.wind_kmh {
-        fields.push((
-            tr!("Wind", "Rüzgâr"),
-            tr_format!("{wind} km/h", "{wind} km/sa"),
-        ));
+        fields.push((tr!("Wind"), tr_format!("{0} km/h", wind)));
     }
     if let Some(uv) = o.uv_index {
-        fields.push((tr!("UV index", "UV indeksi"), uv.to_string()));
+        fields.push((tr!("UV index"), uv.to_string()));
     }
     fields
 }
@@ -3053,10 +2690,10 @@ fn weather_details(container: &gtk::Box, o: &weather::Observation, online: bool)
     if let Some(day) = o.daily.first() {
         let mut cursor = fields.len().next_multiple_of(2);
         for (label, time) in [
-            (tr!("Sunrise", "Gün doğumu"), day.sunrise),
-            (tr!("Sunset", "Gün batımı"), day.sunset),
-            (tr!("Moonrise", "Ay doğumu"), day.moonrise),
-            (tr!("Moonset", "Ay batımı"), day.moonset),
+            (tr!("Sunrise"), day.sunrise),
+            (tr!("Sunset"), day.sunset),
+            (tr!("Moonrise"), day.moonrise),
+            (tr!("Moonset"), day.moonset),
         ] {
             if let Some(time) = time.and_then(|t| DateTime::from_timestamp(t, 0)) {
                 add(
@@ -3077,16 +2714,13 @@ fn weather_details(container: &gtk::Box, o: &weather::Observation, online: bool)
             );
             add(
                 cursor,
-                tr!("Moon", "Ay"),
-                &tr_format!("{illum}% · Day {lunar_day}", "%{illum} · {lunar_day}. gün"),
+                tr!("Moon"),
+                &tr_format!("{0}% · Day {1}", illum, lunar_day),
             );
             cursor += 1;
         }
         let now = o.observed_at.timestamp();
-        for (high, label) in [
-            (true, tr!("High tide", "Yüksek gelgit")),
-            (false, tr!("Low tide", "Alçak gelgit")),
-        ] {
+        for (high, label) in [(true, tr!("High tide")), (false, tr!("Low tide"))] {
             if let Some(turn) = o
                 .tides
                 .iter()
@@ -3106,7 +2740,7 @@ fn weather_details(container: &gtk::Box, o: &weather::Observation, online: bool)
     let source = if online {
         "Open-Meteo"
     } else {
-        tr!("Local data", "Yerel veri")
+        tr!("Local data")
     };
     let caption = text(&format!(
         "{source} · {}",
@@ -3138,10 +2772,7 @@ impl WeatherPanel {
             && ui.pending_weather_location.borrow().is_none()
         {
             self.enable_refresh(false);
-            self.feedback.set_text(tr!(
-                "Weather refresh queued.",
-                "Hava durumu yenileme sırasına alındı."
-            ));
+            self.feedback.set_text(tr!("Weather refresh queued."));
             ui.pending_weather_location.replace(Some(WeatherSelection {
                 location: None,
                 panel: self.clone(),
@@ -3169,36 +2800,31 @@ impl WeatherPanel {
             weather_details(&self.details, observation, location.is_some());
         } else if let Some(location) = location {
             header.set_subtitle(&tr_format!(
-                "{} · Waiting for current weather",
-                "{} · Güncel hava durumu bekleniyor",
+                "{0} · Waiting for current weather",
                 location.label()
             ));
         } else {
-            header.set_subtitle(tr!(
-                "Choose a city for automatic weather updates.",
-                "Otomatik hava durumu için şehir seç."
-            ));
+            header.set_subtitle(tr!("Choose a city for automatic weather updates."));
         }
     }
 
     fn select_city(self: &Rc<Self>, parent: &gtk::Box) {
         let dialog = adw::AlertDialog::new(
-            Some(tr!("Weather location", "Hava durumu şehri")),
+            Some(tr!("Weather location")),
             Some(tr!(
-                "City search and weather data are provided by Open-Meteo.",
-                "Şehir araması ve hava verileri Open-Meteo üzerinden alınır."
+                "City search and weather data are provided by Open-Meteo."
             )),
         );
-        dialog.add_response("close", tr!("Cancel", "Vazgeç"));
+        dialog.add_response("close", tr!("Cancel"));
         dialog.set_close_response("close");
         let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
         let search_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let entry = gtk::Entry::builder()
-            .placeholder_text(tr!("City name", "Şehir adı"))
+            .placeholder_text(tr!("City name"))
             .hexpand(true)
             .build();
         search_row.append(&entry);
-        let search_button = gtk::Button::with_label(tr!("Search", "Ara"));
+        let search_button = gtk::Button::with_label(tr!("Search"));
         search_row.append(&search_button);
         body.append(&search_row);
         let results = gtk::Box::new(gtk::Orientation::Vertical, 4);
@@ -3215,14 +2841,14 @@ impl WeatherPanel {
             let search_button = search_button.clone();
             search_button.set_sensitive(false);
             clear(&results);
-            results.append(&text(tr!("Searching for a city…", "Şehir aranıyor…")));
+            results.append(&text(tr!("Searching for a city…")));
             glib::spawn_future_local(async move {
                 let response = gio::spawn_blocking(move || weather::search(&query)).await;
                 search_button.set_sensitive(true);
                 clear(&results);
                 match response {
                     Ok(Ok(locations)) if locations.is_empty() => {
-                        results.append(&text(tr!("No cities found.", "Şehir bulunamadı.")))
+                        results.append(&text(tr!("No cities found.")))
                     }
                     Ok(Ok(locations)) => {
                         for location in locations {
@@ -3239,10 +2865,7 @@ impl WeatherPanel {
                         }
                     }
                     Ok(Err(err)) => results.append(&text(&format!("{err:#}"))),
-                    Err(_) => results.append(&text(tr!(
-                        "City search stopped.",
-                        "Şehir araması sonlandırıldı."
-                    ))),
+                    Err(_) => results.append(&text(tr!("City search stopped."))),
                 }
             });
         });
@@ -3267,12 +2890,9 @@ impl WeatherPanel {
         self.show(Some(&location), None);
         self.enable_refresh(false);
         self.feedback.set_text(if ui.device_busy.get() {
-            tr!(
-                "City selected. Weather will be sent after the Bluetooth operation finishes.",
-                "Şehir seçildi. Bluetooth işlemi bitince hava durumu gönderilecek."
-            )
+            tr!("City selected. Weather will be sent after the Bluetooth operation finishes.")
         } else {
-            tr!("Fetching weather…", "Hava durumu alınıyor…")
+            tr!("Fetching weather…")
         });
         ui.pending_weather_location.replace(Some(WeatherSelection {
             location: Some(location),
@@ -3290,12 +2910,8 @@ struct WeatherSelection {
 
 fn start_city_weather_update(ui: &Rc<Ui>, target: BandSync, selection: WeatherSelection) {
     ui.device_busy.set(true);
-    selection
-        .panel
-        .feedback
-        .set_text(tr!("Fetching weather…", "Hava durumu alınıyor…"));
-    ui.status
-        .set_text(tr!("Syncing weather…", "Hava durumu eşitleniyor…"));
+    selection.panel.feedback.set_text(tr!("Fetching weather…"));
+    ui.status.set_text(tr!("Syncing weather…"));
     let ui = ui.clone();
     let band = target.band;
     let WeatherSelection { location, panel } = selection;
@@ -3303,10 +2919,7 @@ fn start_city_weather_update(ui: &Rc<Ui>, target: BandSync, selection: WeatherSe
     glib::spawn_future_local(async move {
         let forecast = gio::spawn_blocking(move || -> Result<_> {
             let path = archive_path()?;
-            let directory = path.parent().context(tr!(
-                "Weather folder not found.",
-                "Hava durumu klasörü bulunamadı."
-            ))?;
+            let directory = path.parent().context(tr!("Weather folder not found."))?;
             let (observation, warning) = weather::for_sync(directory, location)?;
             let config = weather::WeatherConfig::load(directory)?;
             Ok((config.location, observation, warning))
@@ -3341,8 +2954,7 @@ fn start_city_weather_update(ui: &Rc<Ui>, target: BandSync, selection: WeatherSe
                             break;
                         }
                         panel.feedback.set_text(&tr_format!(
-                            "Sending forecast to band · {} / {}",
-                            "Tahmin bilekliğe aktarılıyor · {} / {}",
+                            "Sending forecast to band · {0} / {1}",
                             i + 1,
                             delays.len()
                         ));
@@ -3362,18 +2974,12 @@ fn start_city_weather_update(ui: &Rc<Ui>, target: BandSync, selection: WeatherSe
                             }
                             Ok(Err(err)) => {
                                 last_error = Some(tr_format!(
-                                    "Could not send weather. {err:#}",
-                                    "Hava durumu gönderilemedi. {err:#}"
+                                    "Could not send weather. {0}",
+                                    format!("{:#}", err)
                                 ))
                             }
                             Err(_) => {
-                                last_error = Some(
-                                    tr!(
-                                        "Transfer to the band stopped.",
-                                        "Bilekliğe gönderim sonlandırıldı."
-                                    )
-                                    .into(),
-                                )
+                                last_error = Some(tr!("Transfer to the band stopped.").into())
                             }
                         }
                         if ui.pending_weather_location.borrow().is_some() {
@@ -3382,8 +2988,7 @@ fn start_city_weather_update(ui: &Rc<Ui>, target: BandSync, selection: WeatherSe
                     }
                     let mut message = if accepted > 0 {
                         tr_format!(
-                            "Band responded to the forecast · {}",
-                            "Bileklik tahmine yanıt verdi · {}",
+                            "Band responded to the forecast · {0}",
                             Local::now().format("%H:%M:%S")
                         )
                     } else {
@@ -3398,23 +3003,12 @@ fn start_city_weather_update(ui: &Rc<Ui>, target: BandSync, selection: WeatherSe
                     message
                 } else {
                     warning.unwrap_or_else(|| {
-                        tr!(
-                            "Choose a city or add local weather data first.",
-                            "Önce bir şehir seç veya yerel hava verisi ekle."
-                        )
-                        .into()
+                        tr!("Choose a city or add local weather data first.").into()
                     })
                 }
             }
-            Ok(Err(err)) => tr_format!(
-                "Could not configure weather. {err:#}",
-                "Hava durumu ayarlanamadı. {err:#}"
-            ),
-            Err(_) => tr!(
-                "Weather sync stopped.",
-                "Hava durumu eşitlemesi sonlandırıldı."
-            )
-            .into(),
+            Ok(Err(err)) => tr_format!("Could not configure weather. {0}", format!("{:#}", err)),
+            Err(_) => tr!("Weather sync stopped.").into(),
         };
         ui.device_busy.set(false);
         if ui.pending_weather_location.borrow().is_none() {
@@ -3427,18 +3021,15 @@ fn start_city_weather_update(ui: &Rc<Ui>, target: BandSync, selection: WeatherSe
 }
 
 fn render_language_setting(band: &band::Band, waiting: &Rc<Cell<bool>>, container: &gtk::Box) {
-    let heading = text(tr!("Band language", "Bileklik dili"));
+    let heading = text(tr!("Band language"));
     heading.add_css_class("title-3");
     container.append(&heading);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let names: Vec<_> = std::iter::once(tr!("Select language", "Dil seç"))
+    let names: Vec<_> = std::iter::once(tr!("Select language"))
         .chain(band::DEVICE_LANGUAGES.iter().map(|(name, _)| *name))
         .collect();
     let language = gtk::DropDown::from_strings(&names);
-    let units = gtk::DropDown::from_strings(&[
-        tr!("Metric (km, kg)", "Metrik (km, kg)"),
-        tr!("Imperial (mi, lb)", "İngiliz (mil, lb)"),
-    ]);
+    let units = gtk::DropDown::from_strings(&[tr!("Metric (km, kg)"), tr!("Imperial (mi, lb)")]);
     row.append(&language);
     row.append(&units);
     let status = text("");
@@ -3446,23 +3037,17 @@ fn render_language_setting(band: &band::Band, waiting: &Rc<Cell<bool>>, containe
     let band = band.clone();
     let waiting = waiting.clone();
     let controls = row.downgrade();
-    button(&row, tr!("Apply", "Uygula"), move || {
+    button(&row, tr!("Apply"), move || {
         let Some(&(name, locale)) = language
             .selected()
             .checked_sub(1)
             .and_then(|index| band::DEVICE_LANGUAGES.get(index as usize))
         else {
-            result.set_text(tr!(
-                "Choose a language for the band.",
-                "Bileklik için bir dil seç."
-            ));
+            result.set_text(tr!("Choose a language for the band."));
             return;
         };
         if waiting.replace(true) {
-            result.set_text(tr!(
-                "A Bluetooth operation is in progress.",
-                "Bluetooth işlemi sürüyor."
-            ));
+            result.set_text(tr!("A Bluetooth operation is in progress."));
             return;
         }
         let imperial = units.selected() == 1;
@@ -3470,10 +3055,7 @@ fn render_language_setting(band: &band::Band, waiting: &Rc<Cell<bool>>, containe
         if let Some(row) = controls.upgrade() {
             row.set_sensitive(false);
         }
-        result.set_text(tr!(
-            "Sending language setting to band…",
-            "Dil ayarı bilekliğe gönderiliyor…"
-        ));
+        result.set_text(tr!("Sending language setting to band…"));
         let (band, result, waiting) = (band.clone(), result.clone(), waiting.clone());
         glib::spawn_future_local(async move {
             let response = gio::spawn_blocking(move || {
@@ -3494,18 +3076,14 @@ fn render_language_setting(band: &band::Band, waiting: &Rc<Cell<bool>>, containe
                 row.set_sensitive(true);
             }
             match response {
-                Ok(Ok(())) => result.set_text(&tr_format!(
-                    "Sent {name} language setting to band.",
-                    "{name} dil ayarı bilekliğe gönderildi."
-                )),
+                Ok(Ok(())) => {
+                    result.set_text(&tr_format!("Sent {0} language setting to band.", name))
+                }
                 Ok(Err(err)) => result.set_text(&tr_format!(
-                    "Could not send language setting. {err:#}",
-                    "Dil ayarı gönderilemedi. {err:#}"
+                    "Could not send language setting. {0}",
+                    format!("{:#}", err)
                 )),
-                Err(_) => result.set_text(tr!(
-                    "Bluetooth operation stopped.",
-                    "Bluetooth işlemi sonlandırıldı."
-                )),
+                Err(_) => result.set_text(tr!("Bluetooth operation stopped.")),
             }
         });
     });
@@ -3523,10 +3101,7 @@ fn send_band_notification(
     if waiting.replace(true) {
         return;
     }
-    result.set_text(tr!(
-        "Sending notification to band…",
-        "Bildirim bilekliğe gönderiliyor…"
-    ));
+    result.set_text(tr!("Sending notification to band…"));
     glib::spawn_future_local(async move {
         let response = gio::spawn_blocking(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
@@ -3537,18 +3112,12 @@ fn send_band_notification(
         .await;
         waiting.set(false);
         match response {
-            Ok(Ok(())) => result.set_text(tr!(
-                "Notification sent to band.",
-                "Bildirim bilekliğe gönderildi."
-            )),
+            Ok(Ok(())) => result.set_text(tr!("Notification sent to band.")),
             Ok(Err(err)) => result.set_text(&tr_format!(
-                "Could not send notification. {err:#}",
-                "Bildirim gönderilemedi. {err:#}"
+                "Could not send notification. {0}",
+                format!("{:#}", err)
             )),
-            Err(_) => result.set_text(tr!(
-                "Bluetooth operation stopped.",
-                "Bluetooth işlemi sonlandırıldı."
-            )),
+            Err(_) => result.set_text(tr!("Bluetooth operation stopped.")),
         }
     });
 }
@@ -3562,45 +3131,27 @@ fn start_music_session(
     title: String,
 ) {
     if waiting.replace(true) {
-        result.set_text(tr!(
-            "A Bluetooth operation is in progress.",
-            "Bluetooth işlemi sürüyor."
-        ));
+        result.set_text(tr!("A Bluetooth operation is in progress."));
         return;
     }
     let stop = Arc::new(band::MusicProgress::default());
     *stop_slot.borrow_mut() = Some(stop.clone());
-    result.set_text(tr!(
-        "Checking the player and band connection…",
-        "Oynatıcı ve bileklik bağlantısı kontrol ediliyor…"
-    ));
+    result.set_text(tr!("Checking the player and band connection…"));
     let state = stop.clone();
     let feedback = result.clone();
     let timer = glib::timeout_add_local(Duration::from_millis(400), move || {
         let message = if state.stop.load(Ordering::Relaxed) {
-            tr!("Stopping session…", "Oturum durduruluyor…")
+            tr!("Stopping session…")
         } else if state.waiting_for_screen.load(Ordering::Relaxed) {
-            tr!(
-                "Session active. Reopen Music on the band to continue.",
-                "Oturum açık. Devam etmek için bileklikte Müzik ekranını yeniden aç."
-            )
+            tr!("Session active. Reopen Music on the band to continue.")
         } else if state.controlled.load(Ordering::Relaxed) {
-            tr!(
-                "Received a player command from the band.",
-                "Bileklikten oynatıcı komutu alındı."
-            )
+            tr!("Received a player command from the band.")
         } else if state.requested.load(Ordering::Relaxed) {
-            tr!(
-                "The band requested track information. Try the playback controls.",
-                "Bileklik müzik bilgisi istedi. Oynatma düğmelerini deneyebilirsin."
-            )
+            tr!("The band requested track information. Try the playback controls.")
         } else if state.accepted.load(Ordering::Relaxed) {
-            tr!(
-                "Track accepted. Open Music on the band. No screen request received yet.",
-                "Parça bilgisi kabul edildi. Bileklikte Müzik ekranını aç. Henüz ekran isteği gelmedi."
-            )
+            tr!("Track accepted. Open Music on the band. No screen request received yet.")
         } else {
-            tr!("Waiting for the band…", "Bileklik yanıtı bekleniyor…")
+            tr!("Waiting for the band…")
         };
         if feedback.text() != message {
             feedback.set_text(message);
@@ -3619,18 +3170,12 @@ fn start_music_session(
         timer.remove();
         *stop_slot.borrow_mut() = None;
         match response {
-            Ok(Ok(())) => result.set_text(tr!(
-                "Music session ended.",
-                "Canlı müzik oturumu sonlandırıldı."
-            )),
+            Ok(Ok(())) => result.set_text(tr!("Music session ended.")),
             Ok(Err(err)) => result.set_text(&tr_format!(
-                "Music session error. {err:#}",
-                "Müzik oturumu hatası. {err:#}"
+                "Music session error. {0}",
+                format!("{:#}", err)
             )),
-            Err(_) => result.set_text(tr!(
-                "Bluetooth operation stopped.",
-                "Bluetooth işlemi sonlandırıldı."
-            )),
+            Err(_) => result.set_text(tr!("Bluetooth operation stopped.")),
         }
     });
 }
@@ -3643,16 +3188,14 @@ fn change_watchface(
     delete: bool,
 ) {
     if ui.device_busy.replace(true) {
-        ui.status.set_text(tr!(
-            "A Bluetooth operation is in progress.",
-            "Bluetooth işlemi sürüyor."
-        ));
+        ui.status
+            .set_text(tr!("A Bluetooth operation is in progress."));
         return;
     }
     ui.status.set_text(if delete {
-        tr!("Deleting watch face…", "Kadran siliniyor…")
+        tr!("Deleting watch face…")
     } else {
-        tr!("Activating watch face…", "Kadran etkinleştiriliyor…")
+        tr!("Activating watch face…")
     });
     let band = target.band.clone();
     let ui = ui.clone();
@@ -3674,13 +3217,10 @@ fn change_watchface(
         match response {
             Ok(Ok(())) => load_device_features(&ui, target),
             Ok(Err(err)) => ui.status.set_text(&tr_format!(
-                "Watch face operation failed. {err:#}",
-                "Kadran işlemi tamamlanamadı. {err:#}"
+                "Watch face operation failed. {0}",
+                format!("{:#}", err)
             )),
-            Err(_) => ui.status.set_text(tr!(
-                "Bluetooth operation stopped.",
-                "Bluetooth işlemi sonlandırıldı."
-            )),
+            Err(_) => ui.status.set_text(tr!("Bluetooth operation stopped.")),
         }
     });
 }
@@ -3710,66 +3250,54 @@ fn measurement_rows(
 ) -> Vec<(&'static str, band::MeasurementSetting, gtk::Box)> {
     let tracking = [
         (
-            tr!("TruSleep sleep tracking", "TruSleep gelişmiş uyku"),
+            tr!("TruSleep sleep tracking"),
             band::MeasurementSetting::TruSleep,
             support.trusleep,
         ),
         (
-            tr!("Automatic heart rate", "Otomatik nabız"),
+            tr!("Automatic heart rate"),
             band::MeasurementSetting::AutoHeartRate,
             support.auto_hr,
         ),
         (
-            tr!("Automatic SpO₂", "Otomatik SpO₂"),
+            tr!("Automatic SpO₂"),
             band::MeasurementSetting::AutoSpo2,
             support.auto_spo2,
         ),
         (
-            tr!("Automatic stress monitoring", "Otomatik stres"),
+            tr!("Automatic stress monitoring"),
             band::MeasurementSetting::AutoStress,
             support.auto_stress,
         ),
     ];
     let alerts = [
         (
-            tr!(
-                "Inactivity reminder (08:00–22:00)",
-                "Hareketsizlik uyarısı (08:00–22:00)"
-            ),
+            tr!("Inactivity reminder (08:00–22:00)"),
             band::MeasurementSetting::ActivityReminder,
             support.activity_reminder,
         ),
         (
-            tr!("Raise to wake", "Bilekliği kaldırınca ekranı uyandır"),
+            tr!("Raise to wake"),
             band::MeasurementSetting::ActivateOnLift,
             support.activate_on_lift,
         ),
         (
-            tr!(
-                "Rotate wrist to switch screens",
-                "Bileği çevirerek ekran değiştir"
-            ),
+            tr!("Rotate wrist to switch screens"),
             band::MeasurementSetting::RotateWrist,
             support.rotate_wrist,
         ),
         (
-            tr!("Vibrate on disconnect", "Bağlantı kopunca titreşimle uyar"),
+            tr!("Vibrate on disconnect"),
             band::MeasurementSetting::DisconnectAlert,
             support.disconnect_alert,
         ),
         (
-            tr!(
-                "Mute notifications when not worn",
-                "Takılı değilken bildirimleri sustur"
-            ),
+            tr!("Mute notifications when not worn"),
             band::MeasurementSetting::DndNotWorn,
             support.dnd_not_worn,
         ),
         (
-            tr!(
-                "Do Not Disturb (00:00–23:59)",
-                "Rahatsız etme (00:00–23:59)"
-            ),
+            tr!("Do Not Disturb (00:00–23:59)"),
             band::MeasurementSetting::DoNotDisturb,
             support.dnd,
         ),
@@ -3778,21 +3306,15 @@ fn measurement_rows(
     for (items, title, subtitle, icon, tone) in [
         (
             tracking.as_slice(),
-            tr!("Health tracking", "Sağlık takibi"),
-            tr!(
-                "Sleep, heart rate, SpO₂ and stress",
-                "Uyku, nabız, SpO₂ ve stres"
-            ),
+            tr!("Health tracking"),
+            tr!("Sleep, heart rate, SpO₂ and stress"),
             "weather-clear-night-symbolic",
             "sleep",
         ),
         (
             alerts.as_slice(),
-            tr!("Gestures and alerts", "Hareketler ve uyarılar"),
-            tr!(
-                "Wrist gestures, reminders and alerts",
-                "Bilek hareketleri, hatırlatmalar ve uyarılar"
-            ),
+            tr!("Gestures and alerts"),
+            tr!("Wrist gestures, reminders and alerts"),
             "preferences-system-symbolic",
             "stress",
         ),
@@ -3845,8 +3367,7 @@ fn render_measurement_settings(
             render_measurement_switch(&rows, band.clone(), waiting.clone(), label, setting, choice);
             if setting == band::MeasurementSetting::DisconnectAlert {
                 let note = text(tr!(
-                    "Disconnection alerts may be silent if you are not wearing the band or Do Not Disturb is on.",
-                    "Bileklik takılı değilse veya Rahatsız Etme açıksa kopma uyarısı gelmeyebilir."
+                    "Disconnection alerts may be silent if you are not wearing the band or Do Not Disturb is on."
                 ));
                 note.add_css_class("dim-label");
                 rows.append(&note);
@@ -3878,9 +3399,9 @@ fn render_measurement_switch(
     details.set_hexpand(true);
     details.append(&text(label_text));
     let feedback = text(if current.is_some() {
-        tr!("Last confirmed setting", "Son onaylanan ayar")
+        tr!("Last confirmed setting")
     } else {
-        tr!("Status unknown", "Durum bilinmiyor")
+        tr!("Status unknown")
     });
     feedback.add_css_class("dim-label");
     details.append(&feedback);
@@ -3906,10 +3427,9 @@ fn render_measurement_switch(
         }
         if control.waiting.get() {
             widget.set_active(current.unwrap_or(false));
-            control.feedback.set_text(tr!(
-                "A Bluetooth operation is in progress.",
-                "Bluetooth işlemi sürüyor."
-            ));
+            control
+                .feedback
+                .set_text(tr!("A Bluetooth operation is in progress."));
         } else if current.is_some() {
             control.apply(enabled);
         } else {
@@ -3917,14 +3437,13 @@ fn render_measurement_switch(
             let dialog = adw::AlertDialog::new(
                 Some(control.label),
                 Some(tr!(
-                    "The band does not report this setting. Choose a state to apply.",
-                    "Bileklik bu ayarın durumunu bildirmiyor. Uygulamak istediğin durumu seç."
+                    "The band does not report this setting. Choose a state to apply."
                 )),
             );
             dialog.add_responses(&[
-                ("cancel", tr!("Cancel", "Vazgeç")),
-                ("on", tr!("Enable", "Aç")),
-                ("off", tr!("Disable", "Kapat")),
+                ("cancel", tr!("Cancel")),
+                ("on", tr!("Enable")),
+                ("off", tr!("Disable")),
             ]);
             dialog.set_close_response("cancel");
             let choice = control.clone();
@@ -3948,17 +3467,15 @@ impl MeasurementSwitch {
         };
         if self.waiting.replace(true) {
             widget.set_active(self.current.get().unwrap_or(false));
-            self.feedback.set_text(tr!(
-                "A Bluetooth operation is in progress.",
-                "Bluetooth işlemi sürüyor."
-            ));
+            self.feedback
+                .set_text(tr!("A Bluetooth operation is in progress."));
             return;
         }
         widget.set_sensitive(false);
         self.feedback.set_text(if enabled {
-            tr!("Enabling…", "Açılıyor…")
+            tr!("Enabling…")
         } else {
-            tr!("Disabling…", "Kapatılıyor…")
+            tr!("Disabling…")
         });
         let control = self.clone();
         let band = self.band.clone();
@@ -3987,29 +3504,18 @@ impl MeasurementSwitch {
                     widget.set_state(enabled);
                     widget.set_active(enabled);
                     if saved {
-                        tr!("Band confirmed the setting.", "Bileklik ayarı onayladı.").into()
+                        tr!("Band confirmed the setting.").into()
                     } else {
-                        tr!(
-                            "Band confirmed the setting but it could not be saved locally.",
-                            "Bileklik ayarı onayladı. Durum yerele kaydedilemedi."
-                        )
-                        .into()
+                        tr!("Band confirmed the setting but it could not be saved locally.").into()
                     }
                 }
                 Ok(Err(err)) => {
                     widget.set_active(control.current.get().unwrap_or(false));
-                    tr_format!(
-                        "Could not change setting. {err:#}",
-                        "Ayar değiştirilemedi. {err:#}"
-                    )
+                    tr_format!("Could not change setting. {0}", format!("{:#}", err))
                 }
                 Err(_) => {
                     widget.set_active(control.current.get().unwrap_or(false));
-                    tr!(
-                        "Bluetooth operation stopped.",
-                        "Bluetooth işlemi sonlandırıldı."
-                    )
-                    .into()
+                    tr!("Bluetooth operation stopped.").into()
                 }
             };
             control.feedback.set_text(&message);
@@ -4044,13 +3550,7 @@ fn render_display_settings(
     }
     let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let wrist_dropdown = if support.wear_location {
-        let (row, dropdown) = display_row(
-            tr!("Wrist", "Takıldığı bilek"),
-            &[
-                tr!("Left wrist", "Sol bilek"),
-                tr!("Right wrist", "Sağ bilek"),
-            ],
-        );
+        let (row, dropdown) = display_row(tr!("Wrist"), &[tr!("Left wrist"), tr!("Right wrist")]);
         section.append(&row);
         Some(dropdown)
     } else {
@@ -4058,27 +3558,21 @@ fn render_display_settings(
     };
 
     let (time_dropdown, date_dropdown) = if support.date_format {
-        let (time_row, time_dd) = display_row(
-            tr!("Time format", "Saat biçimi"),
-            &[tr!("24 hours", "24 saat"), tr!("12 hours", "12 saat")],
-        );
+        let (time_row, time_dd) =
+            display_row(tr!("Time format"), &[tr!("24 hours"), tr!("12 hours")]);
         let (date_row, date_dd) = display_row(
-            tr!("Date format", "Tarih biçimi"),
-            &[
-                tr!("DD.MM.YYYY", "GG.AA.YYYY"),
-                tr!("YYYY/MM/DD", "YYYY/AA/GG"),
-                tr!("MM/DD/YYYY", "AA/GG/YYYY"),
-            ],
+            tr!("Date format"),
+            &[tr!("DD.MM.YYYY"), tr!("YYYY/MM/DD"), tr!("MM/DD/YYYY")],
         );
         section.append(&time_row);
         section.append(&date_row);
-        section.append(&text(tr!("Check the date order on a watch face that shows a numeric date. Some faces use their own format.", "Tarih sırasını, tarihi rakamla gösteren bir kadranda kontrol edebilirsin. Bazı kadranlar kendi biçimini kullanır.")));
+        section.append(&text(tr!("Check the date order on a watch face that shows a numeric date. Some faces use their own format.")));
         (Some(time_dd), Some(date_dd))
     } else {
         (None, None)
     };
 
-    let feedback = text(tr!("Status unknown", "Durum bilinmiyor"));
+    let feedback = text(tr!("Status unknown"));
     feedback.add_css_class("dim-label");
     section.append(&feedback);
     container.append(&section);
@@ -4156,7 +3650,7 @@ fn render_display_settings(
                     || (t_sel != gtk::INVALID_LIST_POSITION
                         && d_sel != gtk::INVALID_LIST_POSITION));
             if all_known {
-                feedback.set_text(tr!("Last confirmed setting", "Son onaylanan ayar"));
+                feedback.set_text(tr!("Last confirmed setting"));
             }
         });
     }
@@ -4188,16 +3682,13 @@ fn render_display_settings(
                 guard.set(true);
                 dd.set_selected(prev.get());
                 guard.set(false);
-                feedback.set_text(tr!(
-                    "A Bluetooth operation is in progress.",
-                    "Bluetooth işlemi sürüyor."
-                ));
+                feedback.set_text(tr!("A Bluetooth operation is in progress."));
                 return;
             }
             for w in &all_widgets {
                 w.set_sensitive(false);
             }
-            feedback.set_text(tr!("Sending setting…", "Ayar gönderiliyor…"));
+            feedback.set_text(tr!("Sending setting…"));
             let left = selected == 0;
             let band = band.clone();
             let key = key.clone();
@@ -4233,12 +3724,9 @@ fn render_display_settings(
                     Ok(Ok(saved)) => {
                         prev.set(selected);
                         feedback.set_text(if saved {
-                            tr!("Band confirmed the setting.", "Bileklik ayarı onayladı.")
+                            tr!("Band confirmed the setting.")
                         } else {
-                            tr!(
-                                "Band confirmed the setting but it could not be saved locally.",
-                                "Bileklik ayarı onayladı. Durum yerele kaydedilemedi."
-                            )
+                            tr!("Band confirmed the setting but it could not be saved locally.")
                         });
                     }
                     Ok(Err(err)) => {
@@ -4246,18 +3734,15 @@ fn render_display_settings(
                         dd.set_selected(prev.get());
                         guard.set(false);
                         feedback.set_text(&tr_format!(
-                            "Could not change setting. {err:#}",
-                            "Ayar değiştirilemedi. {err:#}"
+                            "Could not change setting. {0}",
+                            format!("{:#}", err)
                         ));
                     }
                     Err(_) => {
                         guard.set(true);
                         dd.set_selected(prev.get());
                         guard.set(false);
-                        feedback.set_text(tr!(
-                            "Bluetooth operation stopped.",
-                            "Bluetooth işlemi sonlandırıldı."
-                        ));
+                        feedback.set_text(tr!("Bluetooth operation stopped."));
                     }
                 }
             });
@@ -4298,16 +3783,13 @@ fn render_display_settings(
                     guard.set(true);
                     dd.set_selected(prev_cell.get());
                     guard.set(false);
-                    feedback.set_text(tr!(
-                        "A Bluetooth operation is in progress.",
-                        "Bluetooth işlemi sürüyor."
-                    ));
+                    feedback.set_text(tr!("A Bluetooth operation is in progress."));
                     return;
                 }
                 for w in &all_widgets {
                     w.set_sensitive(false);
                 }
-                feedback.set_text(tr!("Sending setting…", "Ayar gönderiliyor…"));
+                feedback.set_text(tr!("Sending setting…"));
 
                 let t_sel = time_dd.selected();
                 let d_sel = date_dd.selected();
@@ -4368,12 +3850,9 @@ fn render_display_settings(
                                 prev_d.set(selected);
                             }
                             feedback.set_text(if saved {
-                                tr!("Band confirmed the setting.", "Bileklik ayarı onayladı.")
+                                tr!("Band confirmed the setting.")
                             } else {
-                                tr!(
-                                    "Band confirmed the setting but it could not be saved locally.",
-                                    "Bileklik ayarı onayladı. Durum yerele kaydedilemedi."
-                                )
+                                tr!("Band confirmed the setting but it could not be saved locally.")
                             });
                         }
                         Ok(Err(err)) => {
@@ -4382,8 +3861,8 @@ fn render_display_settings(
                             dd.set_selected(prev_val);
                             guard.set(false);
                             feedback.set_text(&tr_format!(
-                                "Could not change setting. {err:#}",
-                                "Ayar değiştirilemedi. {err:#}"
+                                "Could not change setting. {0}",
+                                format!("{:#}", err)
                             ));
                         }
                         Err(_) => {
@@ -4391,10 +3870,7 @@ fn render_display_settings(
                             guard.set(true);
                             dd.set_selected(prev_val);
                             guard.set(false);
-                            feedback.set_text(tr!(
-                                "Bluetooth operation stopped.",
-                                "Bluetooth işlemi sonlandırıldı."
-                            ));
+                            feedback.set_text(tr!("Bluetooth operation stopped."));
                         }
                     }
                 });
@@ -4487,7 +3963,7 @@ fn render_heart_rate_zones(
         .unwrap_or_else(|| (false, band::HeartRateZonesConfig::default()));
 
     let custom_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let custom_label = text(tr!("Edit manually", "Elle düzenle"));
+    let custom_label = text(tr!("Edit manually"));
     custom_label.set_hexpand(true);
     let custom_switch = gtk::Switch::new();
     custom_switch.set_active(is_custom);
@@ -4497,8 +3973,7 @@ fn render_heart_rate_zones(
     container.append(&custom_row);
 
     let summary = text(&tr_format!(
-        "Automatic from profile age · Warm-up {}–{}, Fat-burning {}–{}, Aerobic {}–{}, Anaerobic {}–{}, Extreme {}–{} bpm (sent on every sync).",
-        "Profil yaşına göre otomatik · Isınma {}–{}, Yağ yakımı {}–{}, Aerobik {}–{}, Anaerobik {}–{}, Maksimum {}–{} atım/dk (her eşitlemede gönderilir).",
+        "Automatic from profile age · Warm-up {0}–{1}, Fat-burning {2}–{3}, Aerobic {4}–{5}, Anaerobic {6}–{7}, Extreme {8}–{9} bpm (sent on every sync).",
         saved.zone1,
         saved.zone2.saturating_sub(1),
         saved.zone2,
@@ -4519,7 +3994,7 @@ fn render_heart_rate_zones(
     container.append(&manual_box);
 
     let warn_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let warn_label = text(tr!("High heart rate warning", "Yüksek nabız uyarısı"));
+    let warn_label = text(tr!("High heart rate warning"));
     warn_label.set_hexpand(true);
     let warn_switch = gtk::Switch::new();
     warn_switch.set_active(saved.warning_enabled);
@@ -4541,60 +4016,24 @@ fn render_heart_rate_zones(
     };
 
     let limit_spin = spin_row(
-        tr!("Warning threshold (bpm)", "Uyarı eşiği (atım/dk)"),
+        tr!("Warning threshold (bpm)"),
         saved.warning_limit,
         100.0,
         220.0,
     );
-    let z1_spin = spin_row(
-        tr!("Zone 1 · Warm-up (bpm)", "Bölge 1 · Isınma (atım/dk)"),
-        saved.zone1,
-        40.0,
-        200.0,
-    );
-    let z2_spin = spin_row(
-        tr!(
-            "Zone 2 · Fat-burning (bpm)",
-            "Bölge 2 · Yağ yakımı (atım/dk)"
-        ),
-        saved.zone2,
-        45.0,
-        205.0,
-    );
-    let z3_spin = spin_row(
-        tr!("Zone 3 · Aerobic (bpm)", "Bölge 3 · Aerobik (atım/dk)"),
-        saved.zone3,
-        50.0,
-        210.0,
-    );
-    let z4_spin = spin_row(
-        tr!("Zone 4 · Anaerobic (bpm)", "Bölge 4 · Anaerobik (atım/dk)"),
-        saved.zone4,
-        55.0,
-        215.0,
-    );
-    let z5_spin = spin_row(
-        tr!("Zone 5 · Extreme (bpm)", "Bölge 5 · Maksimum (atım/dk)"),
-        saved.zone5,
-        60.0,
-        219.0,
-    );
-    let max_spin = spin_row(
-        tr!("Maximum heart rate (bpm)", "Maksimum nabız (atım/dk)"),
-        saved.max_hr,
-        100.0,
-        220.0,
-    );
+    let z1_spin = spin_row(tr!("Zone 1 · Warm-up (bpm)"), saved.zone1, 40.0, 200.0);
+    let z2_spin = spin_row(tr!("Zone 2 · Fat-burning (bpm)"), saved.zone2, 45.0, 205.0);
+    let z3_spin = spin_row(tr!("Zone 3 · Aerobic (bpm)"), saved.zone3, 50.0, 210.0);
+    let z4_spin = spin_row(tr!("Zone 4 · Anaerobic (bpm)"), saved.zone4, 55.0, 215.0);
+    let z5_spin = spin_row(tr!("Zone 5 · Extreme (bpm)"), saved.zone5, 60.0, 219.0);
+    let max_spin = spin_row(tr!("Maximum heart rate (bpm)"), saved.max_hr, 100.0, 220.0);
 
     let feedback = text("");
     feedback.add_css_class("dim-label");
     let actions_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let send = gtk::Button::with_label(tr!(
-        "Apply heart rate zones",
-        "Nabız bölgelerini bilekliğe gönder"
-    ));
+    let send = gtk::Button::with_label(tr!("Apply heart rate zones"));
     send.add_css_class("suggested-action");
-    let reset = gtk::Button::with_label(tr!("Reset to defaults", "Varsayılana sıfırla"));
+    let reset = gtk::Button::with_label(tr!("Reset to defaults"));
     {
         let manual_box = manual_box.clone();
         let summary = summary.clone();
@@ -4659,8 +4098,7 @@ fn render_heart_rate_zones(
             z5_spin.set_value(f64::from(defaults.zone5));
             max_spin.set_value(f64::from(defaults.max_hr));
             feedback.set_text(tr!(
-                "Restored default values. Press Apply to send them to the band.",
-                "Varsayılan değerler geri yüklendi. Bilekliğe göndermek için uygula düğmesine bas."
+                "Restored default values. Press Apply to send them to the band."
             ));
         });
     }
@@ -4688,10 +4126,7 @@ fn render_heart_rate_zones(
             return;
         }
         button.set_sensitive(false);
-        feedback_click.set_text(tr!(
-            "Sending heart rate zones…",
-            "Nabız bölgeleri gönderiliyor…"
-        ));
+        feedback_click.set_text(tr!("Sending heart rate zones…"));
         let (band, waiting, button, feedback, pref_key, custom_key, is_custom_now) = (
             band.clone(),
             waiting.clone(),
@@ -4725,22 +4160,15 @@ fn render_heart_rate_zones(
             waiting.set(false);
             button.set_sensitive(true);
             match response {
-                Ok(Ok(true)) => feedback.set_text(tr!(
-                    "Heart rate zones updated on the band.",
-                    "Nabız bölgeleri bileklikte güncellendi."
-                )),
-                Ok(Ok(false)) => feedback.set_text(tr!(
-                    "Sent to the band, but could not save locally.",
-                    "Bilekliğe gönderildi ancak yerelde kaydedilemedi."
-                )),
+                Ok(Ok(true)) => feedback.set_text(tr!("Heart rate zones updated on the band.")),
+                Ok(Ok(false)) => {
+                    feedback.set_text(tr!("Sent to the band, but could not save locally."))
+                }
                 Ok(Err(err)) => feedback.set_text(&tr_format!(
-                    "Could not update heart rate zones. {err:#}",
-                    "Nabız bölgeleri güncellenemedi. {err:#}"
+                    "Could not update heart rate zones. {0}",
+                    format!("{:#}", err)
                 )),
-                Err(_) => feedback.set_text(tr!(
-                    "Heart rate zone update stopped.",
-                    "Nabız bölgesi güncellemesi sonlandırıldı."
-                )),
+                Err(_) => feedback.set_text(tr!("Heart rate zone update stopped.")),
             }
         });
     });
@@ -4762,59 +4190,48 @@ fn render_profile_settings(
     }
     let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let current_year = Local::now().year().max(2026);
-    let (height_spin, weight_spin, day_spin, month_spin, year_spin, gender_dd) = if support
-        .user_profile
-    {
-        let (h_row, h_spin) = spin_row(tr!("Height (cm)", "Boy (cm)"), 100.0, 230.0, 1.0, 175.0);
-        let (w_row, w_spin) = spin_row(tr!("Weight (kg)", "Kilo (kg)"), 30.0, 200.0, 1.0, 70.0);
-        let birth_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let birth_label = text(tr!("Date of birth", "Doğum tarihi"));
-        birth_label.set_hexpand(true);
-        birth_row.append(&birth_label);
-        let d_spin = gtk::SpinButton::with_range(1.0, 31.0, 1.0);
-        d_spin.set_value(1.0);
-        let m_spin = gtk::SpinButton::with_range(1.0, 12.0, 1.0);
-        m_spin.set_value(1.0);
-        let y_spin = gtk::SpinButton::with_range(1920.0, f64::from(current_year), 1.0);
-        y_spin.set_value(1990.0);
-        birth_row.append(&d_spin);
-        birth_row.append(&m_spin);
-        birth_row.append(&y_spin);
+    let (height_spin, weight_spin, day_spin, month_spin, year_spin, gender_dd) =
+        if support.user_profile {
+            let (h_row, h_spin) = spin_row(tr!("Height (cm)"), 100.0, 230.0, 1.0, 175.0);
+            let (w_row, w_spin) = spin_row(tr!("Weight (kg)"), 30.0, 200.0, 1.0, 70.0);
+            let birth_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            let birth_label = text(tr!("Date of birth"));
+            birth_label.set_hexpand(true);
+            birth_row.append(&birth_label);
+            let d_spin = gtk::SpinButton::with_range(1.0, 31.0, 1.0);
+            d_spin.set_value(1.0);
+            let m_spin = gtk::SpinButton::with_range(1.0, 12.0, 1.0);
+            m_spin.set_value(1.0);
+            let y_spin = gtk::SpinButton::with_range(1920.0, f64::from(current_year), 1.0);
+            y_spin.set_value(1990.0);
+            birth_row.append(&d_spin);
+            birth_row.append(&m_spin);
+            birth_row.append(&y_spin);
 
-        let (g_row, g_dd) = display_row(
-            tr!("Gender", "Cinsiyet"),
-            &[
-                tr!("Male", "Erkek"),
-                tr!("Female", "Kadın"),
-                tr!("Prefer not to say", "Belirtmek istemiyorum"),
-            ],
-        );
-        g_dd.set_selected(2);
+            let (g_row, g_dd) = display_row(
+                tr!("Gender"),
+                &[tr!("Male"), tr!("Female"), tr!("Prefer not to say")],
+            );
+            g_dd.set_selected(2);
 
-        section.append(&h_row);
-        section.append(&w_row);
-        section.append(&birth_row);
-        section.append(&g_row);
-        (
-            Some(h_spin),
-            Some(w_spin),
-            Some(d_spin),
-            Some(m_spin),
-            Some(y_spin),
-            Some(g_dd),
-        )
-    } else {
-        (None, None, None, None, None, None)
-    };
+            section.append(&h_row);
+            section.append(&w_row);
+            section.append(&birth_row);
+            section.append(&g_row);
+            (
+                Some(h_spin),
+                Some(w_spin),
+                Some(d_spin),
+                Some(m_spin),
+                Some(y_spin),
+                Some(g_dd),
+            )
+        } else {
+            (None, None, None, None, None, None)
+        };
 
     let goal_spin = if support.step_goal {
-        let (goal_row, g_spin) = spin_row(
-            tr!("Daily step goal", "Günlük adım hedefi"),
-            1000.0,
-            50000.0,
-            500.0,
-            10000.0,
-        );
+        let (goal_row, g_spin) = spin_row(tr!("Daily step goal"), 1000.0, 50000.0, 500.0, 10000.0);
         section.append(&goal_row);
         Some(g_spin)
     } else {
@@ -4826,14 +4243,14 @@ fn render_profile_settings(
     feedback.add_css_class("dim-label");
     feedback.set_hexpand(true);
     let scope = gtk::DropDown::from_strings(&[
-        tr!("Step goal only", "Yalnızca adım hedefi"),
-        tr!("Profile only", "Yalnızca kişisel bilgiler"),
-        tr!("Send both", "İkisini de gönder"),
+        tr!("Step goal only"),
+        tr!("Profile only"),
+        tr!("Send both"),
     ]);
     if support.user_profile && support.step_goal {
         action_row.append(&scope);
     }
-    let send_btn = gtk::Button::with_label(tr!("Send to band", "Bilekliğe gönder"));
+    let send_btn = gtk::Button::with_label(tr!("Send to band"));
     action_row.append(&feedback);
     action_row.append(&send_btn);
     section.append(&action_row);
@@ -4921,10 +4338,7 @@ fn render_profile_settings(
             let m = month_spin.as_ref().map_or(1, |s| s.value_as_int()) as u32;
             let y = year_spin.as_ref().map_or(1990, |s| s.value_as_int());
             let Some(date) = chrono::NaiveDate::from_ymd_opt(y, m, d) else {
-                feedback.set_text(tr!(
-                    "Enter a valid date of birth.",
-                    "Geçerli bir doğum tarihi gir."
-                ));
+                feedback.set_text(tr!("Enter a valid date of birth."));
                 return;
             };
             let mut age = today.year() - date.year();
@@ -4932,10 +4346,7 @@ fn render_profile_settings(
                 age -= 1;
             }
             if !(5..=120).contains(&age) {
-                feedback.set_text(tr!(
-                    "Age must be between 5 and 120 years.",
-                    "Doğum tarihi 5–120 yaş aralığında olmalıdır."
-                ));
+                feedback.set_text(tr!("Age must be between 5 and 120 years."));
                 return;
             }
             let g = match gender_dd.as_ref().map(|dd| dd.selected()) {
@@ -4965,14 +4376,11 @@ fn render_profile_settings(
         };
 
         if waiting.replace(true) {
-            feedback.set_text(tr!(
-                "A Bluetooth operation is in progress.",
-                "Bluetooth işlemi sürüyor."
-            ));
+            feedback.set_text(tr!("A Bluetooth operation is in progress."));
             return;
         }
         btn.set_sensitive(false);
-        feedback.set_text(tr!("Sending to band…", "Bilekliğe gönderiliyor…"));
+        feedback.set_text(tr!("Sending to band…"));
 
         let band = band.clone();
         let waiting = waiting.clone();
@@ -5035,37 +4443,22 @@ fn render_profile_settings(
                     }
                     feedback.set_text(if saved {
                         match (send_info, send_goal) {
-                            (true, true) => tr!(
-                                "Band confirmed profile and goal.",
-                                "Bileklik kişisel bilgileri ve hedefi onayladı."
-                            ),
-                            (true, _) => tr!(
-                                "Band confirmed profile.",
-                                "Bileklik kişisel bilgileri onayladı."
-                            ),
-                            _ => tr!(
-                                "Band confirmed step goal.",
-                                "Bileklik adım hedefini onayladı."
-                            ),
+                            (true, true) => tr!("Band confirmed profile and goal."),
+                            (true, _) => tr!("Band confirmed profile."),
+                            _ => tr!("Band confirmed step goal."),
                         }
                     } else {
-                        tr!(
-                            "Band confirmed the change but preferences could not be saved locally.",
-                            "Bileklik onayladı. Tercihler yerele kaydedilemedi."
-                        )
+                        tr!("Band confirmed the change but preferences could not be saved locally.")
                     });
                 }
                 Ok(Err(err)) => {
                     feedback.set_text(&tr_format!(
-                        "Could not send profile data. {err:#}",
-                        "Bilgiler gönderilemedi. {err:#}"
+                        "Could not send profile data. {0}",
+                        format!("{:#}", err)
                     ));
                 }
                 Err(_) => {
-                    feedback.set_text(tr!(
-                        "Bluetooth operation stopped.",
-                        "Bluetooth işlemi sonlandırıldı."
-                    ));
+                    feedback.set_text(tr!("Bluetooth operation stopped."));
                 }
             }
         });
@@ -5151,10 +4544,7 @@ fn start_pending_sync(ui: &Rc<Ui>) {
     ui.set_sync_sensitive(false);
     let progress = match request {
         SyncRequest::All => {
-            tr!(
-                "Syncing health records, time, alarms and watch faces…",
-                "Bileklik eşitleniyor. Sağlık verileri, saat, alarmlar ve kadranlar okunuyor…"
-            )
+            tr!("Syncing health records, time, alarms and watch faces…")
         }
         SyncRequest::Health(_, label) => label,
     };
@@ -5170,17 +4560,17 @@ fn start_pending_sync(ui: &Rc<Ui>) {
             let zones = zone_key(&band);
             let all = match request {
                 SyncRequest::All => {
-                    let directory = current.path.parent().context(tr!(
-                        "Weather folder not found.",
-                        "Hava durumu klasörü bulunamadı."
-                    ))?;
+                    let directory = current
+                        .path
+                        .parent()
+                        .context(tr!("Weather folder not found."))?;
                     let (weather, weather_error) = weather::for_sync(directory, None)
                         .unwrap_or_else(|err| {
                             (
                                 None,
                                 Some(tr_format!(
-                                    "Could not read weather. {err:#}",
-                                    "Hava durumu okunamadı. {err:#}"
+                                    "Could not read weather. {0}",
+                                    format!("{:#}", err)
                                 )),
                             )
                         });
@@ -5199,8 +4589,8 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                                 transport,
                             )) {
                                 all.warnings.push(tr_format!(
-                                    "Could not sync heart rate zones. {err:#}",
-                                    "Nabız bölgeleri eşitlenemedi. {err:#}"
+                                    "Could not sync heart rate zones. {0}",
+                                    format!("{:#}", err)
                                 ));
                             }
                         }
@@ -5233,8 +4623,8 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                                         ))
                                 {
                                     all.warnings.push(tr_format!(
-                                        "Could not reapply saved band setting. {err:#}",
-                                        "Kayıtlı bileklik ayarı yenilenemedi. {err:#}"
+                                        "Could not reapply saved band setting. {0}",
+                                        format!("{:#}", err)
                                     ));
                                 }
                             }
@@ -5253,43 +4643,37 @@ fn start_pending_sync(ui: &Rc<Ui>) {
                 archive::set_preference(&db, &format!("workout_zones.{}", record.source), &zones)?;
             }
             let mut message = tr_format!(
-                "Read {} health records, added or updated {count}.",
-                "{} sağlık kaydı okundu, {count} kayıt eklendi veya güncellendi.",
-                all.records.len()
+                "Read {0} health records, added or updated {1}.",
+                all.records.len(),
+                count
             );
             if let SyncRequest::Health(_, name) = request {
                 message = format!("{name} · {message}");
             }
             if let Some(features) = &all.features {
                 message.push_str(&tr_format!(
-                    " Read {} alarms and {} watch faces.",
-                    " {} alarm ve {} kadran okundu.",
+                    " Read {0} alarms and {1} watch faces.",
                     features.alarms.len(),
                     features.watchfaces.len()
                 ));
             }
             if let Some(battery) = all.battery {
-                message.push_str(&tr_format!(" Battery {battery}%.", " Pil %{battery}."));
+                message.push_str(&tr_format!(" Battery {0}%.", battery));
             }
             if let Some(firmware) = all.firmware {
-                message.push_str(&tr_format!(" Firmware {firmware}.", " Yazılım {firmware}."));
+                message.push_str(&tr_format!(" Firmware {0}.", firmware));
             }
             if all.weather_synced {
-                message.push_str(tr!(" Weather sent.", " Hava durumu gönderildi."));
+                message.push_str(tr!(" Weather sent."));
             }
             for warning in all.warnings {
                 message.push(' ');
                 message.push_str(&warning);
             }
             match auto_backup(&db) {
-                Ok(true) => {
-                    message.push_str(tr!(" Encrypted backup created.", " Şifreli yedek alındı."))
-                }
+                Ok(true) => message.push_str(tr!(" Encrypted backup created.")),
                 Ok(false) => {}
-                Err(error) => message.push_str(&tr_format!(
-                    " Automatic backup failed. {error}",
-                    " Otomatik yedek alınamadı. {error}"
-                )),
+                Err(error) => message.push_str(&tr_format!(" Automatic backup failed. {0}", error)),
             }
             Ok((message, all.features, all.battery))
         })
@@ -5326,11 +4710,8 @@ fn start_pending_sync(ui: &Rc<Ui>) {
             Ok(Err(_)) if ui.auth_failure.get() == Some(target.band.address) => {
                 iphone::auth_message().into()
             }
-            Ok(Err(error)) => tr_format!(
-                "Band sync failed. {error:#}",
-                "Bileklik eşitlenemedi. {error:#}"
-            ),
-            Err(_) => tr!("Sync stopped.", "Eşitleme işlemi sonlandırıldı.").into(),
+            Ok(Err(error)) => tr_format!("Band sync failed. {0}", format!("{:#}", error)),
+            Err(_) => tr!("Sync stopped.").into(),
         };
         target.result.set_text(&message);
         ui.status.set_text(&message);
@@ -5470,10 +4851,10 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
                     crate::fitness::sleep_label(&row.value)
                 };
                 sleep_lines.push(tr_format!(
-                    "{} → {} · {label} · {} min",
-                    "{} → {} · {label} · {} dk",
+                    "{0} → {1} · {2} · {3} min",
                     date.format("%d.%m %H:%M"),
                     end.with_timezone(&Local).format("%d.%m %H:%M"),
+                    label,
                     seconds / 60
                 ));
             }
@@ -5488,10 +4869,9 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
             }
             if stress_lines.len() < 100 {
                 stress_lines.push(tr_format!(
-                    "{} · Stress score · {}",
-                    "{} · Stres puanı: {}",
+                    "{0} · Stress score · {1}",
                     date.format("%d.%m %H:%M"),
-                    row.value,
+                    row.value
                 ));
             }
             continue;
@@ -5576,23 +4956,23 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
         *counter += 1;
         if lines.len() < 100 {
             let kind = match row.kind.as_str() {
-                "HKQuantityTypeIdentifierStepCount" => tr!("Steps", "Adım"),
+                "HKQuantityTypeIdentifierStepCount" => tr!("Steps"),
                 "HKQuantityTypeIdentifierActiveEnergyBurned" if row.source.ends_with(" ~") => {
-                    tr!("Estimated energy", "Tahmini kalori")
+                    tr!("Estimated energy")
                 }
                 "HKQuantityTypeIdentifierActiveEnergyBurned" => {
-                    tr!("Active calories", "Aktif kalori")
+                    tr!("Active calories")
                 }
-                "HKQuantityTypeIdentifierDistanceWalkingRunning" => tr!("Distance", "Mesafe"),
-                "HKQuantityTypeIdentifierHeartRate" => tr!("Heart rate", "Nabız"),
+                "HKQuantityTypeIdentifierDistanceWalkingRunning" => tr!("Distance"),
+                "HKQuantityTypeIdentifierHeartRate" => tr!("Heart rate"),
                 "HKQuantityTypeIdentifierRestingHeartRate" => {
-                    tr!("Resting heart rate", "Dinlenme nabzı")
+                    tr!("Resting heart rate")
                 }
-                "HKQuantityTypeIdentifierOxygenSaturation" => tr!("Blood oxygen", "Kan oksijeni"),
+                "HKQuantityTypeIdentifierOxygenSaturation" => tr!("Blood oxygen"),
                 "HKQuantityTypeIdentifierHeartRateVariabilitySDNN" => "HRV",
-                "HKCategoryTypeIdentifierSleepAnalysis" => tr!("Sleep stage", "Uyku evresi"),
-                crate::fitness::BAND_STRESS_KIND => tr!("Stress score", "Stres puanı"),
-                crate::fitness::BAND_WORKOUT_KIND => tr!("Workout", "Antrenman"),
+                "HKCategoryTypeIdentifierSleepAnalysis" => tr!("Sleep stage"),
+                crate::fitness::BAND_STRESS_KIND => tr!("Stress score"),
+                crate::fitness::BAND_WORKOUT_KIND => tr!("Workout"),
                 other => crate::fitness::trusleep_metric_label(other).unwrap_or_else(|| {
                     other
                         .trim_start_matches("HKQuantityTypeIdentifier")
@@ -5609,11 +4989,11 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
                     row.value
                 },
                 match row.unit.as_str() {
-                    "count/min" => tr!("bpm", "atım/dk"),
+                    "count/min" => tr!("bpm"),
                     "count" | "summary" => "",
-                    "breaths/min" => tr!("breaths/min", "soluk/dk"),
-                    "raw" => tr!("(raw)", "(ham değer)"),
-                    "score" => tr!("points", "puan"),
+                    "breaths/min" => tr!("breaths/min"),
+                    "raw" => tr!("(raw)"),
+                    "score" => tr!("points"),
                     other => other,
                 }
             ));
@@ -5627,78 +5007,53 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
     };
     if health_count + sleep_count + stress_scores.len() > 0 {
         let hint = text(if hourly {
-            tr!(
-                "Hourly totals and averages · Hover over a chart for details.",
-                "Saatlik toplamlar ve ortalamalar · Ayrıntılar için grafiğin üzerinde gezin."
-            )
+            tr!("Hourly totals and averages · Hover over a chart for details.")
         } else {
             tr!(
-                "Daily totals and averages · Hover over a chart for details. Gaps indicate missing readings.",
-                "Günlük toplamlar ve ortalamalar · Ayrıntılar için grafiğin üzerinde gezin. Boşluklar ölçüm olmayan günleri gösterir."
+                "Daily totals and averages · Hover over a chart for details. Gaps indicate missing readings."
             )
         });
         hint.add_css_class("dim-label");
         ui.health.append(&hint);
     }
     for (label, metric, by_day) in [
-        (
-            tr!("Steps · Band", "Adımlar · Bileklik"),
-            Metric::Steps,
-            band_steps,
-        ),
+        (tr!("Steps · Band"), Metric::Steps, band_steps),
         (
             if estimated {
-                tr!(
-                    "Calories incl. estimates (kcal)",
-                    "Kalori · Tahminler dahil (kcal)"
-                )
+                tr!("Calories incl. estimates (kcal)")
             } else {
-                tr!("Calories · Band (kcal)", "Kalori · Bileklik (kcal)")
+                tr!("Calories · Band (kcal)")
             },
             Metric::Calories,
             band_calories,
         ),
+        (tr!("Distance · Band"), Metric::Distance, band_distance),
         (
-            tr!("Distance · Band", "Mesafe · Bileklik"),
-            Metric::Distance,
-            band_distance,
-        ),
-        (
-            tr!("Average heart rate · bpm", "Ortalama nabız · atım/dk"),
+            tr!("Average heart rate · bpm"),
             Metric::Pulse,
             daily_avg(hr_by_day),
         ),
         (
-            tr!(
-                "Average resting heart rate · bpm",
-                "Dinlenme nabzı · ortalama atım/dk"
-            ),
+            tr!("Average resting heart rate · bpm"),
             Metric::Pulse,
             daily_avg(resting_by_day),
         ),
         (
-            tr!(
-                "Blood oxygen · average SpO₂ (%)",
-                "Kan oksijeni · ortalama SpO₂ (%)"
-            ),
+            tr!("Blood oxygen · average SpO₂ (%)"),
             Metric::Oxygen,
             daily_avg(spo2_by_day),
         ),
         (
-            tr!("Total sleep · minutes", "Toplam uyku · dakika"),
+            tr!("Total sleep · minutes"),
             Metric::Sleep,
             chart::sleep_totals(&sleep_by_day),
         ),
         (
-            tr!("Stress · average score", "Stres · ortalama puan"),
+            tr!("Stress · average score"),
             Metric::Stress,
             daily_avg(stress_by_day),
         ),
-        (
-            tr!("Steps · Apple Health", "Adımlar · Apple Sağlık"),
-            Metric::Steps,
-            imported_steps,
-        ),
+        (tr!("Steps · Apple Health"), Metric::Steps, imported_steps),
     ] {
         chart::append(
             &ui.health,
@@ -5715,87 +5070,80 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
         );
     }
     if sleep_count > 0 {
-        let heading = text(tr!(
-            "Sleep intervals from the band",
-            "Bileklikten alınan uyku aralıkları"
-        ));
+        let heading = text(tr!("Sleep intervals from the band"));
         heading.add_css_class("title-3");
         ui.health.append(&heading);
         let mut summary_parts: Vec<_> = history::stage_labels()
             .into_iter()
             .zip(stages)
             .filter(|(_, seconds)| *seconds > 0)
-            .map(|(name, seconds)| tr_format!("{name} {} min", "{name} {} dk", seconds / 60))
+            .map(|(name, seconds)| tr_format!("{0} {1} min", name, seconds / 60))
             .collect();
         if let Some(score) = sleep_score {
-            summary_parts.push(tr_format!("Score {score}", "Puan {score}"));
+            summary_parts.push(tr_format!("Score {0}", score));
         }
         if let Some(hrv) = sleep_hrv {
-            summary_parts.push(tr_format!("Overnight HRV {hrv} ms", "Gece HRV {hrv} ms"));
+            summary_parts.push(tr_format!("Overnight HRV {0} ms", hrv));
         }
         ui.health.append(&text(&summary_parts.join(" · ")));
         details(
             &ui.health,
-            tr!("Show sleep stages", "Uyku evrelerini göster"),
+            tr!("Show sleep stages"),
             &sleep_lines.join("\n"),
         );
         if sleep_count > sleep_lines.len() {
             ui.health.append(&text(&tr_format!(
-                "Showing {} of {sleep_count} sleep intervals.",
-                "{} / {sleep_count} uyku aralığı gösteriliyor.",
-                sleep_lines.len()
+                "Showing {0} of {1} sleep intervals.",
+                sleep_lines.len(),
+                sleep_count
             )));
         }
     }
     if !stress_scores.is_empty() {
-        let heading = text(tr!(
-            "Stress readings from the band",
-            "Bileklikten alınan stres ölçümleri"
-        ));
+        let heading = text(tr!("Stress readings from the band"));
         heading.add_css_class("title-3");
         ui.health.append(&heading);
         let min = stress_scores.iter().copied().min().unwrap_or(0);
         let max = stress_scores.iter().copied().max().unwrap_or(0);
         let avg = stress_scores.iter().sum::<u32>() / stress_scores.len() as u32;
         ui.health.append(&text(&tr_format!(
-            "{} readings · Average {avg} · Low {min} · High {max}",
-            "{} ölçüm · Ortalama {avg} · En düşük {min} · En yüksek {max}",
-            stress_scores.len()
+            "{0} readings · Average {1} · Low {2} · High {3}",
+            stress_scores.len(),
+            avg,
+            min,
+            max
         )));
         details(
             &ui.health,
-            tr!("Show stress readings", "Stres ölçümlerini göster"),
+            tr!("Show stress readings"),
             &stress_lines.join("\n"),
         );
     }
     if emotion_total > 0 {
-        let heading = text(tr!(
-            "Emotion readings from the band",
-            "Bileklikten alınan duygu durumu ölçümleri"
-        ));
+        let heading = text(tr!("Emotion readings from the band"));
         heading.add_css_class("title-3");
         ui.health.append(&heading);
         let mut parts = Vec::new();
         if emotion_counts[3] > 0 {
-            parts.push(tr_format!("Pleasant {}", "Olumlu {}", emotion_counts[3]));
+            parts.push(tr_format!("Pleasant {0}", emotion_counts[3]));
         }
         if emotion_counts[2] > 0 {
-            parts.push(tr_format!("Calm {}", "Sakin {}", emotion_counts[2]));
+            parts.push(tr_format!("Calm {0}", emotion_counts[2]));
         }
         if emotion_counts[1] > 0 {
-            parts.push(tr_format!("Unpleasant {}", "Olumsuz {}", emotion_counts[1]));
+            parts.push(tr_format!("Unpleasant {0}", emotion_counts[1]));
         }
         if emotion_counts[0] > 0 {
-            parts.push(tr_format!("Other {}", "Diğer {}", emotion_counts[0]));
+            parts.push(tr_format!("Other {0}", emotion_counts[0]));
         }
         ui.health.append(&text(&tr_format!(
-            "{emotion_total} readings · {}",
-            "{emotion_total} ölçüm · {}",
+            "{0} readings · {1}",
+            emotion_total,
             parts.join(" · ")
         )));
         details(
             &ui.health,
-            tr!("Show emotion readings", "Duygu durumu ölçümlerini göster"),
+            tr!("Show emotion readings"),
             &emotion_lines.join("\n"),
         );
     }
@@ -5809,27 +5157,24 @@ fn populate(ui: &Ui, rows: Vec<archive::Record>, sessions: Vec<workout::Session>
             {
                 page.append(&design::empty_state(
                     ui,
-                    tr!(
-                        "No records in this date range.",
-                        "Bu tarih aralığında kayıt yok."
-                    ),
+                    tr!("No records in this date range."),
                 ));
             }
         } else if std::ptr::eq(page, &ui.health) {
             details(
                 page,
                 &tr_format!(
-                    "Measurement history · latest {} of {count}",
-                    "Ölçüm geçmişi · son {} / {count} kayıt",
-                    lines.len()
+                    "Measurement history · latest {0} of {1}",
+                    lines.len(),
+                    count
                 ),
                 &lines.join("\n"),
             );
         } else {
             let count_label = text(&tr_format!(
-                "Showing {} of {count} workouts",
-                "{} / {count} antrenman gösteriliyor",
-                lines.len()
+                "Showing {0} of {1} workouts",
+                lines.len(),
+                count
             ));
             count_label.add_css_class("dim-label");
             page.append(&count_label);
@@ -5884,16 +5229,7 @@ mod tests {
         o.uv_index = Some(0);
         let fields = weather_fields(&o);
         let values: Vec<_> = fields.iter().map(|(_, v)| v.as_str()).collect();
-        assert_eq!(
-            values,
-            [
-                "-4–2 °C",
-                "0 °C",
-                tr!("80%", "%80"),
-                tr!("0 km/h", "0 km/sa"),
-                "0"
-            ]
-        );
+        assert_eq!(values, ["-4–2 °C", "0 °C", tr!("80%"), tr!("0 km/h"), "0"]);
     }
 
     #[test]

@@ -32,6 +32,7 @@ with zipfile.ZipFile(ipa) as archive:
         and info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconFiles"]
         and any(name.startswith(prefix + "AppIcon") and name.endswith(".png") for name in names)
         and (prefix + "Assets.car" in names or prefix + "BandDevice.png" in names)
+        and all(prefix + f"locales/{p.name}" in names for p in sorted(Path("locales").glob("*.json")))
     ):
         raise SystemExit("Missing resources or inconsistent iPhone build metadata")
 print(f"Validated {ipa.name}")

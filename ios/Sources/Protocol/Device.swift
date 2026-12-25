@@ -21,24 +21,22 @@ struct FacesScreen: View {
         OperationStatus(band: band, scope: .faces)
         PhotosPicker(selection: $pickedPhoto, matching: .images) {
           HStack {
-            Label(label("Choose photo…", "Fotoğraf seç…"), systemImage: "photo.on.rectangle")
+            Label(label("Choose photo…"), systemImage: "photo.on.rectangle")
             Spacer()
             if loadingPhoto { ProgressView() }
           }
         }.disabled(loadingPhoto || band.working)
         if !photoError.isEmpty { Text(photoError).foregroundStyle(.secondary) }
       } header: {
-        Text(label("Gallery wallpaper", "Galeri duvar kağıdı"))
+        Text(label("Gallery wallpaper"))
       } footer: {
         Text(
-          label(
-            "Replace the built-in Gallery watch face with your own photo (194 × 368).",
-            "Bileklikteki yerleşik Galeri kadranını kendi fotoğrafınla değiştir (194 × 368)."))
+          label("Replace the built-in Gallery watch face with your own photo (194 × 368)."))
       }
       Section {
-        Button(label("Read watch faces", "Kadranları oku")) { band.readFaces() }.disabled(
+        Button(label("Read watch faces")) { band.readFaces() }.disabled(
           !band.canSync)
-        Button(label("Choose .hwt", ".hwt seç")) { choose = true }.disabled(reading || band.working)
+        Button(label("Choose .hwt")) { choose = true }.disabled(reading || band.working)
         if !error.isEmpty { Text(error) }
         if let package {
           if let bytes = package.cover,
@@ -53,51 +51,47 @@ struct FacesScreen: View {
             Image(decorative: image, scale: 2)
           }
           Text(package.title + " · \(package.data.count) B")
-          Button(label("Install and activate", "Yükle ve etkinleştir")) { confirm = true }
+          Button(label("Install and activate")) { confirm = true }
             .disabled(!band.canSync)
             .confirmationDialog(
-              label(
-                "Install this face on your band? Keep the app open.",
-                "Bu kadran bilekliğe kurulsun mu? Uygulamayı açık tut."),
+              label("Install this face on your band? Keep the app open."),
               isPresented: $confirm, titleVisibility: .visible
             ) {
-              Button(label("Install", "Yükle")) {
+              Button(label("Install")) {
                 band.run(context: .faces) { job in
                   try await job.install(package)
-                  return label("Installed and active", "Yüklendi ve etkin")
+                  return label("Installed and active")
                 }
               }
             }
         }
       } footer: {
         Text(
-          label(
-            "Use only trusted Band 10 packages (194 × 368).",
-            "Yalnızca güvendiğin Band 10 paketlerini kullan (194 × 368)."))
+          label("Use only trusted Band 10 packages (194 × 368)."))
       }
       ForEach(band.faces) { face in
         VStack(alignment: .leading) {
           Text(face.displayName)
-          Text(face.factory ? label("Factory", "Fabrika") : label("Custom", "Özel")).font(.caption)
+          Text(face.factory ? label("Factory") : label("Custom")).font(.caption)
           if face.current {
-            Label(label("Active", "Etkin"), systemImage: "checkmark.circle.fill")
+            Label(label("Active"), systemImage: "checkmark.circle.fill")
           } else {
-            Button(label("Activate", "Etkinleştir")) { band.readFaces(activate: face) }
+            Button(label("Activate")) { band.readFaces(activate: face) }
             if !face.factory {
-              Button(label("Delete", "Sil"), role: .destructive) { deleting = face }
+              Button(label("Delete"), role: .destructive) { deleting = face }
             }
           }
         }.buttonStyle(.borderless).disabled(!band.canSync)
       }
-    }.navigationTitle(label("Watch faces", "Kadranlar"))
+    }.navigationTitle(label("Watch faces"))
       .task { await band.openInventory(.faces) }
       .alert(item: $deleting) { face in
         Alert(
-          title: Text(label("Delete watch face?", "Kadran silinsin mi?")), message: Text(face.displayName),
-          primaryButton: .destructive(Text(label("Delete", "Sil"))) {
+          title: Text(label("Delete watch face?")), message: Text(face.displayName),
+          primaryButton: .destructive(Text(label("Delete"))) {
             band.readFaces(activate: face, delete: true)
           },
-          secondaryButton: .cancel(Text(label("Cancel", "Vazgeç"))))
+          secondaryButton: .cancel(Text(label("Cancel"))))
       }
       .fileImporter(isPresented: $choose, allowedContentTypes: [.data]) { result in
         guard case .success(let url) = result else { return }
@@ -119,7 +113,7 @@ struct FacesScreen: View {
               return try WatchPackage(bytes)
             }.value
           } catch {
-            self.error = label("Invalid or incompatible .hwt", "Geçersiz veya uyumsuz .hwt")
+            self.error = label("Invalid or incompatible .hwt")
           }
         }
       }
@@ -136,12 +130,12 @@ struct FacesScreen: View {
             guard let data = try await item.loadTransferable(type: Data.self) else {
               throw BandError.packet
             }
-            let title = label("Adjust photo", "Fotoğrafı ayarla")
+            let title = label("Adjust photo")
             editingPhoto = try await Task.detached {
               try GallerySourceImage(data: data, title: title)
             }.value
           } catch {
-            photoError = label("Could not load photo.", "Fotoğraf açılamadı.")
+            photoError = label("Could not load photo.")
           }
         }
       }
@@ -150,7 +144,7 @@ struct FacesScreen: View {
           editingPhoto = nil
           band.run(context: .faces) { job in
             try await job.installGallery(photo)
-            return label("Wallpaper uploaded", "Duvar kağıdı yüklendi")
+            return label("Wallpaper uploaded")
           }
         }
       }
@@ -233,20 +227,18 @@ private struct GalleryCropSheet: View {
         .frame(maxHeight: 380)
 
         HStack(spacing: 12) {
-          Text(label("Zoom", "Yakınlaştır"))
+          Text(label("Zoom"))
             .font(.subheadline)
             .foregroundStyle(.secondary)
           Slider(value: $crop.zoom, in: 1.0...4.0, step: 0.02)
-          Button(label("Center", "Ortala")) {
+          Button(label("Center")) {
             crop = GalleryCrop()
           }
           .buttonStyle(.bordered)
         }
 
         Text(
-          label(
-            "194 × 368 · Drag to pan, pinch or slide to zoom.",
-            "194 × 368 · Sürükleyerek kaydır, kıstırarak veya çubukla yakınlaştır.")
+          label("194 × 368 · Drag to pan, pinch or slide to zoom.")
         )
         .font(.footnote)
         .foregroundStyle(.secondary)
@@ -256,9 +248,7 @@ private struct GalleryCropSheet: View {
           Text(error).font(.footnote).foregroundStyle(.red)
         } else if !band.canSync {
           Text(
-            label(
-              "Connect to your band to upload.",
-              "Yüklemek için bilekliğe bağlan.")
+            label("Connect to your band to upload.")
           )
           .font(.footnote)
           .foregroundStyle(.secondary)
@@ -276,13 +266,13 @@ private struct GalleryCropSheet: View {
               }.value
               onUpload(rendered)
             } catch {
-              self.error = label("Could not prepare photo.", "Fotoğraf hazırlanamadı.")
+              self.error = label("Could not prepare photo.")
             }
           }
         } label: {
           HStack {
             if preparing { ProgressView().tint(.white) }
-            Text(label("Upload wallpaper", "Duvar kağıdını yükle"))
+            Text(label("Upload wallpaper"))
               .frame(maxWidth: .infinity)
           }
           .padding(.vertical, 6)
@@ -295,7 +285,7 @@ private struct GalleryCropSheet: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button(label("Cancel", "Vazgeç")) { dismiss() }
+          Button(label("Cancel")) { dismiss() }
         }
       }
     }
@@ -305,8 +295,8 @@ private struct GalleryCropSheet: View {
 extension Zones {
   static var names: [String] {
     [
-      label("Warm-up", "Isınma"), label("Fat burning", "Yağ Yakma"), label("Aerobic", "Aerobik"),
-      label("Anaerobic", "Anaerobik"), label("Extreme", "Ekstrem"),
+      label("Warm-up"), label("Fat burning"), label("Aerobic"),
+      label("Anaerobic"), label("Extreme"),
     ]
   }
 }
@@ -330,7 +320,7 @@ struct ZonesScreen: View {
     Form {
       OperationStatus(band: band, scope: .zones)
       Section {
-        Toggle(label("Edit manually", "Elle düzenle"), isOn: $custom)
+        Toggle(label("Edit manually"), isOn: $custom)
           .onChange(of: custom) { enabled in
             if !enabled {
               zones = Zones.forAge(Zones.ageFromProfile(for: profileID) ?? 30)
@@ -340,22 +330,19 @@ struct ZonesScreen: View {
             }
           }
       } footer: {
-        Text(label(
-          "By default, zones are calculated from your profile age and sent automatically on every sync. Enable manual editing to customize thresholds.",
-          "Varsayılan olarak bölgeler profil yaşına göre hesaplanır ve her eşitlemede otomatik gönderilir. Sınırları değiştirmek için elle düzenlemeyi aç."
-        ))
+        Text(label("By default, zones are calculated from your profile age and sent automatically on every sync. Enable manual editing to customize thresholds."))
       }
       if custom {
-        Section(label("High heart rate warning", "Yüksek nabız uyarısı")) {
-          Toggle(label("Warning enabled", "Uyarı açık"), isOn: $zones.warning)
+        Section(label("High heart rate warning")) {
+          Toggle(label("Warning enabled"), isOn: $zones.warning)
           Stepper(
-            label("Threshold", "Eşik") + " · \(zones.threshold) bpm",
+            label("Threshold") + " · \(zones.threshold) bpm",
             value: $zones.threshold, in: 100...220
           ).disabled(!zones.warning)
         }
-        Section(label("Workout zones", "Antrenman bölgeleri")) {
+        Section(label("Workout zones")) {
           ForEach(0..<6, id: \.self) { i in
-            let title = i == 5 ? label("Maximum", "Maksimum") : Zones.names[i]
+            let title = i == 5 ? label("Maximum") : Zones.names[i]
             Stepper(value: $zones.limits[i], in: 40...220) {
               VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -364,43 +351,42 @@ struct ZonesScreen: View {
             }
           }
           if !zones.valid {
-            Text(label("Values must increase in order (40 ≤ Z1 < Z2 < Z3 < Z4 < Z5 < Max ≤ 220).",
-                       "Değerler artan sırada olmalı (40 ≤ B1 < B2 < B3 < B4 < B5 < Maks ≤ 220)."))
+            Text(label("Values must increase in order (40 ≤ Z1 < Z2 < Z3 < Z4 < Z5 < Max ≤ 220)."))
               .font(.footnote).foregroundStyle(.red)
           }
         }
         Section {
-          Button(label("Calculate from profile age", "Profil yaşına göre hesapla")) {
+          Button(label("Calculate from profile age")) {
             zones = Zones.forAge(Zones.ageFromProfile(for: profileID) ?? 30)
           }
-          Button(label("Send to band", "Bilekliğe gönder")) { confirm = true }
+          Button(label("Send to band")) { confirm = true }
             .disabled(!band.canSync || !zones.valid)
             .confirmationDialog(
-              label("Send heart rate zones to the band?", "Nabız bölgeleri bilekliğe gönderilsin mi?"),
+              label("Send heart rate zones to the band?"),
               isPresented: $confirm, titleVisibility: .visible
             ) {
-              Button(label("Send", "Gönder")) { band.applyZones(zones, custom: true) }
+              Button(label("Send")) { band.applyZones(zones, custom: true) }
             }
         }
       } else {
-        Section(label("Automatic zones", "Otomatik bölgeler")) {
+        Section(label("Automatic zones")) {
           LabeledContent(
-            label("High heart rate warning", "Yüksek nabız uyarısı"),
+            label("High heart rate warning"),
             value: "\(zones.threshold) bpm")
           ForEach(0..<6, id: \.self) { i in
             LabeledContent(
-              i == 5 ? label("Maximum", "Maksimum") : Zones.names[i],
+              i == 5 ? label("Maximum") : Zones.names[i],
               value: zoneRange(i))
           }
         }
         Section {
-          Button(label("Send to band now", "Şimdi bilekliğe gönder")) {
+          Button(label("Send to band now")) {
             band.applyZones(zones, custom: false)
           }.disabled(!band.canSync || !zones.valid)
         }
       }
     }
-    .navigationTitle(label("Heart rate zones", "Nabız bölgeleri"))
+    .navigationTitle(label("Heart rate zones"))
     .task(id: profileID) {
       custom = Zones.isCustom(for: profileID)
       zones = Zones.effective(for: profileID)
@@ -419,51 +405,46 @@ struct DeviceBackupView: View {
       OperationStatus(band: band, scope: .backup)
       if !message.isEmpty { Text(message) }
       Section {
-        Button(label("Save band backup", "Bileklik yedeğini kaydet")) {
+        Button(label("Save band backup")) {
           if snapshot != nil { replace = true } else { capture() }
         }.disabled(!band.canSync)
           .confirmationDialog(
-            label("Replace saved backup?", "Kayıtlı yedek değiştirilsin mi?"),
+            label("Replace saved backup?"),
             isPresented: $replace, titleVisibility: .visible
           ) {
-            Button(label("Replace", "Değiştir"), role: .destructive) { capture() }
+            Button(label("Replace"), role: .destructive) { capture() }
           }
       } footer: {
         Text(
-          label(
-            "Stored in this iPhone’s Keychain for this band. Includes alarms, active face and confirmed preferences sent by this app. No pairing keys or personal profile.",
-            "Bu bileklik için iPhone Anahtarlığı’na kaydedilir. Alarmlar, etkin kadran ve bu uygulamadan gönderilip doğrulanan tercihler dahildir. Eşleşme anahtarı ve kişisel profil dahil değildir."
-          ))
+          label("Stored in this iPhone’s Keychain for this band. Includes alarms, active face and confirmed preferences sent by this app. No pairing keys or personal profile."))
       }
       if let snapshot {
         Text(snapshot.date.formatted())
-        LabeledContent(label("Alarms", "Alarmlar"), value: String(snapshot.alarms.count))
-        if let name = snapshot.face { LabeledContent(label("Watch face", "Kadran"), value: snapshot.faceTitle ?? name) }
+        LabeledContent(label("Alarms"), value: String(snapshot.alarms.count))
+        if let name = snapshot.face { LabeledContent(label("Watch face"), value: snapshot.faceTitle ?? name) }
         if let goal = snapshot.goal {
-          LabeledContent(label("Step goal", "Adım hedefi"), value: String(goal))
+          LabeledContent(label("Step goal"), value: String(goal))
         }
         if let zones = snapshot.zones {
           Text(zones.limits.map(String.init).joined(separator: " · ") + " bpm")
         }
         ForEach(BandSetting.all) { item in
           if let on = snapshot.switches[item.id] {
-            LabeledContent(item.title, value: on ? label("On", "Açık") : label("Off", "Kapalı"))
+            LabeledContent(item.title, value: on ? label("On") : label("Off"))
           }
         }
-        Button(label("Restore shown preferences", "Görünen tercihleri geri yükle")) {
+        Button(label("Restore shown preferences")) {
           restore = true
         }
         .disabled(!band.canSync)
         .confirmationDialog(
-          label(
-            "Apply settings and add missing alarms?",
-            "Ayarlar uygulansın ve eksik alarmlar eklensin mi?"), isPresented: $restore,
+          label("Apply settings and add missing alarms?"), isPresented: $restore,
           titleVisibility: .visible
         ) {
-          Button(label("Apply", "Uygula")) { apply(snapshot) }
+          Button(label("Apply")) { apply(snapshot) }
         }
       }
-    }.navigationTitle(label("Band backup", "Bileklik yedeği"))
+    }.navigationTitle(label("Band backup"))
       .task(id: band.preferenceID) {
         snapshot = nil
         guard let id = band.preferenceID else { return }
@@ -471,7 +452,7 @@ struct DeviceBackupView: View {
           if let data = try PrivateItem.read("band." + id) {
             snapshot = try JSONDecoder().decode(BandSnapshot.self, from: data)
           }
-        } catch { message = label("Backup unavailable", "Yedek açılamadı") }
+        } catch { message = label("Backup unavailable") }
       }
   }
 
@@ -494,7 +475,7 @@ struct DeviceBackupView: View {
         switches: switches, goal: defaults.object(forKey: "goal." + id) as? Int, zones: zones)
       try PrivateItem.save(JSONEncoder().encode(copy), account: "band." + id)
       snapshot = copy
-      return label("Backup saved", "Yedek kaydedildi")
+      return label("Backup saved")
     }
   }
 
@@ -509,7 +490,7 @@ struct DeviceBackupView: View {
           _ = try await job.ask(8, 1, BandAlarm.payload(updated))
           try await job.verifyAlarms(updated)
         }
-      } catch { failed.append(label("Alarms", "Alarmlar")) }
+      } catch { failed.append(label("Alarms")) }
       for item in BandSetting.all {
         guard let on = snapshot.switches[item.id], item.service != 55, item.command != 12 else {
           continue
@@ -531,12 +512,12 @@ struct DeviceBackupView: View {
             throw BandError.packet
           }
           UserDefaults.standard.set(n, forKey: "goal")
-        } catch { failed.append(label("Goal", "Hedef")) }
+        } catch { failed.append(label("Goal")) }
       }
       if let zones = snapshot.zones {
         do {
           try await band.sendZones(zones, using: job, id: band.preferenceID, custom: true)
-        } catch { failed.append(label("Zones", "Bölgeler")) }
+        } catch { failed.append(label("Zones")) }
       }
       if let name = snapshot.face {
         do {
@@ -549,11 +530,11 @@ struct DeviceBackupView: View {
               throw BandError.packet
             }
           }
-        } catch { failed.append(label("Watch face", "Kadran")) }
+        } catch { failed.append(label("Watch face")) }
       }
       return failed.isEmpty
-        ? label("Restored", "Geri yüklendi")
-        : label("Not confirmed", "Doğrulanamadı") + " · " + failed.joined(separator: ", ")
+        ? label("Restored")
+        : label("Not confirmed") + " · " + failed.joined(separator: ", ")
     }
   }
 }

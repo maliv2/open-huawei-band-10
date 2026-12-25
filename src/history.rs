@@ -20,13 +20,7 @@ pub fn asleep(row: &Record) -> bool {
 }
 
 pub fn stage_labels() -> [&'static str; 5] {
-    [
-        tr!("Light", "Hafif"),
-        tr!("Deep", "Derin"),
-        "REM",
-        tr!("Awake", "Uyanık"),
-        tr!("Nap", "Şekerleme"),
-    ]
+    [tr!("Light"), tr!("Deep"), "REM", tr!("Awake"), tr!("Nap")]
 }
 
 // Only change the display copy. Use the highest-priority active stage between
@@ -406,21 +400,16 @@ pub fn today(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> String {
             BAND_WORKOUT_KIND => workouts += 1,
             kind => {
                 let (order, name, unit) = match kind {
-                    "HKQuantityTypeIdentifierHeartRate" => {
-                        (1, tr!("Heart rate", "Nabız"), tr!("bpm", "atım/dk"))
+                    "HKQuantityTypeIdentifierHeartRate" => (1, tr!("Heart rate"), tr!("bpm")),
+                    "HKQuantityTypeIdentifierRestingHeartRate" => {
+                        (2, tr!("Resting heart rate"), tr!("bpm"))
                     }
-                    "HKQuantityTypeIdentifierRestingHeartRate" => (
-                        2,
-                        tr!("Resting heart rate", "Dinlenme nabzı"),
-                        tr!("bpm", "atım/dk"),
-                    ),
                     "HKQuantityTypeIdentifierOxygenSaturation" => (3, "SpO₂", "%"),
-                    BAND_STRESS_KIND => (4, tr!("Stress", "Stres"), tr!("points", "puan")),
+                    BAND_STRESS_KIND => (4, tr!("Stress"), tr!("points")),
                     BAND_EMOTION_KIND => {
                         latest.entry(5).or_insert_with(|| {
                             tr_format!(
-                                "Emotion · {} ({})",
-                                "Duygu durumu · {} ({})",
+                                "Emotion · {0} ({1})",
                                 emotion_label(&row.value),
                                 time.format("%H:%M")
                             )
@@ -440,51 +429,40 @@ pub fn today(rows: &[Record], day: NaiveDate, goal: Option<u32>) -> String {
     if let Some(n) = steps {
         lines.push(match goal.filter(|g| *g > 0) {
             Some(goal) => tr_format!(
-                "Steps · {n} / {goal} ({:.0}%)",
-                "Adım · {n} / {goal} (%{:.0})",
-                n as f64 * 100.0 / f64::from(goal)
+                "Steps · {0} / {1} ({2}%)",
+                n,
+                goal,
+                format!("{:.0}", n as f64 * 100.0 / f64::from(goal))
             ),
-            None => tr_format!("Steps · {n}", "Adım · {n}"),
+            None => tr_format!("Steps · {0}", n),
         });
     }
     if let Some(kcal) = calories.filter(|&c| c > 0.0) {
-        lines.push(tr_format!(
-            "Calories · {:.0} kcal",
-            "Kalori · {:.0} kcal",
-            kcal
-        ));
+        lines.push(tr_format!("Calories · {0} kcal", format!("{:.0}", kcal)));
     }
     if let Some(m) = distance_m.filter(|&d| d > 0.0) {
         if m >= 1000.0 {
             lines.push(
-                tr_format!("Distance · {:.2} km", "Mesafe · {:.2} km", m / 1000.0)
-                    .replace('.', tr!(".", ",")),
+                tr_format!("Distance · {0} km", format!("{:.2}", m / 1000.0))
+                    .replace('.', tr!(".")),
             );
         } else {
-            lines.push(tr_format!("Distance · {:.0} m", "Mesafe · {:.0} m", m));
+            lines.push(tr_format!("Distance · {0} m", format!("{:.0}", m)));
         }
     }
     lines.extend(latest.into_values());
     if sleep > 0 {
         lines.push(tr_format!(
-            "Sleep today · {} h {} min",
-            "Bugünkü uyku · {} sa {} dk",
+            "Sleep today · {0} h {1} min",
             sleep / 3600,
             sleep / 60 % 60
         ));
     }
     if workouts > 0 {
-        lines.push(tr_format!(
-            "Workouts · {workouts}",
-            "Antrenman · {workouts}"
-        ));
+        lines.push(tr_format!("Workouts · {0}", workouts));
     }
     if lines.is_empty() {
-        return tr!(
-            "No band readings for today.",
-            "Bugün için bileklik ölçümü yok."
-        )
-        .into();
+        return tr!("No band readings for today.").into();
     }
     lines.join("\n")
 }
@@ -703,15 +681,15 @@ mod tests {
             NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
             Some(1000),
         );
-        assert!(summary.contains(tr!("500 / 1000 (50%)", "500 / 1000 (%50)")));
+        assert!(summary.contains(tr!("500 / 1000 (50%)")));
         assert!(
-            summary.contains(tr!("Calories · 18 kcal", "Kalori · 18 kcal"))
-                || summary.contains(tr!("Calories · 19 kcal", "Kalori · 19 kcal"))
+            summary.contains(tr!("Calories · 18 kcal"))
+                || summary.contains(tr!("Calories · 19 kcal"))
         );
-        assert!(summary.contains(tr!("Distance · 1.25 km", "Mesafe · 1,25 km")));
-        assert!(summary.contains(tr!("70 bpm", "70 atım/dk")));
-        assert!(!summary.contains(tr!("80 bpm", "80 atım/dk")));
-        assert!(summary.contains(tr!("0 h 10 min", "0 sa 10 dk")));
+        assert!(summary.contains(tr!("Distance · 1.25 km")));
+        assert!(summary.contains(tr!("70 bpm")));
+        assert!(!summary.contains(tr!("80 bpm")));
+        assert!(summary.contains(tr!("0 h 10 min")));
 
         let structured = today_summary(
             &rows,

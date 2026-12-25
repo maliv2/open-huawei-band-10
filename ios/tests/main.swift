@@ -1429,3 +1429,29 @@ do {
   check((try? SampleArchiveCodec.decode(compact.dropLast())) == nil)
   print("Sample archive codec checks passed (JSON \(jsonBytes) B -> compact \(compact.count) B)")
 }
+
+do {
+  let expected: [(String, String)] = [
+    ("en", "ltr"), ("tr", "ltr"), ("de", "ltr"), ("es", "ltr"), ("fr", "ltr"), ("it", "ltr"),
+    ("pt", "ltr"), ("ru", "ltr"), ("zh", "ltr"), ("ja", "ltr"), ("ko", "ltr"), ("ar", "rtl"),
+  ]
+  let langs = Localization.availableLanguages
+  let prev = UserDefaults.standard.string(forKey: "language")
+  defer {
+    if let prev { UserDefaults.standard.set(prev, forKey: "language") }
+    else { UserDefaults.standard.removeObject(forKey: "language") }
+  }
+  for (code, dir) in expected {
+    let info = langs.first { $0.code == code }
+    check(info != nil)
+    check(info?.direction == dir)
+    UserDefaults.standard.set(code, forKey: "language")
+    check(Localization.currentCode == code)
+    check(!label("Today").isEmpty)
+    check(!label("theme.Light").isEmpty)
+    let formatted = label("No reply on port {0}. Check Local Network permission and the PC session.", 53317)
+    check(formatted.contains("53317"))
+    check(!formatted.contains("{0}"))
+  }
+  print("Shared locales checks passed (\(langs.count) languages)")
+}

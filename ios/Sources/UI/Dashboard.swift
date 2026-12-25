@@ -5,27 +5,27 @@ import SwiftUI
 extension Metric {
   var title: String {
     switch self {
-    case .emotion: return label("Emotions", "Duygular")
-    case .resting: return label("Resting heart rate", "Dinlenme nabzı")
-    case .sleepHeart: return label("Sleep heart rate", "Uykuda nabız")
-    case .sleepOxygen: return label("Sleep SpO₂", "Uykuda SpO₂")
-    case .latency: return label("Sleep latency · raw", "Uykuya dalma · ham")
-    case .hrvMin: return label("HRV baseline min", "HRV referans alt sınırı")
-    case .hrvMax: return label("HRV baseline max", "HRV referans üst sınırı")
-    case .hrvChange: return label("HRV change · raw", "HRV değişimi · ham")
-    case .steps: return label("Steps", "Adım")
-    case .energy: return label("Active calories", "Aktif kalori")
-    case .distance: return label("Distance", "Mesafe")
-    case .pulse: return label("Heart rate", "Nabız")
-    case .oxygen: return label("Blood oxygen", "Kan oksijeni")
-    case .sleep, .stages: return label("Sleep", "Uyku")
-    case .stress: return label("Stress", "Stres")
-    case .score: return label("Sleep score", "Uyku puanı")
+    case .emotion: return label("Emotions")
+    case .resting: return label("Resting heart rate")
+    case .sleepHeart: return label("Sleep heart rate")
+    case .sleepOxygen: return label("Sleep SpO₂")
+    case .latency: return label("Sleep latency · raw")
+    case .hrvMin: return label("HRV baseline min")
+    case .hrvMax: return label("HRV baseline max")
+    case .hrvChange: return label("HRV change · raw")
+    case .steps: return label("Steps")
+    case .energy: return label("Active calories")
+    case .distance: return label("Distance")
+    case .pulse: return label("Heart rate")
+    case .oxygen: return label("Blood oxygen")
+    case .sleep, .stages: return label("Sleep")
+    case .stress: return label("Stress")
+    case .score: return label("Sleep score")
     case .hrv: return "HRV"
-    case .breathing: return label("Breathing rate", "Solunum hızı")
-    case .efficiency: return label("Sleep efficiency", "Uyku verimliliği")
-    case .wakes: return label("Wake count", "Uyanma sayısı")
-    case .workout: return label("Workouts", "Antrenmanlar")
+    case .breathing: return label("Breathing rate")
+    case .efficiency: return label("Sleep efficiency")
+    case .wakes: return label("Wake count")
+    case .workout: return label("Workouts")
     }
   }
   var color: Color {
@@ -55,8 +55,8 @@ extension Metric {
     switch self {
     case .emotion:
       return [
-        1: label("Unpleasant", "Olumsuz"), 2: label("Calm", "Sakin"),
-        3: label("Pleasant", "Olumlu"),
+        1: label("Unpleasant"), 2: label("Calm"),
+        3: label("Pleasant"),
       ][n] ?? "#\(n)"
     case .pulse, .resting, .sleepHeart: return "\(n) bpm"
     case .energy: return String(format: "%.1f kcal", Double(n) / 1000)
@@ -80,7 +80,7 @@ extension Metric {
     if self == .workout { return String(data.count) }
     let result = display(cumulative ? data.reduce(0) { $0 + $1.value } : last.value)
     return data.contains(where: { $0.estimated == true })
-      ? label("Estimated ", "Tahmini ") + result : result
+      ? label("Estimated ") + result : result
   }
 }
 
@@ -164,7 +164,7 @@ struct Today: View {
                 Text("Huawei Band 10").bold()
                 Text(
                   band.confirmed
-                    ? label("Connected", "Bağlı") : label("Band settings", "Bileklik ayarları")
+                    ? label("Connected") : label("Band settings")
                 ).font(.caption)
               }
               Spacer()
@@ -178,7 +178,7 @@ struct Today: View {
             NavigationLink {
               ProfileScreen(band: band)
             } label: {
-              Label(label("Check your profile for calorie estimates", "Kalori hesabı için profilini kontrol et"),
+              Label(label("Check your profile for calorie estimates"),
                     systemImage: "person.crop.circle")
             }
           }
@@ -189,7 +189,7 @@ struct Today: View {
                   ProgressView()
                   Text(band.progress)
                   Spacer()
-                  Button(label("Stop", "Durdur")) { band.interrupt() }
+                  Button(label("Stop")) { band.interrupt() }
                 }
               } else {
                 Text(band.progress).font(.headline)
@@ -198,13 +198,11 @@ struct Today: View {
             }
           }
           if archive.error {
-            Text(label("Archive unavailable", "Arşiv açılamadı")).foregroundStyle(.red)
+            Text(label("Archive unavailable")).foregroundStyle(.red)
           }
           if rows.isEmpty {
             Text(
-              label(
-                "Connect your band and sync to see today’s readings.",
-                "Bugünün ölçümleri için bilekliği bağlayıp eşitle.")
+              label("Connect your band and sync to see today’s readings.")
             ).foregroundStyle(.secondary)
           }
           LazyVGrid(columns: [GridItem(.adaptive(minimum: 145))], spacing: 10) {
@@ -232,7 +230,7 @@ struct Today: View {
                   ).minimumScaleFactor(0.65).lineLimit(1)
                   if let previous {
                     Text(
-                      label("Last", "Son") + " · "
+                      label("Last") + " · "
                         + previous.date.formatted(date: .abbreviated, time: .shortened)
                     )
                     .font(.caption2).foregroundStyle(.secondary)
@@ -257,8 +255,8 @@ struct Today: View {
                     }.padding(.leading, 6).buttonStyle(.plain).disabled(!band.canSync)
                       .accessibilityLabel(
                         kind == .pulse
-                          ? label("Measure heart rate", "Nabız ölç")
-                          : label("Estimate stress", "Stres ölç"))
+                          ? label("Measure heart rate")
+                          : label("Estimate stress"))
                   }
                 }
             }
@@ -278,24 +276,22 @@ struct Today: View {
           }.buttonStyle(.plain)
           let steps = rows.filter { $0.kind == .steps }.reduce(0) { $0 + $1.value }
           ProgressView(value: Double(min(goal, steps)), total: Double(goal)) {
-            Text(label("Step goal", "Adım hedefi") + " · \(steps) / \(goal)")
+            Text(label("Step goal") + " · \(steps) / \(goal)")
           }.tint(.teal)
           SleepChart(rows: Metric.sleep.subset(rows), summaries: rows)
           if Metric.sleep.subset(rows).isEmpty {
             Text(
-              label(
-                "No recognized sleep stages. Sync your band for the nightly report.",
-                "Tanınan uyku evresi yok. Gece raporu için bilekliği eşitle.")
+              label("No recognized sleep stages. Sync your band for the nightly report.")
             ).font(.footnote).foregroundStyle(.secondary)
           }
         }.padding()
       }.refreshable { await band.refresh() }.background(Color(uiColor: .systemGroupedBackground))
-    }.navigationTitle(label("Today", "Bugün"))
+    }.navigationTitle(label("Today"))
       .toolbar {
         Button {
           settings = true
         } label: {
-          Label(label("Settings", "Ayarlar"), systemImage: "gearshape")
+          Label(label("Settings"), systemImage: "gearshape")
         }
       }
       .sheet(isPresented: $settings) { Preferences() }
@@ -320,24 +316,25 @@ struct Preferences: View {
   var body: some View {
     NavigationStack {
       Form {
-        Picker(label("Language", "Dil"), selection: $language) {
-          Text(label("System", "Sistem")).tag("system")
-          Text("Türkçe").tag("tr")
-          Text("English").tag("en")
+        Picker(label("Language"), selection: $language) {
+          Text(label("System")).tag("system")
+          ForEach(Localization.availableLanguages) { lang in
+            Text(lang.name).tag(lang.code)
+          }
         }
-        Picker(label("Theme", "Tema"), selection: $theme) {
-          Text(label("System", "Sistem")).tag("system")
-          Text(label("Light", "Açık")).tag("light")
-          Text(label("Dark", "Koyu")).tag("dark")
+        Picker(label("Theme"), selection: $theme) {
+          Text(label("System")).tag("system")
+          Text(label("theme.Light")).tag("light")
+          Text(label("Dark")).tag("dark")
         }
         Stepper(
-          label("Step goal", "Adım hedefi") + " · \(goal)", value: $goal, in: 500...50000, step: 500
+          label("Step goal") + " · \(goal)", value: $goal, in: 500...50000, step: 500
         )
-        LabeledContent(label("Automatic sync", "Otomatik eşitleme"),
-                       value: label("Every 15 min", "15 dakikada bir"))
+        LabeledContent(label("Automatic sync"),
+                       value: label("Every 15 min"))
         RoutePreferences()
-      }.navigationTitle(label("Settings", "Ayarlar")).toolbar {
-        Button(label("Done", "Bitti")) { dismiss() }
+      }.navigationTitle(label("Settings")).toolbar {
+        Button(label("Done")) { dismiss() }
       }
     }
   }
@@ -346,11 +343,11 @@ struct Preferences: View {
 extension Sample {
   var stage: String {
     switch (kind, value) {
-    case (.sleep, 6), (.stages, 1): return label("Light", "Hafif")
-    case (.sleep, 7), (.stages, 3): return label("Deep", "Derin")
+    case (.sleep, 6), (.stages, 1): return label("Light")
+    case (.sleep, 7), (.stages, 3): return label("Deep")
     case (.stages, 2): return "REM"
-    case (.stages, 4): return label("Awake", "Uyanık")
-    case (.stages, 5): return imported ? label("Asleep", "Uykuda") : label("Nap", "Şekerleme")
+    case (.stages, 4): return label("Awake")
+    case (.stages, 5): return imported ? label("Asleep") : label("Nap")
     default: return "#\(value)"
     }
   }
@@ -380,15 +377,15 @@ extension Sample {
   }
   var workoutName: String {
     [
-      1: label("Outdoor run", "Açık alan koşusu"), 2: label("Walk", "Yürüyüş"),
-      3: label("Cycling", "Bisiklet"),
-      4: label("Treadmill", "Koşu bandı"), 5: label("Indoor cycling", "İç mekan bisikleti"),
-      6: label("Pool swim", "Havuz yüzmesi"), 7: label("Open water", "Açık su"),
-      11: label("Hike", "Doğa yürüyüşü"),
-      16: label("Free training", "Serbest antrenman"), 20: label("Elliptical", "Eliptik"),
-      21: label("Rowing", "Kürek"),
+      1: label("Outdoor run"), 2: label("Walk"),
+      3: label("Cycling"),
+      4: label("Treadmill"), 5: label("Indoor cycling"),
+      6: label("Pool swim"), 7: label("Open water"),
+      11: label("Hike"),
+      16: label("Free training"), 20: label("Elliptical"),
+      21: label("Rowing"),
     ][value]
-      ?? label("Workout", "Antrenman")
+      ?? label("Workout")
   }
 }
 
@@ -398,14 +395,14 @@ struct SleepChart: View {
   @State private var focus: Date?
   private var stages: [String] {
     [
-      label("Awake", "Uyanık"), "REM", label("Light", "Hafif"), label("Deep", "Derin"),
-      label("Nap", "Şekerleme"), label("Asleep", "Uykuda"),
+      label("Awake"), "REM", label("Light"), label("Deep"),
+      label("Nap"), label("Asleep"),
     ].filter { stage in rows.contains { $0.stage == stage } }
   }
   var body: some View {
     if !rows.isEmpty {
       HStack {
-        Text(label("Sleep stages", "Uyku evreleri")).font(.headline)
+        Text(label("Sleep stages")).font(.headline)
         Spacer()
         Button {
           var lines = [Metric.sleep.title + " · " + Metric.sleep.summary(rows)]
@@ -417,7 +414,7 @@ struct SleepChart: View {
             [["public.utf8-plain-text": lines.joined(separator: "\n")]],
             options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
         } label: {
-          Label(label("Copy sleep summary", "Uyku özetini kopyala"), systemImage: "doc.on.doc")
+          Label(label("Copy sleep summary"), systemImage: "doc.on.doc")
             .labelStyle(.iconOnly)
         }
       }
@@ -465,14 +462,14 @@ struct History: View {
       List {
         Section {
           SyncControls(band: band)
-          DatePicker(label("Date", "Tarih"), selection: $date, in: ...Date(), displayedComponents: .date)
+          DatePicker(label("Date"), selection: $date, in: ...Date(), displayedComponents: .date)
           if archive.displayRows.contains(where: { $0.imported }) {
-            Toggle(label("Apple Health import", "Apple Sağlık kayıtları"), isOn: $imported)
+            Toggle(label("Apple Health import"), isOn: $imported)
           }
         }
         let summaries = Metric.summaries.filter { available.contains($0) }
         if !summaries.isEmpty {
-          Section(label("Sleep and rest", "Uyku ve dinlenme")) {
+          Section(label("Sleep and rest")) {
             ForEach(summaries) { metric in
               NavigationLink {
                 Trends(archive: archive, metric: metric, imported: imported, date: date)
@@ -489,7 +486,7 @@ struct History: View {
         ForEach(Metric.charts.filter { available.contains($0) }) { metric in
           Section {
             DailyMetric(metric: metric, rows: rows)
-            NavigationLink(label("Trends", "Eğilimler")) {
+            NavigationLink(label("Trends")) {
               Trends(archive: archive, metric: metric, imported: imported, date: date)
             }.font(.subheadline)
           } header: {
@@ -501,7 +498,7 @@ struct History: View {
           }.id(metric)
         }
         if !missing.isEmpty {
-          Section(label("No readings on this date", "Bu tarihte kayıt yok")) {
+          Section(label("No readings on this date")) {
             ForEach(missing) { metric in
               NavigationLink {
                 Trends(archive: archive, metric: metric, imported: imported, date: date)
@@ -513,7 +510,7 @@ struct History: View {
         }
       }.onAppear { if let focus { proxy.scrollTo(focus, anchor: .top) } }
         .refreshable { await band.refresh() }
-        .navigationTitle(label("Health", "Sağlık"))
+        .navigationTitle(label("Health"))
     }
   }
 }
@@ -545,7 +542,7 @@ private struct ReadingSummary: View {
   let rows: [Sample]
   var body: some View {
     let values = rows.map(\.value)
-    LabeledContent(label("Min / Avg / Max", "En az / Ort. / En çok"),
+    LabeledContent(label("Min / Avg / Max"),
       value: "\(values.min() ?? 0) / \(values.reduce(0,+)/max(1,values.count)) / \(values.max() ?? 0)")
       .font(.subheadline.monospacedDigit())
   }
@@ -563,16 +560,15 @@ struct WorkoutList: View {
       Text(band.syncStatus).font(.caption).foregroundStyle(.secondary)
     }
     if recorder.running {
-      Label(label("Recording route", "Rota kaydediliyor"), systemImage: "location.fill")
+      Label(label("Recording route"), systemImage: "location.fill")
         .foregroundStyle(.teal)
     }
     if !recorder.error.isEmpty { Text(recorder.error).foregroundStyle(.red) }
     if workouts.isEmpty {
       VStack(spacing: 12) {
         Image(systemName: "figure.walk").font(.largeTitle).foregroundStyle(.teal)
-        Text(label("No workouts yet", "Henüz antrenman yok")).font(.headline)
-        Text(label("Finish a workout on your band, then pull down to sync.",
-                   "Bileklikte antrenmanı bitirdikten sonra eşitlemek için aşağı çek."))
+        Text(label("No workouts yet")).font(.headline)
+        Text(label("Finish a workout on your band, then pull down to sync."))
           .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
       }.padding(.vertical, 32).frame(maxWidth: .infinity)
     }
@@ -616,21 +612,21 @@ struct WorkoutDetail: View {
       Label(row.date.formatted(), systemImage: row.workoutIcon)
         .font(.headline).foregroundStyle(row.workoutColor)
       LabeledContent(
-        label("Duration", "Süre"),
+        label("Duration"),
         value: Duration.seconds(seconds).formatted(.time(pattern: .hourMinuteSecond)))
       if let m = d[7], m > 0 {
         LabeledContent(Metric.distance.title, value: Metric.distance.display(m))
         let pace = seconds * 1000 / m
         LabeledContent(
-          label("Pace", "Tempo"), value: String(format: "%d:%02d / km", pace / 60, pace % 60))
+          label("Pace"), value: String(format: "%d:%02d / km", pace / 60, pace % 60))
       }
-      if let kcal = d[6] { LabeledContent(row.estimated == true ? label("Estimated workout calories", "Tahmini antrenman kalorisi") : label("Workout calories", "Antrenman kalorisi"), value: "\(kcal) kcal") }
+      if let kcal = d[6] { LabeledContent(row.estimated == true ? label("Estimated workout calories") : label("Workout calories"), value: "\(kcal) kcal") }
       if let low = d[101], let high = d[102] {
         LabeledContent(Metric.pulse.title, value: "\(low)–\(high) bpm")
       }
-      if let load = d[13] { LabeledContent(label("Load", "Yük"), value: String(load)) }
+      if let load = d[13] { LabeledContent(label("Load"), value: String(load)) }
       if let recovery = d[17], recovery > 0 {
-        LabeledContent(label("Recovery", "Toparlanma"), value: "\(recovery) " + label("min", "dk"))
+        LabeledContent(label("Recovery"), value: "\(recovery) " + label("min"))
         TimelineView(.periodic(from: .now, by: 60)) { timer in
           let finish = Date(timeIntervalSince1970: Double(row.workoutWindow.upperBound + recovery * 60))
           ProgressView(
@@ -693,7 +689,7 @@ struct DeviceTools: View {
     Section {
       NavigationLink {
         DirectSection(band: band, recording: recording)
-          .navigationTitle(label("Connection", "Bağlantı"))
+          .navigationTitle(label("Connection"))
       } label: {
         HStack(spacing: 16) {
           BandArtwork()
@@ -703,8 +699,8 @@ struct DeviceTools: View {
               Circle().fill(band.confirmed ? Color.green : .orange).frame(width: 8, height: 8)
               Text(
                 band.confirmed
-                  ? label("Connected", "Bağlı")
-                  : band.busy ? label("Connecting…", "Bağlanıyor…") : label("Connect", "Bağlan")
+                  ? label("Connected")
+                  : band.busy ? label("Connecting…") : label("Connect")
               ).font(.subheadline)
             }
             if let n = band.battery {
@@ -718,9 +714,7 @@ struct DeviceTools: View {
       }
       if band.needsSetup || band.confirmPair || !band.devices.isEmpty {
         Text(
-          label(
-            "Open Connection above to finish setup.",
-            "Kurulumu tamamlamak için üstteki bağlantı kartını açın.")
+          label("Open Connection above to finish setup.")
         ).font(.footnote)
       }
     }.listRowBackground(
@@ -732,17 +726,17 @@ struct DeviceTools: View {
         Button {
           shortcuts.append(.weather)
         } label: {
-          tile(label("Weather", "Hava durumu"), "cloud.sun.fill", .cyan)
+          tile(label("Weather"), "cloud.sun.fill", .cyan)
         }
         Button {
           shortcuts.append(.faces)
         } label: {
-          tile(label("Watch faces", "Kadranlar"), "applewatch.watchface", .indigo)
+          tile(label("Watch faces"), "applewatch.watchface", .indigo)
         }
         Button {
           shortcuts.append(.alarms)
         } label: {
-          tile(label("Alarms", "Alarmlar"), "alarm.fill", .orange)
+          tile(label("Alarms"), "alarm.fill", .orange)
         }
       }.buttonStyle(.plain).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
@@ -753,51 +747,51 @@ struct DeviceTools: View {
       } label: {
         Label(
           band.locating
-            ? label("Stop", "Durdur") : label("Find my band · 5 s", "Bilekliği bul · 5 sn"),
+            ? label("Stop") : label("Find my band · 5 s"),
           systemImage: "dot.radiowaves.left.and.right")
       }.disabled(!band.canSync && !band.locating)
       if band.ringing {
-        Button(label("Silence iPhone", "iPhone’u sustur")) { band.phoneAlert(false, notifyBand: true) }
+        Button(label("Silence iPhone")) { band.phoneAlert(false, notifyBand: true) }
       }
       OperationStatus(band: band, scope: .find)
       if band.working && band.context == .sync { ProgressView(band.progress) }
     }
-    Section(label("Personalize", "Kişiselleştir")) {
+    Section(label("Personalize")) {
       NavigationLink {
         DisplayScreen(band: band)
       } label: {
-        item(label("Display and language", "Ekran ve dil"), "textformat.size", .blue)
+        item(label("Display and language"), "textformat.size", .blue)
       }
       NavigationLink {
         NotificationScreen(band: band)
       } label: {
-        item(label("Notifications", "Bildirimler"), "bell.fill", .red)
+        item(label("Notifications"), "bell.fill", .red)
       }
       NavigationLink {
         ProfileScreen(band: band)
       } label: {
-        item(label("Profile and goals", "Profil ve hedefler"), "person.fill", .teal)
+        item(label("Profile and goals"), "person.fill", .teal)
       }
       NavigationLink {
         ZonesScreen(band: band)
       } label: {
-        item(label("Heart rate zones", "Nabız bölgeleri"), "heart.fill", .pink)
+        item(label("Heart rate zones"), "heart.fill", .pink)
       }
     }
-    settings(label("Health monitoring", "Sağlık takibi"), health: true)
+    settings(label("Health monitoring"), health: true)
     MonitorAlertsSection(band: band)
-    settings(label("Daily use", "Günlük kullanım"), health: false)
+    settings(label("Daily use"), health: false)
     Section {
       Button {
         band.syncClock()
       } label: {
-        Label(label("Sync clock", "Saati eşitle"), systemImage: "clock.arrow.circlepath")
+        Label(label("Sync clock"), systemImage: "clock.arrow.circlepath")
       }.disabled(!band.canSync)
       OperationStatus(band: band, scope: .clock)
       NavigationLink {
         DeviceBackupView(band: band)
       } label: {
-        item(label("Band backup", "Bileklik yedeği"), "externaldrive.fill", .gray)
+        item(label("Band backup"), "externaldrive.fill", .gray)
       }
     }
   }
@@ -829,10 +823,7 @@ struct DeviceTools: View {
     } footer: {
       if health {
         Text(
-          label(
-            "Switches show this phone’s last selection. A dash means it hasn’t been set here.",
-            "Anahtarlar bu telefonun son seçimini gösterir. Çizgi, burada henüz seçim yapılmadığını belirtir."
-          ))
+          label("Switches show this phone’s last selection. A dash means it hasn’t been set here."))
       }
     }
   }
@@ -843,7 +834,7 @@ private struct MonitorAlertsSection: View {
 
   var body: some View {
     Section {
-      DisclosureGroup(label("Heart rate and SpO₂ alerts", "Nabız ve SpO₂ uyarıları")) {
+      DisclosureGroup(label("Heart rate and SpO₂ alerts")) {
         ForEach(MonitorAlert.allCases, id: \.rawValue) { alert in
           let selected = band.preferenceID.flatMap {
             UserDefaults.standard.object(forKey: "alert.\($0).\(alert.rawValue)") as? Int
@@ -873,10 +864,7 @@ private struct MonitorAlertsSection: View {
             Text(band.progress).font(.caption).foregroundStyle(.secondary)
           }
         }
-        Text(label(
-          "Defaults are shown for adults and haven’t been sent to the band. Enable automatic measurement above, then select a value to send it. This phone shows your last selection and can’t read back the band’s settings.",
-          "Yetişkinler için gösterilen varsayılanlar bilekliğe gönderilmedi. Önce yukarıdan otomatik ölçümü aç, sonra göndermek istediğin değeri seç. Bu telefon son seçimini gösterir, bileklikteki ayarları okuyamaz."
-        )).font(.footnote).foregroundStyle(.secondary)
+        Text(label("Defaults are shown for adults and haven’t been sent to the band. Enable automatic measurement above, then select a value to send it. This phone shows your last selection and can’t read back the band’s settings.")).font(.footnote).foregroundStyle(.secondary)
       }
     }
   }
@@ -894,13 +882,13 @@ private struct SettingToggle: View {
       HStack {
         if saved == nil && pending == nil {
           Menu {
-            Button(label("Enable", "Aç")) { band.apply(setting, on: true) }
-            Button(label("Disable", "Kapat")) { band.apply(setting, on: false) }
+            Button(label("Enable")) { band.apply(setting, on: true) }
+            Button(label("Disable")) { band.apply(setting, on: false) }
           } label: {
             Image(systemName: "minus.circle").foregroundStyle(.secondary).frame(
               width: 28, height: 32)
           }.buttonStyle(.borderless).accessibilityLabel(
-            label("Choose initial state", "İlk durumu seç"))
+            label("Choose initial state"))
         }
         Toggle(
           isOn: Binding(get: { pending ?? saved ?? false }, set: { band.apply(setting, on: $0) })
@@ -923,7 +911,7 @@ struct AlarmScreen: View {
   @State private var editing: BandAlarm?
   var body: some View {
     List {
-      Button(label("Read alarms", "Alarmları oku")) { band.changeAlarm() }
+      Button(label("Read alarms")) { band.changeAlarm() }
       OperationStatus(band: band, scope: .alarms)
       if let alarms = band.alarms {
         ForEach(alarms) { alarm in
@@ -935,9 +923,9 @@ struct AlarmScreen: View {
               systemImage: alarm.enabled ? "alarm.fill" : "alarm")
           }
         }
-        if alarms.count < 5 { Button(label("Add alarm", "Alarm ekle")) { editing = BandAlarm() } }
+        if alarms.count < 5 { Button(label("Add alarm")) { editing = BandAlarm() } }
       }
-    }.disabled(!band.canSync).navigationTitle(label("Alarms", "Alarmlar"))
+    }.disabled(!band.canSync).navigationTitle(label("Alarms"))
       .task { await band.openInventory(.alarms) }
       .sheet(item: $editing) { alarm in AlarmEditor(band: band, alarm: alarm) }
   }
@@ -951,10 +939,10 @@ struct AlarmEditor: View {
   var body: some View {
     NavigationStack {
       Form {
-        TextField(label("Name", "Ad"), text: $alarm.name)
-        Toggle(label("Enabled", "Etkin"), isOn: $alarm.enabled)
+        TextField(label("Name"), text: $alarm.name)
+        Toggle(label("Enabled"), isOn: $alarm.enabled)
         DatePicker(
-          label("Time", "Saat"),
+          label("Time"),
           selection: Binding(
             get: {
               Calendar.current.date(
@@ -964,7 +952,7 @@ struct AlarmEditor: View {
               alarm.hour = UInt8(Calendar.current.component(.hour, from: date))
               alarm.minute = UInt8(Calendar.current.component(.minute, from: date))
             }), displayedComponents: .hourAndMinute)
-        Section(label("Repeat · none for once", "Tekrar · tek sefer için boş bırak")) {
+        Section(label("Repeat · none for once")) {
           ForEach(0..<7, id: \.self) { i in
             let bit = UInt8(1 << i)
             Toggle(
@@ -976,18 +964,18 @@ struct AlarmEditor: View {
                 }))
           }
         }
-        Button(label("Save", "Kaydet")) {
+        Button(label("Save")) {
           band.changeAlarm(alarm)
           dismiss()
         }
         .disabled(alarm.name.utf8.count > 24 || !band.canSync)
         if alarm.id != 0 {
-          Button(label("Delete", "Sil"), role: .destructive) { deleting = true }
+          Button(label("Delete"), role: .destructive) { deleting = true }
             .disabled(!band.canSync)
             .confirmationDialog(
-              label("Delete alarm?", "Alarm silinsin mi?"), isPresented: $deleting
+              label("Delete alarm?"), isPresented: $deleting
             ) {
-              Button(label("Delete", "Sil"), role: .destructive) {
+              Button(label("Delete"), role: .destructive) {
                 band.changeAlarm(alarm, delete: true)
                 dismiss()
               }
@@ -1007,8 +995,8 @@ struct DisplayScreen: View {
   var body: some View {
     Form {
       OperationStatus(band: band, scope: .display)
-      Section(label("Band language", "Bileklik dili")) {
-        Picker(label("Language", "Dil"), selection: $language) {
+      Section(label("Band language")) {
+        Picker(label("Language"), selection: $language) {
           ForEach(
             [
               "tr-TR", "en-GB", "de-DE", "fr-FR", "es-ES", "it-IT", "pt-PT", "ru-RU", "ar-SA",
@@ -1018,19 +1006,19 @@ struct DisplayScreen: View {
             Text(Locale.current.localizedString(forIdentifier: code) ?? code).tag(code)
           }
         }
-        Toggle(label("Imperial units", "İngiliz ölçü birimleri"), isOn: $imperial)
-        Button(label("Apply language and units", "Dili ve birimleri uygula")) {
+        Toggle(label("Imperial units"), isOn: $imperial)
+        Button(label("Apply language and units")) {
           band.writeSetting(12, 1, Wire.tlv(1, Bytes(language.utf8)) + [2, 1, imperial ? 1 : 0])
         }
       }
       Section {
-        Picker(label("Date", "Tarih"), selection: $date) {
+        Picker(label("Date"), selection: $date) {
           Text("2026/12/15").tag(UInt8(1))
           Text("12/15/2026").tag(UInt8(2))
           Text("15/12/2026").tag(UInt8(3))
         }
-        Toggle(label("24-hour clock", "24 saat"), isOn: $hours)
-        Button(label("Apply date and time format", "Tarih ve saat biçimini uygula")) {
+        Toggle(label("24-hour clock"), isOn: $hours)
+        Button(label("Apply date and time format")) {
           band.writeSetting(1, 4, Wire.tlv(129, [2, 1, date, 3, 1, hours ? 2 : 1]))
         }
       }
@@ -1039,24 +1027,21 @@ struct DisplayScreen: View {
           let key = "leftWrist." + (band.preferenceID ?? "")
           let left = UserDefaults.standard.object(forKey: key) as? Bool
           Picker(
-            label("Wrist", "Takılan bilek"),
+            label("Wrist"),
             selection: Binding<Int>(
               get: { left.map { $0 ? 1 : 0 } ?? -1 },
               set: { value in if value >= 0 { band.writeSetting(1, 26, [1, 1, UInt8(value)]) } })
           ) {
-            if left == nil { Text(label("Choose", "Seç")).tag(-1) }
-            Text(label("Left wrist", "Sol bilek")).tag(1)
-            Text(label("Right wrist", "Sağ bilek")).tag(0)
+            if left == nil { Text(label("Choose")).tag(-1) }
+            Text(label("Left wrist")).tag(1)
+            Text(label("Right wrist")).tag(0)
           }
         } footer: {
           Text(
-            label(
-              "Wrist selection tells the band which arm you wear it on. The current setting cannot be read back.",
-              "Bu seçim bilekliğe hangi kolunuza taktığınızı bildirir. Mevcut ayar bileklikten okunamıyor."
-            ))
+            label("Wrist selection tells the band which arm you wear it on. The current setting cannot be read back."))
         }
       }
-    }.disabled(!band.canSync).navigationTitle(label("Display and language", "Ekran ve dil"))
+    }.disabled(!band.canSync).navigationTitle(label("Display and language"))
   }
 }
 
@@ -1069,12 +1054,11 @@ struct NotificationScreen: View {
       Section {
         SettingToggle(band: band, setting: .notifications)
       } footer: {
-        Text(label("This controls the band’s notification switch. App filters are unchanged.",
-                   "Bu anahtar bileklik bildirimlerini yönetir. Uygulama filtreleri değişmez."))
+        Text(label("This controls the band’s notification switch. App filters are unchanged."))
       }
-      TextField(label("Title", "Başlık"), text: $title)
-      TextField(label("Message", "Mesaj"), text: $message, axis: .vertical)
-      Button(label("Send to band", "Bilekliğe gönder")) {
+      TextField(label("Title"), text: $title)
+      TextField(label("Message"), text: $message, axis: .vertical)
+      Button(label("Send to band")) {
         band.writeSetting(
           2, 1, PhoneNotification.payload(title, message, id: .random(in: 1...65535)))
       }.disabled(
@@ -1082,11 +1066,9 @@ struct NotificationScreen: View {
           || message.utf8.count > 256)
       OperationStatus(band: band, scope: .notification)
       Text(
-        label(
-          "System notifications depend on iOS Bluetooth sharing and band support.",
-          "Sistem bildirimleri iOS Bluetooth paylaşımına ve bileklik desteğine bağlıdır.")
+        label("System notifications depend on iOS Bluetooth sharing and band support.")
       ).font(.footnote)
-    }.navigationTitle(label("Notifications", "Bildirimler"))
+    }.navigationTitle(label("Notifications"))
   }
 }
 
@@ -1109,17 +1091,16 @@ struct WeatherScreen: View {
   var body: some View {
     Form {
       Section {
-        Toggle(label("Weather reports", "Hava raporları"), isOn: Binding(
+        Toggle(label("Weather reports"), isOn: Binding(
           get: { band.weatherReports }, set: { band.setWeatherReports($0) }))
         if !band.weatherReports {
-          Text(label("Automatic weather updates and location checks for weather are off.",
-                     "Otomatik hava güncellemeleri ve hava için konum sorguları kapalı."))
+          Text(label("Automatic weather updates and location checks for weather are off."))
             .font(.footnote).foregroundStyle(.secondary)
         }
         OperationStatus(band: band, scope: .weather)
       }
       if band.weatherReports { weatherContent }
-    }.navigationTitle(label("Weather", "Hava durumu"))
+    }.navigationTitle(label("Weather"))
       .task {
         if band.weatherReports && !band.weatherBusy
           && (forecast?.fresh != true || forecast?.forecast.hourly.uv_index == nil) {
@@ -1130,16 +1111,16 @@ struct WeatherScreen: View {
       .toolbar {
         ToolbarItemGroup(placement: .keyboard) {
           Spacer()
-          Button(label("Done", "Bitti")) { typing = false }
+          Button(label("Done")) { typing = false }
         }
       }
   }
 
   @ViewBuilder private var weatherContent: some View {
     Section {
-      Picker(label("Weather location", "Hava durumu konumu"), selection: $fixed) {
-        Text(label("Automatic", "Otomatik")).tag(false)
-        Text(label("Fixed city", "Sabit şehir")).tag(true)
+      Picker(label("Weather location"), selection: $fixed) {
+        Text(label("Automatic")).tag(false)
+        Text(label("Fixed city")).tag(true)
       }.pickerStyle(.segmented)
         .onChange(of: fixed) { _ in
           typing = false
@@ -1148,10 +1129,10 @@ struct WeatherScreen: View {
         }
       if fixed {
         if let city = SavedWeather.chosen, forecast == nil { Text(city.title) }
-        TextField(label("City", "Şehir"), text: $query)
+        TextField(label("City"), text: $query)
           .focused($typing).submitLabel(.search)
           .onSubmit { search() }
-        Button(label("Search", "Ara")) { search() }.disabled(query.count < 2 || busy)
+        Button(label("Search")) { search() }.disabled(query.count < 2 || busy)
         ForEach(cities) { city in
           Button(city.title) {
             typing = false
@@ -1166,7 +1147,7 @@ struct WeatherScreen: View {
           typing = false
           band.refreshWeather(send: true)
         } label: {
-          Label(label("Refresh", "Yenile"), systemImage: "arrow.clockwise")
+          Label(label("Refresh"), systemImage: "arrow.clockwise")
         }.disabled(busy || band.weatherBusy)
       }
       if busy || band.weatherBusy { ProgressView() }
@@ -1174,24 +1155,19 @@ struct WeatherScreen: View {
       if !band.weatherNote.isEmpty { Text(band.weatherNote).font(.footnote) }
     } footer: {
       Text(fixed
-        ? label("Open-Meteo receives your search and city coordinates.",
-                "Aramanız ve seçilen şehrin koordinatları Open-Meteo’ya gönderilir.")
-        : label("Apple resolves the place name. Open-Meteo receives approximate coordinates when connected and every 15 minutes. No route is recorded for weather.",
-                "Yer adını Apple belirler. Bağlanınca ve 15 dakikada bir yaklaşık konumunuz Open-Meteo’ya gönderilir. Hava durumu için rota kaydedilmez."))
+        ? label("Open-Meteo receives your search and city coordinates.")
+        : label("Apple resolves the place name. Open-Meteo receives approximate coordinates when connected and every 15 minutes. No route is recorded for weather."))
     }
     if let item = forecast {
       let f = item.forecast
       Section(item.city.title) {
         Text("\(f.current.temperature_2m,specifier:"%.1f") °C").font(.largeTitle)
         Text(Date(timeIntervalSince1970: Double(f.current.time)).formatted()).font(.caption)
-        if let uv = f.uv { LabeledContent(label("UV index", "UV indeksi"), value: String(uv)) }
+        if let uv = f.uv { LabeledContent(label("UV index"), value: String(uv)) }
         if !band.weatherPacketDetails.isEmpty {
-          DisclosureGroup(label("Band forecast details", "Bileklik tahmin ayrıntıları")) {
+          DisclosureGroup(label("Band forecast details")) {
             Text(band.weatherPacketDetails).font(.caption.monospaced()).textSelection(.enabled)
-            Text(label(
-              "1A+1B+1E counts days with moonrise, moonset and phase in the last forecast sent.",
-              "1A+1B+1E son tahminde ay doğuşu, batışı ve evresi birlikte gönderilen günleri sayar."
-            )).font(.footnote)
+            Text(label("1A+1B+1E counts days with moonrise, moonset and phase in the last forecast sent.")).font(.footnote)
           }
         }
         WeatherDetails(item: item)
@@ -1218,8 +1194,8 @@ struct WeatherScreen: View {
       defer { busy = false }
       do {
         cities = try await WeatherAPI.search(name)
-        if cities.isEmpty { error = label("No results", "Sonuç yok") }
-      } catch { self.error = label("Weather unavailable", "Hava durumu alınamadı") }
+        if cities.isEmpty { error = label("No results") }
+      } catch { self.error = label("Weather unavailable") }
     }
   }
 }
@@ -1240,15 +1216,15 @@ private struct MoonAndTides: View {
   }
 
   private func kind(_ turn: MarineReport.Turn) -> String {
-    turn.high ? label("High", "Yüksek") : label("Low", "Alçak")
+    turn.high ? label("High") : label("Low")
   }
 
   private func phaseName(_ time: Int) -> String {
     let phases = [
-      label("New moon", "Yeni ay"), label("Waxing crescent", "Büyüyen hilal"),
-      label("First quarter", "İlk dördün"), label("Waxing gibbous", "Büyüyen şişkin ay"),
-      label("Full moon", "Dolunay"), label("Waning gibbous", "Küçülen şişkin ay"),
-      label("Last quarter", "Son dördün"), label("Waning crescent", "Küçülen hilal"),
+      label("New moon"), label("Waxing crescent"),
+      label("First quarter"), label("Waxing gibbous"),
+      label("Full moon"), label("Waning gibbous"),
+      label("Last quarter"), label("Waning crescent"),
     ]
     return phases[Int(Lunar.phase(time)) - 1]
   }
@@ -1258,34 +1234,28 @@ private struct MoonAndTides: View {
     let moon = Lunar.details(now, offset: offset)
     let turns = marine?.turns(near: item.city, after: Int(Date().timeIntervalSince1970)) ?? []
     VStack(alignment: .leading, spacing: 10) {
-      LabeledContent(label("Moon phase", "Ay evresi"), value: phaseName(now))
-      LabeledContent(label("Illumination", "Ay ışığı"), value: "\(moon.illumination)%")
-      LabeledContent(label("Lunar cycle day", "Ay döngüsü günü"), value: String(moon.day))
+      LabeledContent(label("Moon phase"), value: phaseName(now))
+      LabeledContent(label("Illumination"), value: "\(moon.illumination)%")
+      LabeledContent(label("Lunar cycle day"), value: String(moon.day))
       Divider()
-      Text(label("Tides", "Gelgit")).font(.subheadline.bold())
+      Text(label("Tides")).font(.subheadline.bold())
       if loading {
-        ProgressView(label("Checking tides…", "Gelgit kontrol ediliyor…"))
+        ProgressView(label("Checking tides…"))
       } else if marine == nil {
-        Text(label("Marine data could not be downloaded.", "Deniz verisi indirilemedi."))
-        Button(label("Retry tide forecast", "Gelgit tahminini yeniden dene")) { retry += 1 }
+        Text(label("Marine data could not be downloaded."))
+        Button(label("Retry tide forecast")) { retry += 1 }
           .buttonStyle(.borderless)
       } else if turns.isEmpty {
-        Text(label(
-          "No usable sea level changes within 20 km. Try a coastal city.",
-          "20 km içinde kullanılabilir deniz seviyesi değişimi yok. Kıyıdaki bir şehri deneyebilirsin."
-        )).font(.footnote).foregroundStyle(.secondary)
+        Text(label("No usable sea level changes within 20 km. Try a coastal city.")).font(.footnote).foregroundStyle(.secondary)
       } else {
-        Text(label("Sea level · Next 24 hours, local time", "Deniz seviyesi · 24 saat, yerel saat"))
+        Text(label("Sea level · Next 24 hours, local time"))
           .font(.footnote).foregroundStyle(.secondary)
         ForEach(turns, id: \.time) { turn in
           LabeledContent(kind(turn) + " · " + timeText(turn.time),
                          value: String(format: "%+.2f m", turn.metres))
         }
       }
-      Text(label(
-        "Approximate values. Open-Meteo Marine uses the weather location. Hourly sea level includes tides and weather effects relative to global mean sea level. Not for navigation.",
-        "Yaklaşık değerlerdir. Open-Meteo Marine hava konumunu kullanır. Saatlik deniz seviyesi küresel ortalamaya göredir ve gelgitle hava etkilerini içerir. Seyir için kullanma."
-      )).font(.footnote).foregroundStyle(.secondary)
+      Text(label("Approximate values. Open-Meteo Marine uses the weather location. Hourly sea level includes tides and weather effects relative to global mean sea level. Not for navigation.")).font(.footnote).foregroundStyle(.secondary)
     }.task(id: retry) {
       loading = true
       let result = try? await WeatherAPI.marine(item.city)
@@ -1309,27 +1279,27 @@ private struct WeatherDetails: View {
   }
   var body: some View {
     let f = item.forecast
-    DisclosureGroup(label("Weather details", "Hava durumu ayrıntıları"), isExpanded: $expanded) {
+    DisclosureGroup(label("Weather details"), isExpanded: $expanded) {
       if let t = f.current.apparent_temperature {
-        LabeledContent(label("Feels like", "Hissedilen"), value: String(format: "%.1f °C", t))
+        LabeledContent(label("Feels like"), value: String(format: "%.1f °C", t))
       }
       if let n = f.current.relative_humidity_2m {
-        LabeledContent(label("Humidity", "Nem"), value: String(format: "%.0f%%", n))
+        LabeledContent(label("Humidity"), value: String(format: "%.0f%%", n))
       }
       if let w = f.current.wind_speed_10m {
-        LabeledContent(label("Wind", "Rüzgâr"), value: String(format: "%.1f km/h", w))
+        LabeledContent(label("Wind"), value: String(format: "%.1f km/h", w))
       }
       if let a = f.air?.european_aqi {
         LabeledContent(
-          label("Air quality index", "Hava kalitesi indeksi"), value: String(format: "%.0f", a))
+          label("Air quality index"), value: String(format: "%.0f", a))
       }
       if let t = f.daily.time.first {
         let (rise, set) = Lunar.events(Int(t), item.city)
         LabeledContent(
-          label("Sunrise / sunset", "Güneş doğuş / batış"),
+          label("Sunrise / sunset"),
           value: clock(f.daily.sunrise?.first ?? nil) + " / " + clock(f.daily.sunset?.first ?? nil))
         LabeledContent(
-          label("Moonrise / moonset", "Ay doğuş / batış"), value: clock(rise) + " / " + clock(set))
+          label("Moonrise / moonset"), value: clock(rise) + " / " + clock(set))
       }
       MoonAndTides(item: item)
         .id([item.city.latitude, item.city.longitude, Double(f.current.time)])
@@ -1351,9 +1321,9 @@ struct ProfileScreen: View {
       OperationStatus(band: band, scope: .profile)
       Section {
         Stepper(
-          label("Step goal", "Adım hedefi") + " · \(goal)", value: $goal, in: 500...50000, step: 500
+          label("Step goal") + " · \(goal)", value: $goal, in: 500...50000, step: 500
         )
-        Button(label("Send goal", "Hedefi gönder")) {
+        Button(label("Send goal")) {
           let field: Bytes = [3, 1, 1, 4, 1, 0] + Wire.tlv(5, Wire.big(UInt32(goal)))
           band.writeSetting(7, 1, Wire.tlv(129, Wire.tlv(130, field)))
         }.disabled(!band.canSync)
@@ -1362,20 +1332,20 @@ struct ProfileScreen: View {
         Stepper("\(profile.height) cm", value: $profile.height, in: 80...240)
         Stepper("\(profile.weight) kg", value: $profile.weight, in: 20...250)
         DatePicker(
-          label("Birth date", "Doğum tarihi"), selection: $profile.birth, in: ...Date(),
+          label("Birth date"), selection: $profile.birth, in: ...Date(),
           displayedComponents: .date)
-        Picker(label("Gender", "Cinsiyet"), selection: $profile.gender) {
-          Text(label("Omit", "Gönderme")).tag(UInt8(0))
-          Text(label("Male", "Erkek")).tag(UInt8(1))
-          Text(label("Female", "Kadın")).tag(UInt8(2))
+        Picker(label("Gender"), selection: $profile.gender) {
+          Text(label("Omit")).tag(UInt8(0))
+          Text(label("Male")).tag(UInt8(1))
+          Text(label("Female")).tag(UInt8(2))
         }
-        Button(label("Send profile", "Profili gönder")) { confirm = true }
+        Button(label("Send profile")) { confirm = true }
           .disabled(!band.canSync || (try? profile.packet()) == nil)
           .confirmationDialog(
-            label("Send these details to the band?", "Bu bilgiler bilekliğe gönderilsin mi?"),
+            label("Send these details to the band?"),
             isPresented: $confirm, titleVisibility: .visible
           ) {
-            Button(label("Send", "Gönder")) {
+            Button(label("Send")) {
               guard let id = band.preferenceID,
                 let data = try? profile.packet(capabilities: band.deviceCapabilities) else { return }
               do {
@@ -1388,14 +1358,13 @@ struct ProfileScreen: View {
           }
       } footer: {
         if storageError {
-          Text(label("Could not access the saved profile.", "Kayıtlı profile erişilemedi."))
+          Text(label("Could not access the saved profile."))
             .foregroundStyle(.red)
         } else {
-          Text(label("Saved in this iPhone’s Keychain for this band.",
-                     "Bu bilekliğe ait bilgiler iPhone’un Anahtar Zinciri’nde saklanır."))
+          Text(label("Saved in this iPhone’s Keychain for this band."))
         }
       }
-    }.navigationTitle(label("Profile and goals", "Profil ve hedefler"))
+    }.navigationTitle(label("Profile and goals"))
       .task(id: profileID) {
         profile = BandProfile()
         storageError = false
@@ -1424,12 +1393,12 @@ struct Trends: View {
   var body: some View {
     List {
       DatePicker(
-        label("Through", "Bitiş"), selection: $date, in: ...Date(), displayedComponents: .date)
-      Picker(label("Days", "Gün"), selection: $days) {
-        ForEach([7, 30, 90], id: \.self) { n in Text("\(n) " + label("days", "gün")).tag(n) }
+        label("Through"), selection: $date, in: ...Date(), displayedComponents: .date)
+      Picker(label("Days"), selection: $days) {
+        ForEach([7, 30, 90], id: \.self) { n in Text("\(n) " + label("days")).tag(n) }
       }.pickerStyle(.segmented)
       if points.isEmpty {
-        Text(label("No reading", "Kayıt yok"))
+        Text(label("No reading"))
       } else {
         Chart(points) { point in
           let scale =
@@ -1442,12 +1411,12 @@ struct Trends: View {
         }.frame(height: 230)
         Text(
           metric.cumulative || metric == .sleep
-            ? label("Daily totals", "Günlük toplamlar")
-            : label("Daily averages", "Günlük ortalamalar"))
+            ? label("Daily totals")
+            : label("Daily averages"))
         ForEach(points.reversed()) { point in
           LabeledContent(
             point.date.formatted(date: .abbreviated, time: .omitted),
-            value: (point.estimated == true ? label("Estimated ", "Tahmini ") : "") + metric.display(point.value))
+            value: (point.estimated == true ? label("Estimated ") : "") + metric.display(point.value))
         }
       }
     }.navigationTitle(metric.title)
@@ -1490,11 +1459,11 @@ struct WorkoutMetrics: View {
     let limits = (saved ?? Zones()).limits
     let seconds = Sample.zoneTimes(pulse, workout: row, limits: limits)
     if !pulse.isEmpty {
-      Section(label("Heart rate zones", "Nabız bölgeleri")) {
+      Section(label("Heart rate zones")) {
         if saved == nil {
-          Text(label("Default thresholds", "Varsayılan eşikler")).font(.caption)
+          Text(label("Default thresholds")).font(.caption)
         } else {
-          Text(label("Last sent to band", "Bilekliğe son gönderilen eşikler")).font(.caption)
+          Text(label("Last sent to band")).font(.caption)
         }
         ForEach((0..<5).reversed(), id: \.self) { i in
           let range = i == 4 ? "≥ \(limits[i])" : "\(limits[i])–\(limits[i+1]-1)"
@@ -1515,12 +1484,12 @@ struct WorkoutMetrics: View {
         Section {
           ReadingChart(rows: values, metric: metric, gap: 120)
           if metric.cumulative {
-            LabeledContent(label("Total", "Toplam"), value: metric.summary(readings))
+            LabeledContent(label("Total"), value: metric.summary(readings))
           } else {
             ReadingSummary(rows: values)
           }
         } header: {
-          Label(metric.title + (metric.cumulative ? label(" per minute", " · Dakikalık") : ""),
+          Label(metric.title + (metric.cumulative ? label(" per minute") : ""),
                 systemImage: metric.icon).foregroundStyle(metric.color).textCase(nil).font(.headline)
         }
       }
@@ -1539,26 +1508,26 @@ private struct WorkoutRoute: View {
   var body: some View {
     Group {
       if track == nil {
-        ProgressView(label("Loading route", "Rota yükleniyor"))
+        ProgressView(label("Loading route"))
       } else if let track, track.seconds > 0 {
         Section {
           RoutePreview(points: route, breaks: track.gaps)
             .padding(8).background(Color.teal.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
-          LabeledContent(label("GPS distance", "GPS mesafesi"),
+          LabeledContent(label("GPS distance"),
                          value: String(format: "%.2f km", track.meters / 1000))
-          LabeledContent(label("Recorded time", "Kayıt süresi"),
+          LabeledContent(label("Recorded time"),
                          value: Duration.seconds(track.seconds).formatted(.time(pattern: .hourMinuteSecond)))
-          LabeledContent(label("GPS points", "GPS noktaları"), value: String(route.count))
-          LabeledContent(label("Average speed", "Ortalama hız"),
+          LabeledContent(label("GPS points"), value: String(route.count))
+          LabeledContent(label("Average speed"),
                          value: String(format: "%.1f ", track.meters * 3.6 / Double(track.seconds))
-                           + label("km/h", "km/sa"))
+                           + label("km/h"))
           Chart(track.speeds) { speed in
             BarMark(x: .value("Time", Date(timeIntervalSince1970: Double(speed.id)), unit: .minute),
                     y: .value("km/h", speed.kmh))
               .foregroundStyle(Color.teal.gradient).cornerRadius(2)
           }.frame(height: 140)
         } header: {
-          Label(label("Route and speed", "Rota ve hız"), systemImage: "map.fill")
+          Label(label("Route and speed"), systemImage: "map.fill")
             .font(.headline).textCase(nil).foregroundStyle(.teal)
         }
       }
@@ -1591,10 +1560,10 @@ private struct StageTimeline: View {
   let stages: [String]
   @Binding var focus: Date?
   static func color(_ stage: String) -> Color {
-    if stage == label("Awake", "Uyanık") { return .orange }
+    if stage == label("Awake") { return .orange }
     if stage == "REM" { return .cyan }
-    if stage == label("Deep", "Derin") { return .indigo }
-    if stage == label("Light", "Hafif") { return .blue }
+    if stage == label("Deep") { return .indigo }
+    if stage == label("Light") { return .blue }
     return .teal
   }
   var body: some View {

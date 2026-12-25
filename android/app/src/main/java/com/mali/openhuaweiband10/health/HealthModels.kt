@@ -40,34 +40,34 @@ enum class Metric(val rawValue: String) {
 
     val title: String
         get() = when (this) {
-            EMOTION -> label("Emotions", "Duygular")
-            RESTING -> label("Resting heart rate", "Dinlenme nabzı")
-            SLEEP_HEART -> label("Sleep heart rate", "Uykuda nabız")
-            SLEEP_OXYGEN -> label("Sleep SpO₂", "Uykuda SpO₂")
-            LATENCY -> label("Sleep latency · raw", "Uykuya dalma · ham")
-            HRV_MIN -> label("HRV baseline min", "HRV referans alt sınırı")
-            HRV_MAX -> label("HRV baseline max", "HRV referans üst sınırı")
-            HRV_CHANGE -> label("HRV change · raw", "HRV değişimi · ham")
-            STEPS -> label("Steps", "Adım")
-            ENERGY -> label("Active calories", "Aktif kalori")
-            DISTANCE -> label("Distance", "Mesafe")
-            PULSE -> label("Heart rate", "Nabız")
-            OXYGEN -> label("Blood oxygen", "Kan oksijeni")
-            SLEEP, STAGES -> label("Sleep", "Uyku")
-            STRESS -> label("Stress", "Stres")
-            SCORE -> label("Sleep score", "Uyku puanı")
+            EMOTION -> label("Emotions")
+            RESTING -> label("Resting heart rate")
+            SLEEP_HEART -> label("Sleep heart rate")
+            SLEEP_OXYGEN -> label("Sleep SpO₂")
+            LATENCY -> label("Sleep latency · raw")
+            HRV_MIN -> label("HRV baseline min")
+            HRV_MAX -> label("HRV baseline max")
+            HRV_CHANGE -> label("HRV change · raw")
+            STEPS -> label("Steps")
+            ENERGY -> label("Active calories")
+            DISTANCE -> label("Distance")
+            PULSE -> label("Heart rate")
+            OXYGEN -> label("Blood oxygen")
+            SLEEP, STAGES -> label("Sleep")
+            STRESS -> label("Stress")
+            SCORE -> label("Sleep score")
             HRV -> "HRV"
-            BREATHING -> label("Breathing rate", "Solunum hızı")
-            EFFICIENCY -> label("Sleep efficiency", "Uyku verimliliği")
-            WAKES -> label("Wake count", "Uyanma sayısı")
-            WORKOUT -> label("Workouts", "Antrenmanlar")
+            BREATHING -> label("Breathing rate")
+            EFFICIENCY -> label("Sleep efficiency")
+            WAKES -> label("Wake count")
+            WORKOUT -> label("Workouts")
         }
 
     fun display(n: Int): String = when (this) {
         EMOTION -> when (n) {
-            1 -> label("Unpleasant", "Olumsuz")
-            2 -> label("Calm", "Sakin")
-            3 -> label("Pleasant", "Olumlu")
+            1 -> label("Unpleasant")
+            2 -> label("Calm")
+            3 -> label("Pleasant")
             else -> "#$n"
         }
         PULSE, RESTING, SLEEP_HEART -> "$n bpm"
@@ -92,7 +92,7 @@ enum class Metric(val rawValue: String) {
         if (this == WORKOUT) return data.size.toString()
         val result = display(if (cumulative) data.sumOf { it.value } else last.value)
         return if (data.any { it.estimated == true }) {
-            label("Estimated ", "Tahmini ") + result
+            label("Estimated ") + result
         } else result
     }
 
@@ -148,28 +148,28 @@ data class Sample(
 
     val stage: String
         get() = when {
-            (kind == Metric.SLEEP && value == 6) || (kind == Metric.STAGES && value == 1) -> label("Light", "Hafif")
-            (kind == Metric.SLEEP && value == 7) || (kind == Metric.STAGES && value == 3) -> label("Deep", "Derin")
+            (kind == Metric.SLEEP && value == 6) || (kind == Metric.STAGES && value == 1) -> label("Light")
+            (kind == Metric.SLEEP && value == 7) || (kind == Metric.STAGES && value == 3) -> label("Deep")
             kind == Metric.STAGES && value == 2 -> "REM"
-            kind == Metric.STAGES && value == 4 -> label("Awake", "Uyanık")
-            kind == Metric.STAGES && value == 5 -> if (imported) label("Asleep", "Uykuda") else label("Nap", "Şekerleme")
+            kind == Metric.STAGES && value == 4 -> label("Awake")
+            kind == Metric.STAGES && value == 5 -> if (imported) label("Asleep") else label("Nap")
             else -> "#$value"
         }
 
     val workoutName: String
         get() = when (value) {
-            1 -> label("Outdoor run", "Açık alan koşusu")
-            2 -> label("Walk", "Yürüyüş")
-            3 -> label("Cycling", "Bisiklet")
-            4 -> label("Treadmill", "Koşu bandı")
-            5 -> label("Indoor cycling", "İç mekan bisikleti")
-            6 -> label("Pool swim", "Havuz yüzmesi")
-            7 -> label("Open water", "Açık su")
-            11 -> label("Hike", "Doğa yürüyüşü")
-            16 -> label("Free training", "Serbest antrenman")
-            20 -> label("Elliptical", "Eliptik")
-            21 -> label("Rowing", "Kürek")
-            else -> label("Workout", "Antrenman")
+            1 -> label("Outdoor run")
+            2 -> label("Walk")
+            3 -> label("Cycling")
+            4 -> label("Treadmill")
+            5 -> label("Indoor cycling")
+            6 -> label("Pool swim")
+            7 -> label("Open water")
+            11 -> label("Hike")
+            16 -> label("Free training")
+            20 -> label("Elliptical")
+            21 -> label("Rowing")
+            else -> label("Workout")
         }
 
     val workoutSeconds: Int

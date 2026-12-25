@@ -196,7 +196,7 @@ pub(super) fn empty_state(ui: &Ui, message: &str) -> gtk::Box {
     label.set_halign(gtk::Align::Center);
     label.add_css_class("heading");
     card.append(&label);
-    let open = gtk::Button::with_label(tr!("Go to band", "Bilekliğe git"));
+    let open = gtk::Button::with_label(tr!("Go to band"));
     open.set_halign(gtk::Align::Center);
     open.add_css_class("pill");
     let stack = ui.stack.downgrade();

@@ -13,10 +13,7 @@ pub fn lookup(account: &str) -> Result<Option<Zeroizing<String>>> {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .context(tr!(
-            "Could not reach the system keyring.",
-            "Sistem anahtarlığına ulaşılamadı."
-        ))?;
+        .context(tr!("Could not reach the system keyring."))?;
     if !out.status.success() {
         return Ok(None);
     }
@@ -44,14 +41,11 @@ pub fn store(account: &str, password: &str) -> Result<()> {
     child
         .stdin
         .take()
-        .context(tr!("Could not open keyring.", "Anahtarlık açılamadı."))?
+        .context(tr!("Could not open keyring."))?
         .write_all(password.as_bytes())?;
     ensure!(
         child.wait()?.success(),
-        tr!(
-            "Could not save to the system keyring.",
-            "Sistem anahtarlığına kaydedilemedi."
-        )
+        tr!("Could not save to the system keyring.")
     );
     Ok(())
 }
@@ -63,15 +57,9 @@ pub fn clear(account: &str) -> Result<()> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .context(tr!(
-            "Could not reach the system keyring.",
-            "Sistem anahtarlığına ulaşılamadı."
-        ))?;
+        .context(tr!("Could not reach the system keyring."))?;
     if !status.success() && lookup(account)?.is_some() {
-        anyhow::bail!(tr!(
-            "Could not remove the item from the system keyring.",
-            "Kayıt sistem anahtarlığından silinemedi."
-        ));
+        anyhow::bail!(tr!("Could not remove the item from the system keyring."));
     }
     Ok(())
 }

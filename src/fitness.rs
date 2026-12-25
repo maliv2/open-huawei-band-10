@@ -4,14 +4,11 @@ use anyhow::{Context, Result, ensure};
 pub(crate) fn fields(mut data: &[u8]) -> Result<Vec<(u8, &[u8])>> {
     let mut fields = Vec::new();
     while let Some((&tag, remaining)) = data.split_first() {
-        let (length, remaining) = tlv_length(remaining).context(tr!(
-            "Invalid activity response length.",
-            "Aktivite yanıtı uzunluğu geçersiz."
-        ))?;
-        let (value, tail) = remaining.split_at_checked(length).context(tr!(
-            "Incomplete activity response.",
-            "Aktivite yanıtı eksik."
-        ))?;
+        let (length, remaining) =
+            tlv_length(remaining).context(tr!("Invalid activity response length."))?;
+        let (value, tail) = remaining
+            .split_at_checked(length)
+            .context(tr!("Incomplete activity response."))?;
         fields.push((tag, value));
         data = tail;
     }
@@ -25,8 +22,8 @@ fn field(data: &[u8], expected: u8) -> Result<&[u8]> {
         .map(|(_, v)| v)
         .with_context(|| {
             tr_format!(
-                "Missing field {expected:02X} in activity response.",
-                "Aktivite yanıtında {expected:02X} alanı eksik."
+                "Missing field {0} in activity response.",
+                format!("{:02X}", expected)
             )
         })
 }
@@ -34,42 +31,39 @@ fn field(data: &[u8], expected: u8) -> Result<&[u8]> {
 pub fn count(data: &[u8]) -> Result<u16> {
     let container = field(data, 0x81).unwrap_or(data);
     Ok(u16::from_be_bytes(
-        field(container, 2)?.try_into().context(tr!(
-            "Invalid activity packet count.",
-            "Aktivite paket sayısı geçersiz."
-        ))?,
+        field(container, 2)?
+            .try_into()
+            .context(tr!("Invalid activity packet count."))?,
     ))
 }
 
 pub fn records(data: &[u8], index: u16, start: u32, end: u32, source: &str) -> Result<Vec<Record>> {
     let container = field(data, 0x81)?;
-    let actual = u16::from_be_bytes(field(container, 2)?.try_into().context(tr!(
-        "Invalid activity packet number.",
-        "Aktivite paket numarası geçersiz."
-    ))?);
+    let actual = u16::from_be_bytes(
+        field(container, 2)?
+            .try_into()
+            .context(tr!("Invalid activity packet number."))?,
+    );
     ensure!(
         index == actual,
-        tr!(
-            "Unexpected activity packet from the band.",
-            "Bileklik farklı bir aktivite paketi döndürdü."
-        )
+        tr!("Unexpected activity packet from the band.")
     );
-    let base = u32::from_be_bytes(field(container, 3)?.try_into().context(tr!(
-        "Invalid activity record date.",
-        "Aktivite kaydının tarihi geçersiz."
-    ))?);
+    let base = u32::from_be_bytes(
+        field(container, 3)?
+            .try_into()
+            .context(tr!("Invalid activity record date."))?,
+    );
     let mut records = Vec::new();
     for (_, item) in fields(container)?
         .into_iter()
         .filter(|(tag, _)| *tag == 0x84)
     {
         let [offset] = field(item, 5)? else {
-            anyhow::bail!(tr!("Invalid activity time.", "Aktivite saati geçersiz."))
+            anyhow::bail!(tr!("Invalid activity time."))
         };
-        let stamp = base.checked_add(u32::from(*offset) * 60).context(tr!(
-            "Activity date out of range.",
-            "Aktivite tarihi sınır dışında."
-        ))?;
+        let stamp = base
+            .checked_add(u32::from(*offset) * 60)
+            .context(tr!("Activity date out of range."))?;
         if stamp >= start && stamp <= end {
             let values = features(field(item, 6)?)?;
             for (kind, unit, value) in values {
@@ -116,17 +110,17 @@ pub(crate) const HRV_CHANGE: &str = "HuaweiBandTruSleepHrvDayToBaseline";
 
 pub fn trusleep_metric_label(kind: &str) -> Option<&'static str> {
     Some(match kind {
-        BAND_TRUSLEEP_SCORE_KIND => tr!("TruSleep score", "TruSleep uyku puanı"),
-        BAND_TRUSLEEP_HRV_KIND => tr!("Average sleep HRV", "Ortalama uyku HRV"),
-        BAND_TRUSLEEP_HEART_KIND => tr!("Average sleep heart rate", "Uykuda ortalama KAH"),
-        BAND_TRUSLEEP_OXYGEN_KIND => tr!("Average sleep SpO₂", "Uykuda ortalama SpO₂"),
-        SLEEP_BREATH => tr!("Average breathing rate", "Ortalama solunum hızı"),
-        SLEEP_WAKES => tr!("Awakenings", "Uyanma sayısı"),
-        SLEEP_EFFICIENCY => tr!("Sleep efficiency", "Uyku verimliliği"),
-        SLEEP_LATENCY => tr!("Sleep latency", "Uykuya dalma süresi"),
-        HRV_BASE_LOW => tr!("HRV baseline minimum", "HRV referans alt sınırı"),
-        HRV_BASE_HIGH => tr!("HRV baseline maximum", "HRV referans üst sınırı"),
-        HRV_CHANGE => tr!("HRV relative to baseline", "Referansa göre HRV"),
+        BAND_TRUSLEEP_SCORE_KIND => tr!("TruSleep score"),
+        BAND_TRUSLEEP_HRV_KIND => tr!("Average sleep HRV"),
+        BAND_TRUSLEEP_HEART_KIND => tr!("Average sleep heart rate"),
+        BAND_TRUSLEEP_OXYGEN_KIND => tr!("Average sleep SpO₂"),
+        SLEEP_BREATH => tr!("Average breathing rate"),
+        SLEEP_WAKES => tr!("Awakenings"),
+        SLEEP_EFFICIENCY => tr!("Sleep efficiency"),
+        SLEEP_LATENCY => tr!("Sleep latency"),
+        HRV_BASE_LOW => tr!("HRV baseline minimum"),
+        HRV_BASE_HIGH => tr!("HRV baseline maximum"),
+        HRV_CHANGE => tr!("HRV relative to baseline"),
         _ => return None,
     })
 }
@@ -143,16 +137,14 @@ pub fn sleep_records(
     source: &str,
 ) -> Result<Vec<Record>> {
     let container = field(data, 0x81)?;
-    let actual = u16::from_be_bytes(field(container, 2)?.try_into().context(tr!(
-        "Invalid sleep packet number.",
-        "Uyku paketi numarası geçersiz."
-    ))?);
+    let actual = u16::from_be_bytes(
+        field(container, 2)?
+            .try_into()
+            .context(tr!("Invalid sleep packet number."))?,
+    );
     ensure!(
         index == actual,
-        tr!(
-            "Unexpected sleep packet from the band.",
-            "Bileklik farklı bir uyku paketi döndürdü."
-        )
+        tr!("Unexpected sleep packet from the band.")
     );
     let mut records = Vec::new();
     for (_, item) in fields(container)?
@@ -160,23 +152,16 @@ pub fn sleep_records(
         .filter(|(tag, _)| *tag == 0x83)
     {
         let [stage] = field(item, 4)? else {
-            anyhow::bail!(tr!(
-                "Invalid sleep stage field.",
-                "Uyku evresi alanı geçersiz."
-            ))
+            anyhow::bail!(tr!("Invalid sleep stage field."))
         };
         let [a, b, c, d, e, f] = field(item, 5)? else {
-            anyhow::bail!(tr!(
-                "Invalid sleep time field.",
-                "Uyku saati alanı geçersiz."
-            ))
+            anyhow::bail!(tr!("Invalid sleep time field."))
         };
         let stamp = u32::from_be_bytes([*a, *b, *c, *d]);
         let duration = u32::from(u16::from_be_bytes([*e, *f])) * 60;
-        let finish = stamp.checked_add(duration).context(tr!(
-            "Sleep end time out of range.",
-            "Uyku bitişi sınır dışında."
-        ))?;
+        let finish = stamp
+            .checked_add(duration)
+            .context(tr!("Sleep end time out of range."))?;
         if duration == 0 || stamp >= end || finish <= start {
             continue;
         }
@@ -194,29 +179,29 @@ pub fn sleep_records(
 
 pub fn sleep_label(code: &str) -> String {
     match code {
-        "6" => tr!("Light sleep", "Hafif uyku").into(),
-        "7" => tr!("Deep sleep", "Derin uyku").into(),
-        other => tr_format!("Device stage code {other}", "Cihaz evre kodu {other}"),
+        "6" => tr!("Light sleep").into(),
+        "7" => tr!("Deep sleep").into(),
+        other => tr_format!("Device stage code {0}", other),
     }
 }
 
 pub fn trusleep_label(code: &str) -> String {
     match code {
-        "1" => tr!("Light sleep", "Hafif uyku").into(),
-        "2" => tr!("REM sleep", "REM uykusu").into(),
-        "3" => tr!("Deep sleep", "Derin uyku").into(),
-        "4" => tr!("Awake", "Uyanık").into(),
-        "5" => tr!("Nap", "Şekerleme").into(),
-        other => tr_format!("TruSleep stage code {other}", "TruSleep evre kodu {other}"),
+        "1" => tr!("Light sleep").into(),
+        "2" => tr!("REM sleep").into(),
+        "3" => tr!("Deep sleep").into(),
+        "4" => tr!("Awake").into(),
+        "5" => tr!("Nap").into(),
+        other => tr_format!("TruSleep stage code {0}", other),
     }
 }
 
 pub fn emotion_label(code: &str) -> String {
     match code {
-        "1" => tr!("Unpleasant", "Olumsuz").into(),
-        "2" => tr!("Calm", "Sakin").into(),
-        "3" => tr!("Pleasant", "Olumlu").into(),
-        other => tr_format!("Emotion code {other}", "Duygu kodu {other}"),
+        "1" => tr!("Unpleasant").into(),
+        "2" => tr!("Calm").into(),
+        "3" => tr!("Pleasant").into(),
+        other => tr_format!("Emotion code {0}", other),
     }
 }
 
@@ -451,13 +436,7 @@ fn parse_trusleep_details(details: &[u8], base_time: Option<u64>) -> Vec<TruSlee
 }
 
 pub fn parse_trusleep_sequence(data: &[u8]) -> Result<TruSleepSequence> {
-    ensure!(
-        data.len() >= 32,
-        tr!(
-            "TruSleep sequence file too short.",
-            "TruSleep dizi dosyası çok kısa."
-        )
-    );
+    ensure!(data.len() >= 32, tr!("TruSleep sequence file too short."));
     let dict_id = u32::from_be_bytes([data[4], data[5], data[6], data[7]]);
     let file_type = u16::from_be_bytes([data[8], data[9]]);
     let file_version = u16::from_be_bytes([data[10], data[11]]);
@@ -472,27 +451,22 @@ pub fn parse_trusleep_sequence(data: &[u8]) -> Result<TruSleepSequence> {
         let detail_len = usize::try_from(u32::from_be_bytes([
             header[12], header[13], header[14], header[15],
         ]))
-        .context(tr!(
-            "Invalid TruSleep detail length.",
-            "TruSleep ayrıntı uzunluğu geçersiz."
-        ))?;
+        .context(tr!("Invalid TruSleep detail length."))?;
         pos += 32;
 
         let summary_bytes = if data_version == 1 {
-            let slice = data.get(pos..pos + summary_len).context(tr!(
-                "Missing TruSleep summary block.",
-                "TruSleep özet bloğu eksik."
-            ))?;
+            let slice = data
+                .get(pos..pos + summary_len)
+                .context(tr!("Missing TruSleep summary block."))?;
             pos += summary_len;
             slice
         } else {
             &[]
         };
         let detail_bytes = if detail_len > 0 {
-            let slice = data.get(pos..pos + detail_len).context(tr!(
-                "Missing TruSleep stage block.",
-                "TruSleep evre bloğu eksik."
-            ))?;
+            let slice = data
+                .get(pos..pos + detail_len)
+                .context(tr!("Missing TruSleep stage block."))?;
             pos += detail_len;
             slice
         } else {
@@ -681,8 +655,7 @@ pub fn workout_numbers(data: &[u8]) -> Result<Vec<u16>> {
             return Ok(Vec::new());
         }
         anyhow::bail!(tr_format!(
-            "Band rejected the workout count (0x{}).",
-            "Bileklik antrenman sayısını reddetti (0x{}).",
+            "Band rejected the workout count (0x{0}).",
             hex::encode_upper(code)
         ));
     }
@@ -844,17 +817,15 @@ pub fn workout_total_record(data: &[u8], source: &str) -> Result<Option<Record>>
 }
 
 fn features(mut data: &[u8]) -> Result<Vec<(&'static str, &'static str, String)>> {
-    let (&bitmap, tail) = data.split_first().context(tr!(
-        "Missing activity header.",
-        "Aktivite ölçüm başlığı eksik."
-    ))?;
+    let (&bitmap, tail) = data
+        .split_first()
+        .context(tr!("Missing activity header."))?;
     data = tail;
     let mut second = 0;
     if bitmap & 128 != 0 {
-        let (&more, tail) = data.split_first().context(tr!(
-            "Missing extra activity header.",
-            "Ek aktivite başlığı eksik."
-        ))?;
+        let (&more, tail) = data
+            .split_first()
+            .context(tr!("Missing extra activity header."))?;
         second = more;
         data = tail;
     }
@@ -864,10 +835,9 @@ fn features(mut data: &[u8]) -> Result<Vec<(&'static str, &'static str, String)>
             continue;
         }
         let size = if bit >= 5 { 1 } else { 2 };
-        let (value, tail) = data.split_at_checked(size).context(tr!(
-            "Incomplete activity reading.",
-            "Aktivite ölçümü eksik."
-        ))?;
+        let (value, tail) = data
+            .split_at_checked(size)
+            .context(tr!("Incomplete activity reading."))?;
         data = tail;
         let value = if size == 1 {
             u16::from(value[0])
@@ -903,10 +873,9 @@ fn features(mut data: &[u8]) -> Result<Vec<(&'static str, &'static str, String)>
         if second & (1 << bit) == 0 {
             continue;
         }
-        let (&value, tail) = data.split_first().context(tr!(
-            "Incomplete extra activity reading.",
-            "Ek aktivite ölçümü eksik."
-        ))?;
+        let (&value, tail) = data
+            .split_first()
+            .context(tr!("Incomplete extra activity reading."))?;
         data = tail;
         if bit == 0 && (1..=100).contains(&value) {
             values.push((
@@ -933,10 +902,7 @@ mod tests {
         let stored = "Yürüyüş · 20 dk · 500 m · Nabız 70-90 · Yük 4";
         assert_eq!(
             display_workout(stored),
-            tr!(
-                "Walking · 20 min · 500 m · Heart rate 70-90 · Training load 4",
-                "Yürüyüş · 20 dk · 500 m · Nabız 70-90 · Yük 4"
-            )
+            tr!("Walking · 20 min · 500 m · Heart rate 70-90 · Training load 4")
         );
     }
 
@@ -952,14 +918,8 @@ mod tests {
         let rows = sleep_records(&packet, 1, 180, 500, "Test Band")?;
         assert_eq!(rows.len(), 2);
         assert_eq!((rows[0].start, rows[0].end), (100, 400));
-        assert_eq!(
-            sleep_label(&rows[0].value),
-            tr!("Light sleep", "Hafif uyku")
-        );
-        assert_eq!(
-            sleep_label(&rows[1].value),
-            tr!("Device stage code 19", "Cihaz evre kodu 19")
-        );
+        assert_eq!(sleep_label(&rows[0].value), tr!("Light sleep"));
+        assert_eq!(sleep_label(&rows[1].value), tr!("Device stage code 19"));
         assert!(sleep_records(&packet, 0, 180, 500, "Test Band").is_err());
         Ok(())
     }
@@ -1023,7 +983,7 @@ mod tests {
         assert_eq!(rows[0].value, "3");
         assert_eq!(rows[0].start, 1_760_000_000);
         assert_eq!(rows[0].end, 1_760_000_300);
-        assert_eq!(emotion_label(&rows[0].value), tr!("Pleasant", "Olumlu"));
+        assert_eq!(emotion_label(&rows[0].value), tr!("Pleasant"));
         Ok(())
     }
 
@@ -1130,7 +1090,7 @@ mod tests {
         assert_eq!(session.stages[1].stage, 2);
         assert_eq!(
             trusleep_label(&session.stages[1].stage.to_string()),
-            tr!("REM sleep", "REM uykusu")
+            tr!("REM sleep")
         );
 
         let rows = trusleep_records(&file, 1_700_000_000, 1_700_001_000, "Test Band")?;

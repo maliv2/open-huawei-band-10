@@ -340,16 +340,16 @@ impl State {
             chrono::Utc::now().timestamp() + 90,
         ));
         self.message = match action {
-            "pulse" => tr!("Measuring heart rate…", "Nabız ölçülüyor…"),
-            "stress" => tr!("Measuring stress…", "Stres ölçülüyor…"),
-            _ => tr!("Waiting for iPhone…", "iPhone bekleniyor…"),
+            "pulse" => tr!("Measuring heart rate…"),
+            "stress" => tr!("Measuring stress…"),
+            _ => tr!("Waiting for iPhone…"),
         }
         .into();
         true
     }
     pub fn cancel(&mut self) {
         self.pending = None;
-        self.message = tr!("Cancelled", "İptal edildi").into();
+        self.message = tr!("Cancelled").into();
     }
     // The foreground phone may briefly stop polling while the band is measuring.
     // Keep the existing request alive to its original deadline, without issuing a second one.
@@ -365,12 +365,9 @@ impl State {
             .is_some_and(|p| p.2 <= chrono::Utc::now().timestamp())
         {
             self.message = if self.measuring() {
-                tr!(
-                    "No result received. Keep Open Band 10 in the foreground and try again.",
-                    "Ölçüm sonucu alınamadı. Open Band 10’u ön planda tutup tekrar dene."
-                )
+                tr!("No result received. Keep Open Band 10 in the foreground and try again.")
             } else {
-                tr!("Request expired", "İsteğin süresi doldu")
+                tr!("Request expired")
             }
             .into();
             self.pending = None;
@@ -413,16 +410,14 @@ impl State {
                         })
                         .max_by_key(|r| r.start);
                     let Some(sample) = sample else {
-                        self.message =
-                            tr!("Waiting for the saved reading…", "Ölçüm sonucu bekleniyor…")
-                                .into();
+                        self.message = tr!("Waiting for the saved reading…").into();
                         return;
                     };
                     self.live_reading = Some((sample.start, sample.value as u8));
                     self.message = if action == "pulse" {
-                        tr_format!("Heart rate · {} bpm", "Nabız · {} bpm", sample.value)
+                        tr_format!("Heart rate · {0} bpm", sample.value)
                     } else {
-                        tr_format!("Estimated stress · {}", "Tahmini stres · {}", sample.value)
+                        tr_format!("Estimated stress · {0}", sample.value)
                     };
                 } else {
                     self.message = req.message.chars().take(180).collect();

@@ -63,10 +63,9 @@ fn load_local(db: &rusqlite::Connection) -> Result<(String, String, String, u32)
 
 pub(super) fn prompt(ui: &Rc<Ui>, submit: impl FnOnce(band::UserProfile) + 'static) {
     let dialog = adw::AlertDialog::new(
-        Some(tr!("Personal profile", "Kişisel profil")),
+        Some(tr!("Personal profile")),
         Some(tr!(
-            "Enter your details for calorie estimates. After pairing, the app sends them to the band and saves them locally. Check automatic heart rate afterwards.",
-            "Kalori hesabı için bilgilerini gir. Eşleştirme sonrası uygulama bunları bilekliğe gönderir ve bilgisayarda saklar. Ardından otomatik nabzı kontrol et."
+            "Enter your details for calorie estimates. After pairing, the app sends them to the band and saves them locally. Check automatic heart rate afterwards."
         )),
     );
     let form = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -76,17 +75,10 @@ pub(super) fn prompt(ui: &Rc<Ui>, submit: impl FnOnce(band::UserProfile) + 'stat
         form.append(&e);
         e
     };
-    let h = entry(tr!("Height (100–230 cm)", "Boy (100–230 cm)"));
-    let w = entry(tr!("Weight (30–200 kg)", "Kilo (30–200 kg)"));
-    let b = entry(tr!(
-        "Birth date (YYYY-MM-DD, ages 5–120)",
-        "Doğum tarihi (YYYY-AA-GG, yaş 5–120)"
-    ));
-    let g = gtk::DropDown::from_strings(&[
-        tr!("Choose gender", "Cinsiyet seç"),
-        tr!("Male", "Erkek"),
-        tr!("Female", "Kadın"),
-    ]);
+    let h = entry(tr!("Height (100–230 cm)"));
+    let w = entry(tr!("Weight (30–200 kg)"));
+    let b = entry(tr!("Birth date (YYYY-MM-DD, ages 5–120)"));
+    let g = gtk::DropDown::from_strings(&[tr!("Choose gender"), tr!("Male"), tr!("Female")]);
     if let Ok(path) = archive_path()
         && let Ok(db) = archive::open(&path)
         && let Ok((height, weight, birth, gender)) = load_local(&db)
@@ -99,11 +91,8 @@ pub(super) fn prompt(ui: &Rc<Ui>, submit: impl FnOnce(band::UserProfile) + 'stat
     form.append(&g);
     dialog.set_extra_child(Some(&form));
     dialog.add_responses(&[
-        ("cancel", tr!("Cancel", "Vazgeç")),
-        (
-            "pair",
-            tr!("Pair and send profile", "Eşleştir ve profili gönder"),
-        ),
+        ("cancel", tr!("Cancel")),
+        ("pair", tr!("Pair and send profile")),
     ]);
     dialog.set_close_response("cancel");
     dialog.set_response_enabled("pair", false);
@@ -154,10 +143,7 @@ pub(super) async fn send(b: band::Band, mut profile: band::UserProfile) -> Resul
     let support = band::read_device_features(b.clone())
         .await?
         .measurement_support;
-    ensure!(
-        support.user_profile,
-        tr!("Profile unsupported.", "Profil desteklenmiyor.")
-    );
+    ensure!(support.user_profile, tr!("Profile unsupported."));
     profile.precision_weight = support.precision_weight;
     band::send_profile(b, profile, true, false).await?;
     let mut db = archive::open(&archive_path()?)?;

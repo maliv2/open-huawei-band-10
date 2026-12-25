@@ -362,7 +362,7 @@ class PCSession(
                     remoteAction == "weather" && band.weatherNote.value.isNotEmpty() -> band.weatherNote.value
                     else -> band.progress.value
                 }
-                respond(command, msg.ifEmpty { label("No confirmation", "Onay alınamadı") })
+                respond(command, msg.ifEmpty { label("No confirmation") })
                 pending = true
             }
             return
@@ -370,7 +370,7 @@ class PCSession(
         if (reply.id <= lastID || !band.confirmed.value) return
         if (now >= reply.expires || reply.expires > now + 120) {
             lastID = reply.id
-            respond(reply.id, label("Check device clocks", "Cihaz saatlerini kontrol et"))
+            respond(reply.id, label("Check device clocks"))
             return
         }
         if (!band.canSync || band.weatherBusy.value) return
@@ -378,7 +378,7 @@ class PCSession(
         liveReading = false
         command = reply.id
         remoteAction = reply.action
-        _result.value = label("PC request in progress", "PC isteği işleniyor")
+        _result.value = label("PC request in progress")
         when (reply.action) {
             "pulse", "stress" -> band.measure(stress = reply.action == "stress")
             "sync" -> band.sync()
@@ -394,10 +394,10 @@ class PCSession(
                     if (setting != null) {
                         band.applySetting(setting, on = parts[2] == "1")
                     } else {
-                        respond(reply.id, label("Unsupported request or permission denied", "Desteklenmeyen istek veya izin yok"))
+                        respond(reply.id, label("Unsupported request or permission denied"))
                     }
                 } else {
-                    respond(reply.id, label("Unsupported request or permission denied", "Desteklenmeyen istek veya izin yok"))
+                    respond(reply.id, label("Unsupported request or permission denied"))
                 }
             }
         }
@@ -406,7 +406,7 @@ class PCSession(
     fun start(code: String, restoredClient: String? = null) {
         if (_active.value) return
         val peer = runCatching { PCInvite(code) }.getOrNull() ?: run {
-            _note.value = label("Invalid session code", "Geçersiz oturum kodu")
+            _note.value = label("Invalid session code")
             return
         }
         clientID = restoredClient ?: UUID.randomUUID().toString()
@@ -426,7 +426,7 @@ class PCSession(
         done = 0
         lastID = 0
         outcome = ""
-        _note.value = label("Connecting…", "Bağlanıyor…")
+        _note.value = label("Connecting…")
         val token = UUID.randomUUID()
         generation = token
 
@@ -533,11 +533,11 @@ class PCSession(
                         upper = if (input.from > lower) input.from else 0L
                     }
                     _note.value = if (!saved) {
-                        label("Connected · pairing not saved", "Bağlı · eşleşme kaydedilmedi")
+                        label("Connected · pairing not saved")
                     } else if (upper == 0L) {
-                        label("Connected", "Bağlı")
+                        label("Connected")
                     } else {
-                        label("Syncing…", "Eşitleniyor…")
+                        label("Syncing…")
                     }
                     process(reply)
                     if (savedReadings.isEmpty() && upper == 0L && (gpsOffset >= gpsEnd || recorder.running.value)) {
@@ -547,7 +547,7 @@ class PCSession(
                     if (!isActive || generation != token) return@launch
                     failures += 1
                     if (e !is BandError.Authentication) {
-                        _note.value = label("Searching for computer on local network…", "Yerel ağda bilgisayar aranıyor…")
+                        _note.value = label("Searching for computer on local network…")
                         val discovered = PCTransport.discoverHost(activePeer)
                         if (!isActive || generation != token) return@launch
                         if (discovered != null && discovered != activePeer.host) {
@@ -562,15 +562,12 @@ class PCSession(
                         }
                     }
                     val problem = if (e is BandError.Authentication) {
-                        label("Session code changed. Scan the new QR code.", "Oturum kodu değişti. Yeni QR kodunu okut.")
+                        label("Session code changed. Scan the new QR code.")
                     } else {
-                        label(
-                            "No reply on port ${activePeer.port}. Check Local Network permission and the computer session.",
-                            "${activePeer.port} portundan yanıt alınamadı. Yerel Ağ bağlantısını ve bilgisayar oturumunu kontrol et."
-                        )
+                        label("No reply on port {0}. Check Local Network permission and the computer session.", activePeer.port)
                     }
                     if (saved) {
-                        _note.value = label("Waiting for computer · retrying", "Bilgisayar bekleniyor · tekrar deneniyor")
+                        _note.value = label("Waiting for computer · retrying")
                         pending = true
                         delay(if (failures < 4) 2000L else 10_000L)
                         continue

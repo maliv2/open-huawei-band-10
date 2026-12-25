@@ -18,11 +18,11 @@ enum Category: String, CaseIterable {
   case activity, sleep, trueSleep, stress, workouts
   var title: String {
     switch self {
-    case .activity: return label("Activity · 24 hours", "Aktivite · 24 saat")
-    case .sleep: return label("Basic sleep · 48 hours", "Temel uyku · 48 saat")
-    case .trueSleep: return label("TruSleep · 7 days", "TruSleep · 7 gün")
-    case .stress: return label("Stress · 7 days", "Stres · 7 gün")
-    case .workouts: return label("Workouts · 30 days", "Antrenmanlar · 30 gün")
+    case .activity: return label("Activity · 24 hours")
+    case .sleep: return label("Basic sleep · 48 hours")
+    case .trueSleep: return label("TruSleep · 7 days")
+    case .stress: return label("Stress · 7 days")
+    case .workouts: return label("Workouts · 30 days")
     }
   }
 }
@@ -38,9 +38,9 @@ enum MonitorAlert: UInt8, CaseIterable {
 
   var title: String {
     switch self {
-    case .highPulse: return label("High heart rate", "Yüksek nabız")
-    case .lowPulse: return label("Low heart rate", "Düşük nabız")
-    case .lowOxygen: return label("Low SpO₂", "Düşük SpO₂")
+    case .highPulse: return label("High heart rate")
+    case .lowPulse: return label("Low heart rate")
+    case .lowOxygen: return label("Low SpO₂")
     }
   }
 
@@ -64,12 +64,12 @@ enum MonitorAlert: UInt8, CaseIterable {
 
   func selectionText(_ saved: Int?) -> String {
     if let saved, choices.contains(saved) { return display(saved) }
-    return display(defaultValue) + label(" (default)", " (varsayılan)")
+    return display(defaultValue) + label(" (default)")
   }
 
   func display(_ value: Int) -> String {
-    if value == 0 { return label("Off", "Kapalı") }
-    return String(value) + (self == .lowOxygen ? "%" : label(" bpm", " atım/dk"))
+    if value == 0 { return label("Off") }
+    return String(value) + (self == .lowOxygen ? "%" : label(" bpm"))
   }
 
   func payload(_ value: Int) throws -> Bytes {
@@ -80,7 +80,7 @@ enum MonitorAlert: UInt8, CaseIterable {
 
 struct BandSetting: Identifiable {
   static var notifications: BandSetting {
-    BandSetting(label("Sync phone notifications", "Telefon bildirimlerini eşitle"), 2, 4)
+    BandSetting(label("Sync phone notifications"), 2, 4)
   }
   let title: String
   let service: UInt8
@@ -94,13 +94,13 @@ struct BandSetting: Identifiable {
   static var all: [BandSetting] {
     [
       BandSetting("TruSleep", 7, 22),
-      BandSetting(label("Automatic heart rate", "Otomatik nabız"), 7, 23),
-      BandSetting(label("Mute when not worn", "Takılı değilken sessize al"), 2, 8),
-      BandSetting(label("Automatic stress", "Otomatik stres"), 32, 9),
-      BandSetting(label("Automatic SpO₂", "Otomatik SpO₂"), 7, 36),
-      BandSetting(label("Raise to wake", "Kaldırınca uyandır"), 1, 9),
-      BandSetting(label("Disconnect alert", "Bağlantı kesilme uyarısı"), 11, 3),
-      BandSetting(label("Activity reminder · 08–22", "Hareket hatırlatıcısı · 08–22"), 7, 7),
+      BandSetting(label("Automatic heart rate"), 7, 23),
+      BandSetting(label("Mute when not worn"), 2, 8),
+      BandSetting(label("Automatic stress"), 32, 9),
+      BandSetting(label("Automatic SpO₂"), 7, 36),
+      BandSetting(label("Raise to wake"), 1, 9),
+      BandSetting(label("Disconnect alert"), 11, 3),
+      BandSetting(label("Activity reminder · 08–22"), 7, 7),
     ]
   }
   // HRV feature baseline expected by Huawei's 0x20/0x09 (32/9) stress model.
@@ -150,18 +150,17 @@ struct BandSetting: Identifiable {
     let stage = expected.map { String(format: " · %02X/%02X", $0.0, $0.1) } ?? ""
     let reason: String
     switch error {
-    case SyncFailure.timeout: reason = label("Timed out", "Zaman aşımı")
+    case SyncFailure.timeout: reason = label("Timed out")
     case SyncFailure.noSignal:
-      reason = label(
-        "No usable signal. Keep your wrist still.", "Geçerli sinyal yok. Bileğini sabit tut.")
+      reason = label("No usable signal. Keep your wrist still.")
     case SyncFailure.declined(let code):
       reason =
-        (code == 125002 ? label("No signal", "Sinyal yok") : label("Declined", "Reddedildi"))
+        (code == 125002 ? label("No signal") : label("Declined"))
         + String(format: " · %08X", code)
-    case BandError.unsupported: reason = label("Not supported", "Desteklenmiyor")
-    case BandError.packet: reason = label("Unexpected reply", "Beklenmeyen yanıt")
-    case is CancellationError: reason = label("Interrupted", "Kesildi")
-    default: return label("Could not complete operation", "İşlem tamamlanamadı")
+    case BandError.unsupported: reason = label("Not supported")
+    case BandError.packet: reason = label("Unexpected reply")
+    case is CancellationError: reason = label("Interrupted")
+    default: return label("Could not complete operation")
     }
     return reason + stage
   }
@@ -407,7 +406,7 @@ struct BandSetting: Identifiable {
     operation = job
     context = scope
     working = true
-    progress = label("Working…", "İşlem sürüyor…")
+    progress = label("Working…")
     return Task { @MainActor in
       let message: String
       do { message = try await action(job) } catch {
@@ -442,7 +441,7 @@ struct BandSetting: Identifiable {
       }
       if self.wristSupported == nil {
         try job.ensureActive()
-        self.progress = label("Checking band features", "Bileklik özellikleri denetleniyor")
+        self.progress = label("Checking band features")
         let flags = try? await job.deviceCommands()
         try job.ensureActive()
         self.wristSupported = flags?.contains(26)
@@ -456,7 +455,7 @@ struct BandSetting: Identifiable {
         try job.ensureActive()
         try? await self.sendZones(Zones.effective(for: id), using: job, id: id, custom: nil)
       }
-      return label("Read", "Okunan") + " · \(total)"
+      return label("Read") + " · \(total)"
     }
   }
 
@@ -467,7 +466,7 @@ struct BandSetting: Identifiable {
       try job.ensureActive()
       try? await self.sendZones(Zones.effective(for: id), using: job, id: id, custom: nil)
       Task { @MainActor in self.checkSchedule() }
-      return label("Settings synced", "Ayarlar eşitlendi")
+      return label("Settings synced")
     }
   }
 
@@ -521,7 +520,7 @@ struct BandSetting: Identifiable {
       if let id = self.preferenceID {
         UserDefaults.standard.set(value, forKey: "alert.\(id).\(alert.rawValue)")
       }
-      return alert.title + " · " + alert.display(value) + " · " + label("Sent", "Gönderildi")
+      return alert.title + " · " + alert.display(value) + " · " + label("Sent")
     }
   }
 
@@ -534,16 +533,14 @@ struct BandSetting: Identifiable {
         where setting.service == 32 && cmd == 9
       {
         try job.ensureActive()
-        return label(
-          "No confirmation. Check automatic stress on the band.",
-          "Onay gelmedi. Otomatik stresi bileklikten kontrol edin.")
+        return label("No confirmation. Check automatic stress on the band.")
       }
       let explicit = f[127] != nil
       if let id = self.preferenceID {
         UserDefaults.standard.set(on, forKey: "setting." + id + "." + setting.id)
       }
-      if !explicit { return setting.title + " · " + label("Sent to band", "Bilekliğe gönderildi") }
-      return setting.title + " · " + (on ? label("On", "Açık") : label("Off", "Kapalı"))
+      if !explicit { return setting.title + " · " + label("Sent to band") }
+      return setting.title + " · " + (on ? label("On") : label("Off"))
     }
   }
 
@@ -554,8 +551,8 @@ struct BandSetting: Identifiable {
       try setup.advance([:])
       guard let (_, cmd, data) = setup.packet(), cmd == 5 else { throw BandError.packet }
       let f = try await job.ask(1, 5, data)
-      if f[127] == nil { return label("Clock sent", "Saat gönderildi") }
-      return label("Clock synced", "Saat eşitlendi")
+      if f[127] == nil { return label("Clock sent") }
+      return label("Clock synced")
     }
   }
 
@@ -575,7 +572,7 @@ struct BandSetting: Identifiable {
         let match = self.faces.first { $0.id == face.id }
         guard delete ? match == nil : match?.current == true else { throw BandError.packet }
       }
-      return label("Watch faces", "Kadranlar") + " · \(self.faces.count)"
+      return label("Watch faces") + " · \(self.faces.count)"
     }
   }
 
@@ -595,7 +592,7 @@ extension DirectBand {
         if command == 26, reply[127] != nil, let id = self.preferenceID {
           UserDefaults.standard.set(payload.last == 1, forKey: "leftWrist." + id)
         }
-        if reply[127] == nil { return label("Sent to band", "Bilekliğe gönderildi") }
+        if reply[127] == nil { return label("Sent to band") }
       }
       if service == 7 && command == 2, let id = self.preferenceID,
         Wire.integer(reply[127]) == 100000 {
@@ -603,7 +600,7 @@ extension DirectBand {
         if !Zones.isCustom(for: id), let age = (try? Wire.fields(payload))?[3]?.first {
           let defaults = Zones.forAge(Int(age))
           if (try? await self.sendZones(defaults, using: job, id: id, custom: false)) != nil {
-            return label("Profile and heart rate zones synced", "Profil ve nabız bölgeleri eşitlendi")
+            return label("Profile and heart rate zones synced")
           }
         }
       }
@@ -613,8 +610,8 @@ extension DirectBand {
         let goal = try Wire.fields(item[130] ?? [])
         if let n = Wire.integer(goal[5]) { UserDefaults.standard.set(n, forKey: "goal." + id) }
       }
-      if reply[127] == nil { return label("Sent to band", "Bilekliğe gönderildi") }
-      return label("Confirmed by band", "Bileklik onayladı")
+      if reply[127] == nil { return label("Sent to band") }
+      return label("Confirmed by band")
     }
   }
   func sendZones(_ zones: Zones, using job: BandSync, id: String?, custom: Bool? = nil) async throws {
@@ -645,7 +642,7 @@ extension DirectBand {
   func applyZones(_ zones: Zones, custom: Bool) {
     run(context: .zones) { job in
       try await self.sendZones(zones, using: job, id: self.preferenceID, custom: custom)
-      return label("Heart rate zones updated", "Nabız bölgeleri güncellendi")
+      return label("Heart rate zones updated")
     }
   }
 
@@ -658,7 +655,7 @@ extension DirectBand {
       self.alarms = rows
       if var change {
         guard previous == rows else {
-          return label("Alarms changed. Check again.", "Alarmlar değişti. Tekrar kontrol et.")
+          return label("Alarms changed. Check again.")
         }
         if change.id == 0 {
           guard !delete,
@@ -680,7 +677,7 @@ extension DirectBand {
         _ = try await job.ask(8, 1, BandAlarm.payload(rows))
         try await job.verifyAlarms(rows)
       }
-      return label("Alarms", "Alarmlar") + " · \(rows.count)"
+      return label("Alarms") + " · \(rows.count)"
     }
   }
 }
@@ -717,8 +714,8 @@ extension DirectBand {
       try await job.require(15, [12])
       _ = try await job.ask(15, 12, issue.payload)
       return issue == .disabled
-        ? label("Weather reports off", "Hava raporları kapalı")
-        : label("Weather unavailable · band notified", "Hava alınamadı · bilekliğe bildirildi")
+        ? label("Weather reports off")
+        : label("Weather unavailable · band notified")
     }
   }
 
@@ -745,7 +742,7 @@ extension DirectBand {
         self.weatherPacketDetails += String(format: "0F/%02X · %d B\n", command, data.count)
         return fields
       }
-      self.progress = city.name + " · " + label("Sending", "Gönderiliyor")
+      self.progress = city.name + " · " + label("Sending")
       if firstForecast {
         // Huawei Health enables weather push (0F/09 = 3) unconditionally on connect,
         // followed by temperature unit (0F/05 = 0 Celsius) when supported.
@@ -779,7 +776,7 @@ extension DirectBand {
         try? self.send(0x18, 7, loc)
       }
       guard ids.contains(8) else {
-        return city.name + " · " + label("Current weather sent", "Güncel hava gönderildi")
+        return city.name + " · " + label("Current weather sent")
       }
       let future = try forecast.forecastPacket(
         basic: basic, extended: ext, sky: sky ?? 0, capabilities: self.deviceCapabilities, location: city)
@@ -800,7 +797,7 @@ extension DirectBand {
       self.weatherPacketDetails += String(
         format: "0F/0A = %@\n91 [%@]\n1A+1B+1E %d/%d",
         sky.map { String(format: "%08X", $0) } ?? "—", tags.joined(separator: ","), complete, days.count)
-      return city.name + " · " + label("Forecast sent", "Tahmin gönderildi")
+      return city.name + " · " + label("Forecast sent")
     }
   }
 }
@@ -827,8 +824,8 @@ extension BandSync {
       expected = (25, 5)
       band.progress =
         attempt == 0
-        ? label("Measuring · keep still", "Ölçülüyor · sabit dur")
-        : label("No packets · retrying once", "Paket gelmedi · tekrar deneniyor")
+        ? label("Measuring · keep still")
+        : label("No packets · retrying once")
       try band.send(25, 1, [1, 1, 3])
       var reading = LiveReading()
       var received = false
@@ -847,7 +844,7 @@ extension BandSync {
         if let code = Wire.integer(fields[127]), code != 100000 { throw SyncFailure.declined(code) }
         try reading.append(fields)
         band.progress =
-          label("Valid beats", "Geçerli atım") + " · \(reading.intervals.count)"
+          label("Valid beats") + " · \(reading.intervals.count)"
           + (stress ? " / 40+" : " / 20+")
         if stress, let metrics = reading.stressMetrics() {
           return (metrics.score, metrics.meanRR)
@@ -872,17 +869,17 @@ extension DirectBand {
         try job.ensureActive()
         if let failure = error as? SyncFailure, failure == .noSignal || failure == .declined(125002)
         {
-          return label("Please put on your band.", "Lütfen bilekliği takın.")
+          return label("Please put on your band.")
         }
         let reason = job.describe(error)
         self.progress =
-          reason + " · " + label("Looking for saved readings", "Kayıtlı ölçümler aranıyor")
+          reason + " · " + label("Looking for saved readings")
         let now = Int(Date().timeIntervalSince1970)
         let minimum = now - (stress ? 7 * 86400 : 1800)
         if let last = self.archive.rows.last(where: {
           !$0.imported && $0.kind == kind && $0.start >= minimum && $0.start <= now
         }) {
-          return reason + "\n" + label("Last saved", "Son kayıt") + " · " + kind.display(last.value)
+          return reason + "\n" + label("Last saved") + " · " + kind.display(last.value)
             + " · " + last.date.formatted()
         }
         return reason
@@ -901,7 +898,7 @@ extension DirectBand {
       try await self.archive.merge([sample])
       try job.ensureActive()
       job.liveReadingSaved = true
-      let result = (stress ? label("Estimated stress", "Tahmini stres") : label("Heart rate", "Nabız"))
+      let result = (stress ? label("Estimated stress") : label("Heart rate"))
         + " · " + kind.display(value)
       self.measurementSaved?(job, sample, result)
       return result
@@ -963,7 +960,7 @@ extension BandSync {
           try band.send(40, cmd == 5 ? 6 : cmd, payload, clear: cmd == 5 && state.clear)
         }
       }
-      band.progress = label("Uploading", "Yükleniyor") + " · \(state.sent*98/state.data.count)%"
+      band.progress = label("Uploading") + " · \(state.sent*98/state.data.count)%"
       if cmd == 255 { break }
     }
     uploading = false
@@ -1026,7 +1023,7 @@ extension BandSync {
 
     let remaining = needTransfer ?? 0
     if remaining == 0 {
-      band.progress = label("Uploading", "Yükleniyor") + " · 100%"
+      band.progress = label("Uploading") + " · 100%"
       return
     }
 
@@ -1080,9 +1077,9 @@ extension BandSync {
           try band.send(40, cmd == 5 ? 6 : cmd, chunk, clear: cmd == 5 && transfer.clear)
         }
         let pct = transfer.sent * 98 / max(transfer.data.count, 1)
-        band.progress = label("Uploading", "Yükleniyor") + " · \(pct)%"
+        band.progress = label("Uploading") + " · \(pct)%"
       }
     }
-    band.progress = label("Uploading", "Yükleniyor") + " · 100%"
+    band.progress = label("Uploading") + " · 100%"
   }
 }

@@ -72,7 +72,7 @@ pub fn parse_notify_body(body: &glib::Variant) -> Option<DesktopNotification> {
     let (title, body_text) = if summary_clean.is_empty() {
         (
             if app_clean.is_empty() {
-                tr!("Notification", "Bildirim").to_owned()
+                tr!("Notification").to_owned()
             } else {
                 app_clean.clone()
             },

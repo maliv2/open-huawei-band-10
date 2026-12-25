@@ -35,7 +35,11 @@ with zipfile.ZipFile(path) as zf:
     if zf.testzip() is not None:
         raise SystemExit("Corrupt APK archive")
     names = set(zf.namelist())
-    for required in ("AndroidManifest.xml", "classes.dex", "resources.arsc"):
+    from pathlib import Path
+    expected_locales = [f"assets/locales/{p.name}" for p in sorted(Path("locales").glob("*.json"))]
+    if not expected_locales:
+        raise SystemExit("No locale JSON files found in locales/")
+    for required in ("AndroidManifest.xml", "classes.dex", "resources.arsc", *expected_locales):
         if required not in names:
             raise SystemExit(f"Missing {required} in APK")
     has_v1 = any(n.startswith("META-INF/") and (n.endswith(".RSA") or n.endswith(".DSA") or n.endswith(".EC") or n.endswith(".SF")) for n in names)

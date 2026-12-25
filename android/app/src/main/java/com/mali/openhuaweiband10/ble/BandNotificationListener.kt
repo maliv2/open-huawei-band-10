@@ -187,7 +187,7 @@ class BandNotificationListener : NotificationListenerService() {
             val active = am?.isMusicActive == true
             return MusicState(
                 artist = "",
-                title = if (active) label("Playing media", "Medya oynatılıyor") else label("No media playing", "Oynatılan medya yok"),
+                title = if (active) label("Playing media") else label("No media playing"),
                 playing = active,
                 paused = false,
                 volume = vol,

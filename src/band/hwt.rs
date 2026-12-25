@@ -26,13 +26,10 @@ impl Package {
         ensure!(
             path.extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("hwt")),
-            tr!("Choose a .hwt file.", "Bir .hwt dosyası seç.")
+            tr!("Choose a .hwt file.")
         );
         let file = File::open(path)?;
-        ensure!(
-            file.metadata()?.is_file(),
-            tr!("Choose a regular file.", "Normal bir dosya seç.")
-        );
+        ensure!(file.metadata()?.is_file(), tr!("Choose a regular file."));
         Self::parse(&bounded(file, 32 * MIB)?)
     }
 
@@ -46,10 +43,7 @@ impl Package {
         } else {
             payload
         };
-        ensure!(
-            data.len() >= 4,
-            tr!("Incomplete watch face data.", "Kadran verisi eksik.")
-        );
+        ensure!(data.len() >= 4, tr!("Incomplete watch face data."));
         let preview = [
             "preview/cover.jpg",
             "preview/cover.png",
@@ -83,10 +77,7 @@ fn bounded(input: impl Read, limit: u64) -> Result<Vec<u8>> {
     input.take(limit + 1).read_to_end(&mut bytes)?;
     ensure!(
         bytes.len() as u64 <= limit,
-        tr!(
-            "Package size limit exceeded.",
-            "Paket boyutu sınırı aşıldı."
-        )
+        tr!("Package size limit exceeded.")
     );
     Ok(bytes)
 }
@@ -94,32 +85,23 @@ fn bounded(input: impl Read, limit: u64) -> Result<Vec<u8>> {
 type Archive<'a> = ZipArchive<Cursor<&'a [u8]>>;
 fn read_archive(bytes: &[u8]) -> Result<Archive<'_>> {
     let archive = ZipArchive::new(Cursor::new(bytes))?;
-    ensure!(
-        archive.len() <= 512,
-        tr!("Too many package entries.", "Pakette çok fazla dosya var.")
-    );
+    ensure!(archive.len() <= 512, tr!("Too many package entries."));
     Ok(archive)
 }
 
 fn member(zip: &mut Archive<'_>, name: &str, limit: u64) -> Result<Vec<u8>> {
     let file = zip
         .by_name(name)
-        .with_context(|| tr_format!("Cannot read {name}.", "{name} okunamadı."))?;
+        .with_context(|| tr_format!("Cannot read {0}.", name))?;
     ensure!(
         file.is_file() && file.size() <= limit,
-        tr_format!(
-            "Invalid or oversized {name}.",
-            "{name} geçersiz veya çok büyük."
-        )
+        tr_format!("Invalid or oversized {0}.", name)
     );
     bounded(file, limit)
 }
 
 fn metadata(xml: &[u8]) -> Result<String> {
-    let error = tr!(
-        "Invalid Huawei theme metadata.",
-        "Huawei tema bilgileri geçersiz."
-    );
+    let error = tr!("Invalid Huawei theme metadata.");
     let mut reader = Reader::from_reader(xml);
     let mut depth = 0;
     let mut seen = false;
@@ -167,10 +149,7 @@ fn metadata(xml: &[u8]) -> Result<String> {
             screen.as_deref(),
             Some("HWHD07" | "HNHD02" | "368*194" | "194X368" | "194×368")
         ),
-        tr!(
-            "This package does not declare a Band 10 screen (194 × 368).",
-            "Paket Band 10 ekran boyutunu (194 × 368) belirtmiyor."
-        )
+        tr!("This package does not declare a Band 10 screen (194 × 368).")
     );
     Ok(title)
 }

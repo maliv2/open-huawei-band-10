@@ -486,7 +486,7 @@ enum PCWire {
     func stop() {
       let status = SecItemDelete(PrivateItem.query(Self.account) as CFDictionary)
       guard status == errSecSuccess || status == errSecItemNotFound else {
-        note = label("Could not forget PC", "PC eşleşmesi silinemedi")
+        note = label("Could not forget PC")
         return
       }
       saved = false
@@ -540,7 +540,7 @@ enum PCWire {
           } else {
             message = band.progress
           }
-          respond(command, message.isEmpty ? label("No confirmation", "Onay alınamadı") : message)
+          respond(command, message.isEmpty ? label("No confirmation") : message)
           pending = true
         }
         return
@@ -550,7 +550,7 @@ enum PCWire {
       else { return }
       guard now < reply.expires && reply.expires <= now + 120 else {
         lastID = reply.id
-        respond(reply.id, label("Check device clocks", "Cihaz saatlerini kontrol et"))
+        respond(reply.id, label("Check device clocks"))
         return
       }
       guard band.canSync, !band.weatherBusy else { return }
@@ -558,7 +558,7 @@ enum PCWire {
       liveReading = false
       command = reply.id
       remoteAction = reply.action
-      result = label("PC request in progress", "PC isteği işleniyor")
+      result = label("PC request in progress")
       switch reply.action {
       case "pulse", "stress": band.measure(stress: reply.action == "stress")
       case "sync": band.sync()
@@ -577,7 +577,7 @@ enum PCWire {
         } else {
           respond(
             reply.id,
-            label("Unsupported request or permission denied", "Desteklenmeyen istek veya izin yok"))
+            label("Unsupported request or permission denied"))
         }
       }
       remoteJob = band.operation
@@ -586,7 +586,7 @@ enum PCWire {
     func start(_ code: String, band: DirectBand, recorder: Recorder, restored: UUID? = nil) {
       guard !active else { return }
       guard let peer = try? PCInvite(code) else {
-        note = label("Invalid session code", "Geçersiz oturum kodu")
+        note = label("Invalid session code")
         return
       }
       clientID = restored ?? UUID()
@@ -607,7 +607,7 @@ enum PCWire {
       done = 0
       lastID = 0
       outcome = ""
-      note = label("Connecting…", "Bağlanıyor…")
+      note = label("Connecting…")
       let token = UUID()
       generation = token
       loop = Task { @MainActor in
@@ -704,7 +704,7 @@ enum PCWire {
                 self.saved = true
               } catch {
                 if !self.saved {
-                  self.result = label("Could not save PC in Keychain", "PC anahtarlığa kaydedilemedi")
+                  self.result = label("Could not save PC in Keychain")
                 }
               }
             }
@@ -720,8 +720,8 @@ enum PCWire {
             } else {
               upper = input.from > lower ? input.from : 0
             }
-            self.note = upper == 0 ? label("Connected", "Bağlı") : label("Syncing…", "Eşitleniyor…")
-            if !self.saved { self.note = label("Connected · pairing not saved", "Bağlı · eşleşme kaydedilmedi") }
+            self.note = upper == 0 ? label("Connected") : label("Syncing…")
+            if !self.saved { self.note = label("Connected · pairing not saved") }
             self.process(reply, band: band)
             if self.savedReadings.isEmpty && upper == 0 && (gpsOffset >= gpsEnd || recorder.running) {
               let wait = Task<Void, Never> { try? await Task.sleep(nanoseconds: 2_000_000_000) }
@@ -734,15 +734,10 @@ enum PCWire {
             failures += 1
             let problem =
               error is CryptoKitError
-              ? label(
-                "Session code changed. Scan the new QR code.",
-                "Oturum kodu değişti. Yeni QR kodunu okut.")
-              : label(
-                "No reply on port \(peer.port). Check Local Network permission and the PC session.",
-                "\(peer.port) portundan yanıt alınamadı. Yerel Ağ iznini ve PC oturumunu kontrol et."
-              )
+              ? label("Session code changed. Scan the new QR code.")
+              : label("No reply on port {0}. Check Local Network permission and the PC session.", peer.port)
             if self.saved {
-              self.note = label("Waiting for PC · retrying", "PC bekleniyor · tekrar deneniyor")
+              self.note = label("Waiting for PC · retrying")
               self.pending = true
               try? await Task.sleep(nanoseconds: failures < 4 ? 2_000_000_000 : 10_000_000_000)
               continue
@@ -773,13 +768,11 @@ enum PCWire {
           VStack(spacing: 16) {
             Image(systemName: session.active ? "desktopcomputer" : "qrcode.viewfinder")
               .font(.system(size: 54, weight: .light)).foregroundStyle(.blue)
-            Text(session.active ? session.note : label("Connect to computer", "Bilgisayara bağlan"))
+            Text(session.active ? session.note : label("Connect to computer"))
               .font(.title3.bold())
             if !session.active {
               Text(
-                label(
-                  "On your computer, open Band → Phone · Wi-Fi and start a session.",
-                  "Bilgisayarda Bileklik → Telefon · Wi-Fi bölümünden oturum başlat.")
+                label("On your computer, open Band → Phone · Wi-Fi and start a session.")
               )
               .foregroundStyle(.secondary)
               if !session.note.isEmpty {
@@ -790,7 +783,7 @@ enum PCWire {
                   typing = false
                   scanning = true
                 } label: {
-                  Label(label("Scan QR code", "QR kodunu okut"), systemImage: "qrcode.viewfinder")
+                  Label(label("Scan QR code"), systemImage: "qrcode.viewfinder")
                     .frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent).controlSize(.large)
               }
@@ -800,25 +793,22 @@ enum PCWire {
           }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 16)
         } footer: {
           Text(
-            label(
-              "This PC reconnects automatically until forgotten. Only pair your own PC. Connecting shares band history and saved routes and allows band control and settings changes.",
-              "Eşleşmeyi silene kadar otomatik bağlanır. Yalnızca kendi PC’ne bağlan. Bağlanınca bileklik geçmişi ve kayıtlı rotalar paylaşılır, PC bilekliği ve ayarlarını yönetebilir."
-            ))
+            label("This PC reconnects automatically until forgotten. Only pair your own PC. Connecting shares band history and saved routes and allows band control and settings changes."))
         }
         if session.active {
-          Button(label("Forget PC", "PC’yi unut"), role: .destructive) { session.stop() }
+          Button(label("Forget PC"), role: .destructive) { session.stop() }
         } else {
-          DisclosureGroup(label("Enter code manually", "Kodu elle gir")) {
-            SecureField(label("Session code", "Oturum kodu"), text: $code)
+          DisclosureGroup(label("Enter code manually")) {
+            SecureField(label("Session code"), text: $code)
               .textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing)
               .submitLabel(.done).onSubmit { typing = false }
-            Button(label("Connect", "Bağlan")) { connect(code) }.disabled(code.isEmpty)
+            Button(label("Connect")) { connect(code) }.disabled(code.isEmpty)
           }
         }
-      }.navigationTitle(label("Computer", "Bilgisayar")).scrollDismissesKeyboard(.immediately)
+      }.navigationTitle(label("Computer")).scrollDismissesKeyboard(.immediately)
         .sheet(isPresented: $scanning) {
           VStack {
-            Button(label("Cancel", "Vazgeç")) { scanning = false }
+            Button(label("Cancel")) { scanning = false }
             PCScanner { value in
               scanning = false
               connect(value)

@@ -159,10 +159,10 @@ fun Sample.workoutUiColor(): Color = when (value) {
 }
 
 fun stageColor(stage: String): Color = when (stage) {
-    label("Awake", "Uyanık") -> IosOrange
+    label("Awake") -> IosOrange
     "REM" -> IosCyan
-    label("Deep", "Derin") -> IosIndigo
-    label("Light", "Hafif") -> IosBlue
+    label("Deep") -> IosIndigo
+    label("Light") -> IosBlue
     else -> IosTeal
 }
 
@@ -318,11 +318,11 @@ fun FloatingTabBar(
     modifier: Modifier = Modifier,
 ) {
     val items = listOf(
-        Triple(0, label("Today", "Bugün"), Icons.Rounded.Home),
-        Triple(1, label("Health", "Sağlık"), Icons.Rounded.Favorite),
-        Triple(2, label("Workouts", "Antrenmanlar"), Icons.AutoMirrored.Rounded.DirectionsRun),
-        Triple(3, label("Band", "Bileklik"), Icons.Rounded.Watch),
-        Triple(4, label("Archive", "Arşiv"), Icons.Rounded.Inventory2),
+        Triple(0, label("Today"), Icons.Rounded.Home),
+        Triple(1, label("Health"), Icons.Rounded.Favorite),
+        Triple(2, label("Workouts"), Icons.AutoMirrored.Rounded.DirectionsRun),
+        Triple(3, label("Band"), Icons.Rounded.Watch),
+        Triple(4, label("Archive"), Icons.Rounded.Inventory2),
     )
     Box(
         modifier = modifier
@@ -388,12 +388,12 @@ fun SleepStagesSection(
     val context = LocalContext.current
     var focusSec by remember(rows.firstOrNull()?.start) { mutableStateOf<Long?>(null) }
     val allOrder = listOf(
-        label("Awake", "Uyanık"),
+        label("Awake"),
         "REM",
-        label("Light", "Hafif"),
-        label("Deep", "Derin"),
-        label("Nap", "Şekerleme"),
-        label("Asleep", "Uykuda"),
+        label("Light"),
+        label("Deep"),
+        label("Nap"),
+        label("Asleep"),
     )
     val stages = remember(rows) { allOrder.filter { s -> rows.any { it.stage == s } } }
 
@@ -404,7 +404,7 @@ fun SleepStagesSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label("Sleep stages", "Uyku evreleri"), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(label("Sleep stages"), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 IconButton(onClick = {
                     val lines = mutableListOf(Metric.SLEEP.title + " · " + Metric.SLEEP.summary(rows))
                     for (s in stages) {
@@ -894,7 +894,7 @@ fun QrScannerDialog(
                         .align(Alignment.TopStart)
                         .padding(top = 48.dp, start = 16.dp),
                 ) {
-                    Text(label("Cancel", "Vazgeç"), color = Color.White, fontSize = 17.sp)
+                    Text(label("Cancel"), color = Color.White, fontSize = 17.sp)
                 }
             }
         }

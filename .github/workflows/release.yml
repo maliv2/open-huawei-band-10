@@ -75,6 +75,7 @@ jobs:
           - **Huawei Band Linux** (x86_64) — Install the Ubuntu 24.04 \`.deb\` or extract the \`.tar.gz\` and run \`huawei-band-linux\`.
           - **Open Band 10 for Android** (Android 8.0+) — Download \`$apk\` and install it on your device.
           - **Open Band 10 for iPhone** (iOS 16+) — Download \`$ipa\` and sign it for your device before installation.
+          - **Multi-language support (12 languages)** — Shared \`locales/\` translations across Linux, iPhone, and Android (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية). Add a new language across all three platforms by dropping a single JSON file into \`locales/\`.
 
           Download \`SHA256SUMS\` to the same folder and run \`sha256sum -c --ignore-missing SHA256SUMS\` before installing or signing.
           EOF

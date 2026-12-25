@@ -67,18 +67,12 @@ pub(super) async fn install(
     let (screen, kind) = parameters(channel, key).await?;
     ensure!(
         screen == hwt::SCREEN && kind.is_some_and(|v| v != 0),
-        tr!(
-            "Band did not report a compatible watch face format.",
-            "Bileklik uyumlu kadran biçimi bildirmedi."
-        )
+        tr!("Band did not report a compatible watch face format.")
     );
     let faces = inventory(channel, key).await?;
     ensure!(
         !faces.is_empty(),
-        tr!(
-            "Cannot check installed watch faces.",
-            "Yüklü kadranlar kontrol edilemedi."
-        )
+        tr!("Cannot check installed watch faces.")
     );
     let name = loop {
         let value = u32::from_be_bytes(hichain::random::<4>()?) % 100_000_000;
@@ -100,32 +94,24 @@ pub(super) async fn install(
             if !activated {
                 watchface_operation(channel, key, &face.file_name, &face.version, 1)
                     .await
-                    .context(tr!(
-                        "Installed. Could not activate the watch face.",
-                        "Kadran kuruldu ancak etkinleştirilemedi."
-                    ))?;
+                    .context(tr!("Installed. Could not activate the watch face."))?;
                 activated = true;
             }
         }
     }
     ensure!(
         !activated,
-        tr!(
-            "Installed. Check activation in Watch faces.",
-            "Kadran kuruldu. Kadranlar sekmesinden etkinliğini kontrol et."
-        )
+        tr!("Installed. Check activation in Watch faces.")
     );
     anyhow::bail!(tr!(
-        "Transfer finished but the band did not list the new watch face. Refresh before retrying.",
-        "Aktarım bitti ancak yeni kadran listede görünmedi. Tekrar denemeden önce listeyi yenile."
+        "Transfer finished but the band did not list the new watch face. Refresh before retrying."
     ))
 }
 
 fn number(fields: &[(u8, &[u8])], tag: u8) -> Result<u32> {
-    find_tlv(fields, tag).and_then(be_uint).context(tr!(
-        "Invalid upload parameters.",
-        "Geçersiz aktarım parametreleri."
-    ))
+    find_tlv(fields, tag)
+        .and_then(be_uint)
+        .context(tr!("Invalid upload parameters."))
 }
 
 trait Transport {
@@ -147,10 +133,7 @@ impl Transport for Channel {
             }
             let _ = self.handle_event(&frame).await;
         }
-        anyhow::bail!(tr!(
-            "Bluetooth disconnected.",
-            "Bluetooth bağlantısı kesildi."
-        ))
+        anyhow::bail!(tr!("Bluetooth disconnected."))
     }
 }
 
@@ -159,24 +142,15 @@ fn check_status(fields: &[(u8, &[u8])], cmd: u8) -> Result<()> {
         let code = number(fields, 0x7f)?;
         if code != OK && code != 0 {
             let reason = match code {
-                140004 => tr!(
-                    "Watch face limit reached.",
-                    "Kadran sayısı sınırına ulaşıldı."
-                ),
-                140008 => tr!("Already installed.", "Bu kadran zaten yüklü."),
-                140009 => tr!("Not enough space.", "Yeterli alan yok."),
-                _ => tr!("Band rejected the upload.", "Bileklik yüklemeyi reddetti."),
+                140004 => tr!("Watch face limit reached."),
+                140008 => tr!("Already installed."),
+                140009 => tr!("Not enough space."),
+                _ => tr!("Band rejected the upload."),
             };
             anyhow::bail!("{reason} ({cmd:02X} · {code})");
         }
     }
-    ensure!(
-        cmd != 8,
-        tr!(
-            "Band cancelled the upload.",
-            "Bileklik yüklemeyi iptal etti."
-        )
-    );
+    ensure!(cmd != 8, tr!("Band cancelled the upload."));
     Ok(())
 }
 
@@ -199,20 +173,14 @@ async fn transfer(
     let mut encrypt = true;
     let mut completed = false;
     let mut sent = 0;
-    let invalid = tr!(
-        "Unexpected watch face upload response.",
-        "Beklenmeyen kadran yükleme yanıtı."
-    );
+    let invalid = tr!("Unexpected watch face upload response.");
     loop {
         // Some devices only report 28/07. Verify via inventory in both cases.
         let wait = Duration::from_secs(if completed { 6 } else { 30 });
         let frame = match timeout(wait, link.next_upload()).await {
             Ok(result) => result?,
             Err(_) if completed => return Ok(()),
-            Err(_) => anyhow::bail!(tr!(
-                "Band stopped responding during upload.",
-                "Yükleme sırasında bileklik yanıt vermedi."
-            )),
+            Err(_) => anyhow::bail!(tr!("Band stopped responding during upload.")),
         };
         ensure!(frame.len() >= 8, invalid);
         let (svc, cmd) = (frame[4], frame[5]);

@@ -3,45 +3,30 @@ use crate::companion::State;
 
 pub(super) fn route_cleanup(ui: &Rc<Ui>, body: &gtk::Box) {
     let weak = Rc::downgrade(ui);
-    button(
-        body,
-        tr!("Delete GPS history…", "GPS geçmişini sil…"),
-        move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let confirm = adw::AlertDialog::new(
-                Some(tr!(
-                    "Delete all GPS points on this computer?",
-                    "Bilgisayardaki tüm GPS noktaları silinsin mi?"
-                )),
-                Some(tr!(
-                    "Workout summaries will be kept.",
-                    "Antrenman özetleri korunur."
-                )),
-            );
-            confirm.add_responses(&[
-                ("cancel", tr!("Cancel", "Vazgeç")),
-                ("delete", tr!("Delete", "Sil")),
-            ]);
-            confirm.set_close_response("cancel");
-            confirm.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-            let weak = Rc::downgrade(&ui);
-            confirm.connect_response(Some("delete"), move |_, _| {
-                if let Some(ui) = weak.upgrade() {
-                    threaded(&ui, crate::route::clear, |ui, ()| {
-                        ui.status
-                            .set_text(tr!("GPS history deleted.", "GPS geçmişi silindi."))
-                    });
-                }
-            });
-            confirm.present(Some(&ui.window));
-        },
-    );
+    button(body, tr!("Delete GPS history…"), move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let confirm = adw::AlertDialog::new(
+            Some(tr!("Delete all GPS points on this computer?")),
+            Some(tr!("Workout summaries will be kept.")),
+        );
+        confirm.add_responses(&[("cancel", tr!("Cancel")), ("delete", tr!("Delete"))]);
+        confirm.set_close_response("cancel");
+        confirm.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        let weak = Rc::downgrade(&ui);
+        confirm.connect_response(Some("delete"), move |_, _| {
+            if let Some(ui) = weak.upgrade() {
+                threaded(&ui, crate::route::clear, |ui, ()| {
+                    ui.status.set_text(tr!("GPS history deleted."))
+                });
+            }
+        });
+        confirm.present(Some(&ui.window));
+    });
 }
 
 pub(super) fn auth_message() -> &'static str {
     tr!(
-        "Bluetooth authentication failed before HiChain. The PC pairing may be stale after pairing another device. Retries paused. No keys were removed. After checking the Bluetooth pairing, choose Sync to retry.",
-        "Bluetooth doğrulaması HiChain öncesinde başarısız oldu. Başka bir cihazla eşleştirme PC kaydını geçersiz kılmış olabilir. Denemeler durdu. Anahtar silinmedi. Bluetooth eşleşmesini kontrol ettikten sonra Eşitle ile tekrar dene."
+        "Bluetooth authentication failed before HiChain. The PC pairing may be stale after pairing another device. Retries paused. No keys were removed. After checking the Bluetooth pairing, choose Sync to retry."
     )
 }
 
@@ -103,12 +88,9 @@ fn revoke(toggle: &gtk::Button, details: &gtk::Label) {
     glib::spawn_future_local(async move {
         let result = gio::spawn_blocking(crate::companion::forget).await;
         if !matches!(result, Ok(Ok(()))) {
-            details.set_text(tr!(
-                "Could not remove saved pairing from keyring.",
-                "Kayıtlı eşleşme anahtarlıktan silinemedi."
-            ));
+            details.set_text(tr!("Could not remove saved pairing from keyring."));
         } else {
-            details.set_text(tr!("Pairing removed", "Eşleşme silindi"));
+            details.set_text(tr!("Pairing removed"));
         }
         toggle.set_sensitive(true);
     });
@@ -118,17 +100,14 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
     use crate::companion::Session;
     let (row, body) = band_expander(
         group,
-        tr!("Phone · Wi-Fi", "Telefon · Wi-Fi"),
-        tr!(
-            "Sync health and control via phone",
-            "Telefon üzerinden eşitleme ve kontrol"
-        ),
+        tr!("Phone · Wi-Fi"),
+        tr!("Sync health and control via phone"),
         "phone-symbolic",
         "oxygen",
     );
-    body.append(&text(tr!("Keep the band connected to your phone. In Open Band 10, go to Band → Computer. Scan privately within 3 minutes. This session shares band history both ways. The phone enables controls and copies routes to this PC without disk encryption. Pairing is saved until forgotten.","Bileklik telefona bağlı kalsın. Open Band 10’da Bileklik → Bilgisayar bölümünden 3 dakika içinde kodu okut. Kodu paylaşma. Bileklik geçmişi iki yönde aktarılır. Kontrol açık olur ve kayıtlı rotalar bilgisayara şifresiz kaydedilir. Eşleşme silinene kadar otomatik bağlanır.")));
+    body.append(&text(tr!("Keep the band connected to your phone. In Open Band 10, go to Band → Computer. Scan privately within 3 minutes. This session shares band history both ways. The phone enables controls and copies routes to this PC without disk encryption. Pairing is saved until forgotten.")));
 
-    let toggle = gtk::Button::with_label(tr!("Start Wi-Fi session", "Wi-Fi oturumu başlat"));
+    let toggle = gtk::Button::with_label(tr!("Start Wi-Fi session"));
     let qr = gtk::Picture::new();
     qr.set_size_request(220, 220);
     qr.set_visible(false);
@@ -138,10 +117,7 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
     let details = text("");
     body.append(&toggle);
     body.append(&qr);
-    let reveal = gtk::Button::with_label(tr!(
-        "Show or hide manual code",
-        "Elle giriş kodunu göster veya gizle"
-    ));
+    let reveal = gtk::Button::with_label(tr!("Show or hide manual code"));
     reveal.set_visible(false);
     let label = manual.clone();
     reveal.connect_clicked(move |_| label.set_visible(!label.is_visible()));
@@ -156,41 +132,47 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
     toggle.connect_clicked(move |button| {
         let Some(ui) = weak.upgrade() else { return };
         let active = ui.phone.take();
-        if let Some(link) = active.or_else(||ui.waiting_phone.take()) {
+        if let Some(link) = active.or_else(|| ui.waiting_phone.take()) {
             let remembered = {
                 let mut s = link.state.lock().unwrap();
                 s.stopped = true;
                 s.remembered || s.client_started()
             };
             drop(link);
-            if !ui.devices.get_visible() { end(&ui); }
-            if remembered { revoke(button,&msg); }
+            if !ui.devices.get_visible() {
+                end(&ui);
+            }
+            if remembered {
+                revoke(button, &msg);
+            }
             picture.set_visible(false);
             code.set_text("");
             msg.set_text("");
             return;
         }
-        if ui.device_busy.get() || ui.scan_busy.get() || ui.pending_sync.get().is_some() || ui.pending_weather_location.borrow().is_some() || ui.archive.borrow().is_none() {
+        if ui.device_busy.get()
+            || ui.scan_busy.get()
+            || ui.pending_sync.get().is_some()
+            || ui.pending_weather_location.borrow().is_some()
+            || ui.archive.borrow().is_none()
+        {
             msg.set_text(tr!(
-                "Wait for the archive and Bluetooth operation to finish.",
-                "Arşivin açılmasını ve Bluetooth işleminin bitmesini bekle."
+                "Wait for the archive and Bluetooth operation to finish."
             ));
             return;
         }
         match archive_path().and_then(Session::start) {
             Ok(link) => {
-
                 let image = qr_texture(&link.invite);
                 picture.set_paintable(image.as_ref());
                 picture.set_visible(image.is_some());
                 code.set_text(&link.invite);
                 code.set_visible(image.is_none());
-                begin(&ui,link);
+                begin(&ui, link);
                 msg.set_text("");
             }
             Err(_) => msg.set_text(tr!(
-                "Check Wi-Fi and whether another app is using port 53317.",
-                "Wi-Fi ağını ve 53317 portunu başka bir uygulamanın kullanıp kullanmadığını kontrol et."
+                "Check Wi-Fi and whether another app is using port 53317."
             )),
         }
     });
@@ -221,7 +203,7 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
             if was_active {
                 end(&ui);
             }
-            details.set_text(tr!("Session ended", "Oturum sona erdi"));
+            details.set_text(tr!("Session ended"));
         }
         let offline = ui.phone.borrow().as_ref().is_some_and(|link| {
             let s = link.state.lock().unwrap();
@@ -250,9 +232,9 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
         if let Some(link) = session.as_ref() {
             let mut s = link.state.lock().unwrap();
             toggle.set_label(if s.remembered {
-                tr!("Forget phone", "Telefonu unut")
+                tr!("Forget phone")
             } else {
-                tr!("End session", "Oturumu bitir")
+                tr!("End session")
             });
             reveal.set_visible(s.seen.is_none());
             if !paired && s.seen.is_some() {
@@ -265,19 +247,13 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
                 ui.status.set_text(status(&s));
             }
             row.set_subtitle(status(&s));
-            details.set_text(&format!(
-                "{} · {}",
-                tr!("Added to PC", "PC’ye eklenen"),
-                s.added
-            ));
+            details.set_text(&format!("{} · {}", tr!("Added to PC"), s.added));
             let waiting = s.waiting();
             let ready = s.ready();
             if waiting && s.measuring() {
                 if !s.online() {
-                    ui.measurement.set_text(tr!(
-                        "Waiting for phone. Keep Open Band 10 open.",
-                        "Telefon bekleniyor. Open Band 10’u açık tut."
-                    ));
+                    ui.measurement
+                        .set_text(tr!("Waiting for phone. Keep Open Band 10 open."));
                 } else if !s.message.is_empty() {
                     ui.measurement.set_text(&s.message);
                 }
@@ -320,18 +296,12 @@ pub(super) fn append(ui: &Rc<Ui>, group: &adw::PreferencesGroup) {
                     revision = current;
                     refresh(&ui);
                 }
-                toggle.set_label(tr!("Forget phone", "Telefonu unut"));
-                row.set_subtitle(tr!(
-                    "Paired · Waiting for phone",
-                    "Eşleşti · Telefon bekleniyor"
-                ));
+                toggle.set_label(tr!("Forget phone"));
+                row.set_subtitle(tr!("Paired · Waiting for phone"));
             } else {
                 revision = 0;
-                toggle.set_label(tr!("Start Wi-Fi session", "Wi-Fi oturumu başlat"));
-                row.set_subtitle(tr!(
-                    "Sync health and control via phone",
-                    "Telefon üzerinden eşitleme ve kontrol"
-                ));
+                toggle.set_label(tr!("Start Wi-Fi session"));
+                row.set_subtitle(tr!("Sync health and control via phone"));
             }
             qr.set_visible(false);
             qr.set_paintable(None::<&gtk::gdk::Texture>);
@@ -354,8 +324,7 @@ pub(super) fn begin(ui: &Ui, mut link: crate::companion::Session) {
     ui.bar.clear_requests();
     ui.bar.battery.set(None);
     dashboard::update_battery(&ui.battery, None);
-    ui.status
-        .set_text(tr!("Waiting for phone…", "Telefon bekleniyor…"));
+    ui.status.set_text(tr!("Waiting for phone…"));
 }
 
 fn end(ui: &Rc<Ui>) {
@@ -367,12 +336,10 @@ fn end(ui: &Rc<Ui>) {
     ui.bar.battery.set(None);
     dashboard::update_battery(&ui.battery, None);
     if interrupted {
-        ui.measurement.set_text(tr!(
-            "Phone disconnected during measurement.",
-            "Ölçüm sırasında telefon bağlantısı kesildi."
-        ));
+        ui.measurement
+            .set_text(tr!("Phone disconnected during measurement."));
     }
-    ui.status.set_text(tr!("Session ended", "Oturum sona erdi"));
+    ui.status.set_text(tr!("Session ended"));
     clear(&ui.phone_features);
     ui.devices.set_visible(true);
     ui.watchfaces.set_sensitive(true);
@@ -384,17 +351,11 @@ fn end(ui: &Rc<Ui>) {
 
 pub(super) fn status(s: &State) -> &'static str {
     if !s.online() {
-        tr!("Waiting for phone…", "Telefon bekleniyor…")
+        tr!("Waiting for phone…")
     } else if s.connected {
-        tr!(
-            "Band connected via phone",
-            "Bileklik telefon üzerinden bağlı"
-        )
+        tr!("Band connected via phone")
     } else {
-        tr!(
-            "Phone online · Band offline",
-            "Telefon çevrimiçi · Bileklik bağlı değil"
-        )
+        tr!("Phone online · Band offline")
     }
 }
 
@@ -425,16 +386,13 @@ pub(super) fn send(ui: &Ui, action: &str) -> bool {
         ui.set_sync_sensitive(false);
         ui.phone_features.set_sensitive(false);
         match action {
-            "pulse" => tr!("Measuring heart rate…", "Nabız ölçülüyor…"),
-            "stress" => tr!("Measuring stress…", "Stres ölçülüyor…"),
-            "sync" => tr!("Syncing…", "Eşitleniyor…"),
-            _ => tr!("Waiting for phone…", "Telefon bekleniyor…"),
+            "pulse" => tr!("Measuring heart rate…"),
+            "stress" => tr!("Measuring stress…"),
+            "sync" => tr!("Syncing…"),
+            _ => tr!("Waiting for phone…"),
         }
     } else {
-        tr!(
-            "Check the band connection and keep Open Band 10 open.",
-            "Bileklik bağlantısını kontrol et ve Open Band 10’u açık tut."
-        )
+        tr!("Check the band connection and keep Open Band 10 open.")
     };
     ui.status.set_text(message);
     ui.measurement.set_text(message);
@@ -460,34 +418,31 @@ type Expanded = Rc<RefCell<std::collections::HashSet<glib::GString>>>;
 fn render_features(ui: &Rc<Ui>, state: &State, expanded: &Expanded) {
     let container = &ui.phone_features;
     clear(container);
-    let quick = band_group(container, tr!("Quick actions", "Hızlı işlemler"));
+    let quick = band_group(container, tr!("Quick actions"));
     for (action, title, subtitle, icon, tone, caption) in [
         (
             "find",
-            tr!("Find my band", "Bilekliği bul"),
-            tr!("Play an alert for 5 seconds", "5 saniyelik uyarı çal"),
+            tr!("Find my band"),
+            tr!("Play an alert for 5 seconds"),
             "find-location-symbolic",
             "stress",
-            tr!("Find", "Bul"),
+            tr!("Find"),
         ),
         (
             "weather",
-            tr!("Weather", "Hava durumu"),
-            tr!(
-                "Use the location selected on phone",
-                "Telefonda seçilen konumu kullan"
-            ),
+            tr!("Weather"),
+            tr!("Use the location selected on phone"),
             "weather-clear-symbolic",
             "stress",
-            tr!("Refresh now", "Şimdi yenile"),
+            tr!("Refresh now"),
         ),
         (
             "clock",
-            tr!("Band clock", "Bileklik saati"),
-            tr!("Use phone time", "Telefon saatini kullan"),
+            tr!("Band clock"),
+            tr!("Use phone time"),
             "alarm-symbolic",
             "sleep",
-            tr!("Sync", "Eşitle"),
+            tr!("Sync"),
         ),
     ] {
         let button = gtk::Button::with_label(caption);
@@ -502,10 +457,9 @@ fn render_features(ui: &Rc<Ui>, state: &State, expanded: &Expanded) {
     if !state.settings {
         return;
     }
-    let settings = band_group(container, tr!("Band settings", "Bileklik ayarları"));
+    let settings = band_group(container, tr!("Band settings"));
     settings.set_description(Some(tr!(
-        "Last choices saved on phone. A dash means unknown.",
-        "Telefonda kaydedilen son seçimler. Çizgi, durumun bilinmediğini gösterir."
+        "Last choices saved on phone. A dash means unknown."
     )));
     let support = band::MeasurementSupport {
         trusleep: true,
@@ -560,8 +514,7 @@ fn render_features(ui: &Rc<Ui>, state: &State, expanded: &Expanded) {
             });
             line.append(&switch);
         } else {
-            let choice =
-                gtk::DropDown::from_strings(&["—", tr!("Off", "Kapalı"), tr!("On", "Açık")]);
+            let choice = gtk::DropDown::from_strings(&["—", tr!("Off"), tr!("On")]);
             choice.connect_selected_notify(move |choice| {
                 let selected = choice.selected();
                 if matches!(selected, 1 | 2) {

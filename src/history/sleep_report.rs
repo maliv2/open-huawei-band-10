@@ -20,32 +20,32 @@ fn sample(row: &Record) -> Option<String> {
     if !n.is_finite() || n <= 0. {
         return None;
     }
-    let value = row.value.replace('.', tr!(".", ","));
+    let value = row.value.replace('.', tr!("."));
     Some(match (row.kind.as_str(), row.unit.as_str()) {
         ("HKQuantityTypeIdentifierHeartRate", "count/min") if (20.0..=250.0).contains(&n) => {
-            tr_format!("HR {value} bpm", "KAH {value} atım/dk")
+            tr_format!("HR {0} bpm", value)
         }
         ("HKQuantityTypeIdentifierRestingHeartRate", "count/min")
             if (20.0..=250.0).contains(&n) =>
         {
-            tr_format!("Resting HR {value} bpm", "Dinlenme KAH {value} atım/dk")
+            tr_format!("Resting HR {0} bpm", value)
         }
         ("HKQuantityTypeIdentifierHeartRateVariabilitySDNN", "ms") => {
             format!("HRV (SDNN) {value} ms")
         }
         ("HKQuantityTypeIdentifierOxygenSaturation", "%") if n <= 100. => {
-            tr_format!("SpO₂ {value}%", "SpO₂ %{value}")
+            tr_format!("SpO₂ {0}%", value)
         }
-        (BAND_STRESS_KIND, "score") if n <= 100. => tr_format!("Stress {value}", "Stres {value}"),
-        (BAND_EMOTION_KIND, _) => tr_format!("Emotion {}", "Duygu {}", emotion_label(&value)),
+        (BAND_STRESS_KIND, "score") if n <= 100. => tr_format!("Stress {0}", value),
+        (BAND_EMOTION_KIND, _) => tr_format!("Emotion {0}", emotion_label(&value)),
         ("HKQuantityTypeIdentifierStepCount", "count") => {
-            tr_format!("{value} steps", "{value} adım")
+            tr_format!("{0} steps", value)
         }
         ("HKQuantityTypeIdentifierActiveEnergyBurned", "kcal") => {
-            tr_format!("Active energy {value} kcal", "Aktif kalori {value} kcal")
+            tr_format!("Active energy {0} kcal", value)
         }
         ("HKQuantityTypeIdentifierDistanceWalkingRunning", "m") => {
-            tr_format!("Distance {value} m", "Mesafe {value} m")
+            tr_format!("Distance {0} m", value)
         }
         _ => return None,
     })
@@ -79,10 +79,10 @@ pub(super) fn details(rows: &[Record], source: &str, spans: &[SleepSpan]) -> Str
             };
             let value = match row.unit.as_str() {
                 "ms" => format!("{n} ms"),
-                "count/min" => tr_format!("{n} bpm", "{n} atım/dk"),
-                "%" => tr_format!("{n}%", "%{n}"),
-                "breaths/min" => tr_format!("{n} breaths/min", "{n} soluk/dk"),
-                "raw" => tr_format!("{n} (raw)", "{n} (ham değer)"),
+                "count/min" => tr_format!("{0} bpm", n),
+                "%" => tr_format!("{0}%", n),
+                "breaths/min" => tr_format!("{0} breaths/min", n),
+                "raw" => tr_format!("{0} (raw)", n),
                 _ => n.to_string(),
             };
             sessions
@@ -102,28 +102,16 @@ pub(super) fn details(rows: &[Record], source: &str, spans: &[SleepSpan]) -> Str
     }
     let mut lines = Vec::new();
     if !sessions.is_empty() {
-        lines.push(tr!("TruSleep session summaries", "TruSleep oturum özetleri").into());
+        lines.push(tr!("TruSleep session summaries").into());
         for ((start, end), values) in sessions {
             lines.push(interval(start, end));
             lines.push(values.join(" · "));
         }
         lines.push(String::new());
     }
-    lines.push(
-        tr!(
-            "Stages and recorded measurements (local time)",
-            "Evreler ve kayıtlı ölçümler (yerel saat)"
-        )
-        .into(),
-    );
+    lines.push(tr!("Stages and recorded measurements (local time)").into());
     if !has_hrv {
-        lines.push(
-            tr!(
-                "No individual HRV samples recorded.",
-                "Zaman damgalı tekil HRV ölçümü yok."
-            )
-            .into(),
-        );
+        lines.push(tr!("No individual HRV samples recorded.").into());
     }
     let mut samples = samples.into_iter().peekable();
     let labels = stage_labels();
@@ -134,7 +122,7 @@ pub(super) fn details(rows: &[Record], source: &str, spans: &[SleepSpan]) -> Str
             lines.push(format!(
                 "{} · {}",
                 interval(previous, span.start),
-                tr!("No stage recorded", "Evre kaydı yok")
+                tr!("No stage recorded")
             ));
         }
         previous = span.end;
@@ -228,21 +216,21 @@ mod tests {
             labels[0],
             &stamp(119),
             labels[3],
-            tr!("HR 70 bpm", "KAH 70 atım/dk"),
+            tr!("HR 70 bpm"),
             labels[1],
             &interval(179, 201),
             labels[2],
-            tr!("SpO₂ 96%", "SpO₂ %96"),
-            tr!("HRV (SDNN) 32.5 ms", "HRV (SDNN) 32,5 ms"),
+            tr!("SpO₂ 96%"),
+            tr!("HRV (SDNN) 32.5 ms"),
         ] {
             text = text.split_once(item).unwrap().1;
         }
         assert!(
             report
                 .lines()
-                .any(|line| line.contains("SpO₂") && line.contains(tr!("HR 62", "KAH 62")))
+                .any(|line| line.contains("SpO₂") && line.contains(tr!("HR 62")))
         );
-        assert_eq!(report.matches(tr!(" bpm", " atım/dk")).count(), 4);
+        assert_eq!(report.matches(tr!(" bpm")).count(), 4);
         assert!(!report.contains("HUAWEI"));
         assert!(!report.contains(labels[4]));
     }
@@ -276,10 +264,10 @@ mod tests {
         let report = details(&rows, SOURCE, &spans);
         assert_eq!(report.matches("44 ms").count(), 1);
         assert!(!report.contains("57 ms"));
-        assert!(report.contains(tr!("No individual HRV", "Zaman damgalı tekil HRV")));
-        assert!(report.contains(tr!("No stage recorded", "Evre kaydı yok")));
+        assert!(report.contains(tr!("No individual HRV")));
+        assert!(report.contains(tr!("No stage recorded")));
         assert!(report.contains(stage_labels()[4]));
-        assert_eq!(report.matches(tr!(" bpm", " atım/dk")).count(), 1);
+        assert_eq!(report.matches(tr!(" bpm")).count(), 1);
         assert!(details(&rows, SOURCE, &[]).is_empty());
     }
 
@@ -303,10 +291,7 @@ mod tests {
             .map(|i| row(start + i * 60, HEART, "count/min", "59"))
             .collect::<Vec<_>>();
         let report = details(&rows, SOURCE, &spans);
-        assert_eq!(
-            report.matches(tr!("HR 59 bpm", "KAH 59 atım/dk")).count(),
-            480
-        );
+        assert_eq!(report.matches(tr!("HR 59 bpm")).count(), 480);
         assert!(report.contains("2026-01-14 23:00:00"));
         assert!(report.contains("2026-01-15 06:59:00"));
     }

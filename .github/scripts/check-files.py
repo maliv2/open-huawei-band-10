@@ -19,6 +19,7 @@ for name in filter(None, files):
         raise SystemExit("Remove private data or generated files from the Git index.")
     if path.suffix == ".json" and not (
         (path.is_relative_to("ios/assets.xcassets") and path.name == "contents.json")
+        or path.match("locales/*.json")
         or path.match("omarchy/mali.band-panel/i18n/*.json")
         or str(path) == "omarchy/mali.band-panel/manifest.json"
     ):

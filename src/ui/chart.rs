@@ -15,7 +15,7 @@ pub(super) enum Metric {
 impl Metric {
     pub(super) fn value(self, n: f64) -> String {
         match self {
-            Self::Steps => tr_format!("{n:.0} steps", "{n:.0} adım"),
+            Self::Steps => tr_format!("{0} steps", format!("{:.0}", n)),
             Self::Calories => format!("{n:.0} kcal"),
             Self::Distance => {
                 if n >= 1000.0 {
@@ -24,17 +24,16 @@ impl Metric {
                     format!("{n:.0} m")
                 }
             }
-            Self::Pulse => tr_format!("{n:.1} bpm", "{n:.1} atım/dk"),
-            Self::Oxygen => tr_format!("{n:.1}%", "%{n:.1}"),
-            Self::Stress => tr_format!("{n:.1} points", "{n:.1} puan"),
+            Self::Pulse => tr_format!("{0} bpm", format!("{:.1}", n)),
+            Self::Oxygen => tr_format!("{0}%", format!("{:.1}", n)),
+            Self::Stress => tr_format!("{0} points", format!("{:.1}", n)),
             Self::Sleep => tr_format!(
-                "{} h {} min",
-                "{} sa {} dk",
+                "{0} h {1} min",
                 n.round() as u64 / 60,
                 n.round() as u64 % 60
             ),
         }
-        .replace('.', tr!(".", ","))
+        .replace('.', tr!("."))
     }
     fn axis(self, low: f64, high: f64) -> (f64, f64) {
         let floor = match self {
@@ -103,7 +102,7 @@ impl Plot {
             .values
             .get(&key)
             .map(|&v| self.metric.value(v))
-            .unwrap_or_else(|| tr!("No reading", "Ölçüm yok").into());
+            .unwrap_or_else(|| tr!("No reading").into());
         format!("{}   ·   {value}", self.date(key, true))
     }
     fn listing(&self, key: i32) -> String {
@@ -234,7 +233,7 @@ impl Plot {
                 let s = if bars {
                     format!("{v:.0}")
                 } else {
-                    format!("{v:.1}").replace('.', tr!(".", ","))
+                    format!("{v:.1}").replace('.', tr!("."))
                 };
                 label(&s, px, py - 10., 0.5)?;
             }
@@ -421,13 +420,12 @@ fn append_plot(parent: &gtk::Box, title: &str, summary: Option<&str>, plot: Plot
     super::details(
         &inner,
         &tr_format!(
-            "{} {} · List values",
-            "{} {} · Değerleri listele",
+            "{0} {1} · List values",
             plot.values.len(),
             match plot.scale {
-                Scale::Hours => tr!("hours", "saat"),
-                Scale::Days => tr!("days", "gün"),
-                Scale::Minutes(_) => tr!("minutes", "dakika"),
+                Scale::Hours => tr!("hours"),
+                Scale::Days => tr!("days"),
+                Scale::Minutes(_) => tr!("minutes"),
             }
         ),
         &summary,
@@ -449,9 +447,9 @@ mod tests {
             scale: Scale::Days,
         };
         assert_eq!(plot.nearest(LEFT + 150., LEFT + RIGHT + 300.), 2);
-        assert!(plot.description(2).contains(tr!("No reading", "Ölçüm yok")));
-        assert!(plot.description(3).contains(tr!("98.0%", "%98,0")));
-        assert_eq!(Metric::Sleep.value(119.9), tr!("2 h 0 min", "2 sa 0 dk"));
+        assert!(plot.description(2).contains(tr!("No reading")));
+        assert!(plot.description(3).contains(tr!("98.0%")));
+        assert_eq!(Metric::Sleep.value(119.9), tr!("2 h 0 min"));
         assert_eq!(Metric::Oxygen.axis(100., 100.), (96., 100.));
     }
 }
@@ -499,9 +497,9 @@ fn sleep_stacks_exclude_awake_and_keep_naps_and_missing_days() -> Result<()> {
         last: 1,
         scale: Scale::Days,
     };
-    assert!(plot.listing(1).contains(tr!("Awake 0:30", "Uyanık 0:30")));
+    assert!(plot.listing(1).contains(tr!("Awake 0:30")));
     assert!(plot.listing(1).contains("REM 0:10"));
-    assert!(plot.listing(3).contains(tr!("No reading", "Ölçüm yok")));
+    assert!(plot.listing(3).contains(tr!("No reading")));
     let mut image = ImageSurface::create(Format::ARgb32, 298, 217)?;
     let cx = Context::new(&image)?;
     let colors = [

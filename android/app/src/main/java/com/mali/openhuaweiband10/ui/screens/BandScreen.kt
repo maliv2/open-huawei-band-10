@@ -204,7 +204,7 @@ private fun BandHomeContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text(label("Band", "Bileklik"), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(label("Band"), fontSize = 34.sp, fontWeight = FontWeight.Bold)
             }
 
             // Linux PC card (matches screenshot!)
@@ -219,7 +219,7 @@ private fun BandHomeContent(
                     ) {
                         Icon(Icons.Rounded.Computer, contentDescription = null, tint = IosBlue, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(label("Computer", "Bilgisayar"), fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        Text(label("Computer"), fontSize = 16.sp, modifier = Modifier.weight(1f))
                         Chevron()
                     }
                     if (pcActive && pcNote.isNotEmpty()) {
@@ -293,9 +293,9 @@ private fun BandHomeContent(
                                     )
                                     Text(
                                         text = when {
-                                            confirmed -> label("Connected", "Bağlı")
-                                            busy -> label("Connecting…", "Bağlanıyor…")
-                                            else -> label("Connect", "Bağlan")
+                                            confirmed -> label("Connected")
+                                            busy -> label("Connecting…")
+                                            else -> label("Connect")
                                         },
                                         fontSize = 15.sp,
                                     )
@@ -314,7 +314,7 @@ private fun BandHomeContent(
                         if (needsSetup || confirmPair || devices.isNotEmpty()) {
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                label("Open Connection above to finish setup.", "Kurulumu tamamlamak için üstteki bağlantı kartını açın."),
+                                label("Open Connection above to finish setup."),
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -330,21 +330,21 @@ private fun BandHomeContent(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     QuickTile(
-                        title = label("Weather", "Hava durumu"),
+                        title = label("Weather"),
                         icon = Icons.Rounded.WbSunny,
                         color = IosYellow,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigate(BandSubRoute.WEATHER) },
                     )
                     QuickTile(
-                        title = label("Watch faces", "Kadranlar"),
+                        title = label("Watch faces"),
                         icon = Icons.Rounded.Watch,
                         color = IosIndigo,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigate(BandSubRoute.FACES) },
                     )
                     QuickTile(
-                        title = label("Alarms", "Alarmlar"),
+                        title = label("Alarms"),
                         icon = Icons.Rounded.Alarm,
                         color = IosOrange,
                         modifier = Modifier.weight(1f),
@@ -370,7 +370,7 @@ private fun BandHomeContent(
                         Icon(Icons.Rounded.Sensors, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            if (locating) label("Stop", "Durdur") else label("Find my band · 5 s", "Bilekliği bul · 5 sn"),
+                            if (locating) label("Stop") else label("Find my band · 5 s"),
                             color = tint,
                             fontSize = 16.sp,
                         )
@@ -381,7 +381,7 @@ private fun BandHomeContent(
                             onClick = { band.phoneAlert(false, notifyBand = true) },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         ) {
-                            Text(label("Silence phone", "Telefonu sustur"), color = IosRed)
+                            Text(label("Silence phone"), color = IosRed)
                         }
                     }
                     if (opCtx == OperationContext.Find && progress.isNotEmpty()) {
@@ -397,21 +397,21 @@ private fun BandHomeContent(
 
             // Personalize section (matches screenshot with colored rounded square icon badges!)
             item {
-                SectionHeader(label("Personalize", "Kişiselleştir"))
+                SectionHeader(label("Personalize"))
                 GroupedCard {
-                    PersonalizeRow(label("Display and language", "Ekran ve dil"), Icons.Rounded.TextFields, IosBlue) {
+                    PersonalizeRow(label("Display and language"), Icons.Rounded.TextFields, IosBlue) {
                         onNavigate(BandSubRoute.DISPLAY)
                     }
                     IosDivider()
-                    PersonalizeRow(label("Notifications", "Bildirimler"), Icons.Rounded.Notifications, IosRed) {
+                    PersonalizeRow(label("Notifications"), Icons.Rounded.Notifications, IosRed) {
                         onNavigate(BandSubRoute.NOTIFICATIONS)
                     }
                     IosDivider()
-                    PersonalizeRow(label("Profile and goals", "Profil ve hedefler"), Icons.Rounded.Person, IosTeal) {
+                    PersonalizeRow(label("Profile and goals"), Icons.Rounded.Person, IosTeal) {
                         onNavigate(BandSubRoute.PROFILE)
                     }
                     IosDivider()
-                    PersonalizeRow(label("Heart rate zones", "Nabız bölgeleri"), Icons.Rounded.Favorite, IosPink) {
+                    PersonalizeRow(label("Heart rate zones"), Icons.Rounded.Favorite, IosPink) {
                         onNavigate(BandSubRoute.ZONES)
                     }
                 }
@@ -421,7 +421,7 @@ private fun BandHomeContent(
             item {
                 @Suppress("UNUSED_VARIABLE")
                 val rev = settingsRev
-                SectionHeader(label("Health monitoring", "Sağlık takibi"))
+                SectionHeader(label("Health monitoring"))
                 GroupedCard {
                     val items = BandSetting.ALL.filter { it.isHealth }
                     items.forEachIndexed { idx, setting ->
@@ -430,10 +430,7 @@ private fun BandHomeContent(
                     }
                 }
                 SectionFooter(
-                    label(
-                        "Switches show this phone’s last selection. A dash means it hasn’t been set here.",
-                        "Anahtarlar bu telefonun son seçimini gösterir. Çizgi, burada henüz seçim yapılmadığını belirtir."
-                    )
+                    label("Switches show this phone’s last selection. A dash means it hasn’t been set here.")
                 )
             }
 
@@ -450,7 +447,7 @@ private fun BandHomeContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label("Heart rate and SpO₂ alerts", "Nabız ve SpO₂ uyarıları"), fontSize = 16.sp)
+                        Text(label("Heart rate and SpO₂ alerts"), fontSize = 16.sp)
                         Chevron()
                     }
                     if (alertsExpanded) {
@@ -460,10 +457,7 @@ private fun BandHomeContent(
                         }
                         IosDivider()
                         Text(
-                            label(
-                                "Defaults are shown for adults and haven’t been sent to the band. Enable automatic measurement above, then select a value to send it.",
-                                "Yetişkinler için gösterilen varsayılanlar bilekliğe gönderilmedi. Önce yukarıdan otomatik ölçümü aç, sonra göndermek istediğin değeri seç."
-                            ),
+                            label("Defaults are shown for adults and haven’t been sent to the band. Enable automatic measurement above, then select a value to send it."),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp),
@@ -476,7 +470,7 @@ private fun BandHomeContent(
             item {
                 @Suppress("UNUSED_VARIABLE")
                 val rev = settingsRev
-                SectionHeader(label("Daily use", "Günlük kullanım"))
+                SectionHeader(label("Daily use"))
                 GroupedCard {
                     val items = BandSetting.ALL.filter { !it.isHealth }
                     items.forEachIndexed { idx, setting ->
@@ -500,14 +494,14 @@ private fun BandHomeContent(
                         val tint = if (enabled) IosBlue else IosBlue.copy(alpha = 0.4f)
                         Icon(Icons.Rounded.Schedule, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(label("Sync clock", "Saati eşitle"), color = tint, fontSize = 16.sp)
+                        Text(label("Sync clock"), color = tint, fontSize = 16.sp)
                     }
                     if (opCtx == OperationContext.Clock && progress.isNotEmpty()) {
                         IosDivider()
                         OperationStatusBanner(working = working, message = progress)
                     }
                     IosDivider()
-                    PersonalizeRow(label("Band backup", "Bileklik yedeği"), Icons.Rounded.Backup, IosGray) {
+                    PersonalizeRow(label("Band backup"), Icons.Rounded.Backup, IosGray) {
                         onNavigate(BandSubRoute.BACKUP)
                     }
                 }
@@ -685,9 +679,9 @@ private fun ConnectionScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubScreenHeader(label("Connection", "Bağlantı"), onBack) }
+        item { SubScreenHeader(label("Connection"), onBack) }
         item {
-            SectionHeader(label("Direct connection", "Doğrudan bağlantı"))
+            SectionHeader(label("Direct connection"))
             GroupedCard {
                 if (ready) {
                     Row(
@@ -705,7 +699,7 @@ private fun ConnectionScreen(
                             enabled = !configuring && !recording && !working && !locating,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         ) {
-                            Text(label("Complete account-free setup", "Hesapsız kurulumu tamamla"))
+                            Text(label("Complete account-free setup"))
                         }
                     }
                 } else if (!busy) {
@@ -714,7 +708,7 @@ private fun ConnectionScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label("Reconnect automatically", "Otomatik yeniden bağlan"), fontSize = 16.sp)
+                        Text(label("Reconnect automatically"), fontSize = 16.sp)
                         IosSwitch(checked = reconnect, onCheckedChange = { band.setReconnect(it) })
                     }
                 }
@@ -784,7 +778,7 @@ private fun ConnectionScreen(
                         onClick = { band.disconnect() },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     ) {
-                        Text(label("Disconnect", "Bağlantıyı kes"), color = IosRed, fontSize = 16.sp)
+                        Text(label("Disconnect"), color = IosRed, fontSize = 16.sp)
                     }
                 } else {
                     if (offerRePair) {
@@ -797,7 +791,7 @@ private fun ConnectionScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, tint = IosOrange)
-                            Text(label("Pair reset band", "Sıfırlanmış bilekliği eşleştir"), color = IosOrange, fontSize = 16.sp)
+                            Text(label("Pair reset band"), color = IosOrange, fontSize = 16.sp)
                         }
                         IosDivider()
                     }
@@ -813,15 +807,12 @@ private fun ConnectionScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, contentDescription = null, tint = IosBlue)
-                        Text(label("Find Band 10", "Band 10’u ara"), color = IosBlue, fontSize = 16.sp)
+                        Text(label("Find Band 10"), color = IosBlue, fontSize = 16.sp)
                     }
                 }
             }
             SectionFooter(
-                label(
-                    "Connect directly over Bluetooth LE. Enable Notification Access under Band → Notifications for phone alerts and music control.",
-                    "Doğrudan Bluetooth LE üzerinden bağlanır. Telefon bildirimleri ve müzik kontrolü için Bileklik → Bildirimler altından Bildirim Erişimi iznini aç."
-                )
+                label("Connect directly over Bluetooth LE. Enable Notification Access under Band → Notifications for phone alerts and music control.")
             )
         }
     }
@@ -829,22 +820,19 @@ private fun ConnectionScreen(
     if (showActivation) {
         AlertDialog(
             onDismissRequest = { showActivation = false },
-            title = { Text(label("Complete setup?", "Kurulum tamamlansın mı?")) },
+            title = { Text(label("Complete setup?")) },
             text = {
                 Text(
-                    label(
-                        "Sync the clock and declare account-free use. This sends acceptance of Huawei’s user license, device information management and software update service statements to the band.",
-                        "Saat eşitlenir ve hesapsız kullanım bildirilir. Huawei kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti beyanlarını kabul ettiğin bilekliğe iletilir."
-                    )
+                    label("Sync the clock and declare account-free use. This sends acceptance of Huawei’s user license, device information management and software update service statements to the band.")
                 )
             },
             confirmButton = {
                 TextButton(onClick = { showActivation = false; band.activate() }) {
-                    Text(label("Accept and set up", "Kabul et ve kur"))
+                    Text(label("Accept and set up"))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showActivation = false }) { Text(label("Cancel", "Vazgeç")) }
+                TextButton(onClick = { showActivation = false }) { Text(label("Cancel")) }
             },
         )
     }
@@ -887,20 +875,20 @@ private fun PairingProfileDialog(
 
     AlertDialog(
         onDismissRequest = {},
-        title = { Text(label("Personal profile", "Kişisel profil")) },
+        title = { Text(label("Personal profile")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = height,
                     onValueChange = { height = it.filter(Char::isDigit).take(3) },
-                    label = { Text(label("Height (cm)", "Boy (cm)")) },
+                    label = { Text(label("Height (cm)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                 )
                 OutlinedTextField(
                     value = weight,
                     onValueChange = { weight = it.filter(Char::isDigit).take(3) },
-                    label = { Text(label("Weight (kg)", "Kilo (kg)")) },
+                    label = { Text(label("Weight (kg)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                 )
@@ -912,10 +900,10 @@ private fun PairingProfileDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(label("Birth date", "Doğum tarihi") + ": %04d-%02d-%02d".format(year, month, day))
+                    Text(label("Birth date") + ": %04d-%02d-%02d".format(year, month, day))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1 to label("Male", "Erkek"), 2 to label("Female", "Kadın")).forEach { (g, t) ->
+                    listOf(1 to label("Male"), 2 to label("Female")).forEach { (g, t) ->
                         Surface(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
@@ -932,8 +920,8 @@ private fun PairingProfileDialog(
                     }
                 }
                 Text(
-                    if (reset) label("Pair again only after a band reset.", "Yalnızca bilekliği sıfırladıysan yeniden eşleştir.")
-                    else label("Enter 100–230 cm, 30–200 kg and age 5–120.", "Boy 100–230 cm, kilo 30–200 kg, yaş 5–120."),
+                    if (reset) label("Pair again only after a band reset.")
+                    else label("Enter 100–230 cm, 30–200 kg and age 5–120."),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -941,11 +929,11 @@ private fun PairingProfileDialog(
         },
         confirmButton = {
             TextButton(enabled = validProfile != null, onClick = { validProfile?.let(onSubmit) }) {
-                Text(label("Pair and set up", "Eşleştir ve kur"))
+                Text(label("Pair and set up"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onCancel) { Text(label("Cancel", "Vazgeç")) }
+            TextButton(onClick = onCancel) { Text(label("Cancel")) }
         },
     )
 }
@@ -969,7 +957,7 @@ private fun LinuxPCScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubScreenHeader(label("Computer", "Bilgisayar"), onBack) }
+        item { SubScreenHeader(label("Computer"), onBack) }
         item {
             GroupedCard {
                 Column(
@@ -984,14 +972,14 @@ private fun LinuxPCScreen(
                         modifier = Modifier.size(54.dp),
                     )
                     Text(
-                        if (active) note else label("Connect to computer", "Bilgisayara bağlan"),
+                        if (active) note else label("Connect to computer"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                     )
                     if (!active) {
                         Text(
-                            label("On your computer, open Band → Phone · Wi-Fi and start a session.", "Bilgisayarda Bileklik → Telefon · Wi-Fi bölümünden oturum başlat."),
+                            label("On your computer, open Band → Phone · Wi-Fi and start a session."),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                             fontSize = 14.sp,
@@ -1006,7 +994,7 @@ private fun LinuxPCScreen(
                         ) {
                             Icon(Icons.Rounded.QrCodeScanner, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(label("Scan QR code", "QR kodunu okut"))
+                            Text(label("Scan QR code"))
                         }
                     } else if (result.isNotEmpty()) {
                         Text(result, fontSize = 14.sp, textAlign = TextAlign.Center)
@@ -1014,10 +1002,7 @@ private fun LinuxPCScreen(
                 }
             }
             SectionFooter(
-                label(
-                    "This PC reconnects automatically until forgotten. Only pair your own PC. Connecting shares band history and saved routes and allows band control and settings changes.",
-                    "Eşleşmeyi silene kadar otomatik bağlanır. Yalnızca kendi PC’ne bağlan. Bağlanınca bileklik geçmişi ve kayıtlı rotalar paylaşılır, PC bilekliği ve ayarlarını yönetebilir."
-                )
+                label("This PC reconnects automatically until forgotten. Only pair your own PC. Connecting shares band history and saved routes and allows band control and settings changes.")
             )
         }
         item {
@@ -1027,7 +1012,7 @@ private fun LinuxPCScreen(
                         onClick = { pc.stop() },
                         modifier = Modifier.fillMaxWidth().padding(8.dp),
                     ) {
-                        Text(label("Forget PC", "PC’yi unut"), color = IosRed, fontSize = 16.sp)
+                        Text(label("Forget PC"), color = IosRed, fontSize = 16.sp)
                     }
                 } else {
                     Row(
@@ -1037,7 +1022,7 @@ private fun LinuxPCScreen(
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(label("Enter code manually", "Kodu elle gir"), fontSize = 16.sp)
+                        Text(label("Enter code manually"), fontSize = 16.sp)
                         Chevron()
                     }
                     if (manualOpen) {
@@ -1046,7 +1031,7 @@ private fun LinuxPCScreen(
                             OutlinedTextField(
                                 value = code,
                                 onValueChange = { code = it },
-                                label = { Text(label("Session code", "Oturum kodu")) },
+                                label = { Text(label("Session code")) },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
@@ -1055,7 +1040,7 @@ private fun LinuxPCScreen(
                                 onClick = { pc.start(code); code = "" },
                                 enabled = code.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text(label("Connect", "Bağlan")) }
+                            ) { Text(label("Connect")) }
                         }
                     }
                 }
@@ -1093,19 +1078,19 @@ private fun DisplayScreen(band: DirectBand, onBack: () -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubScreenHeader(label("Display and language", "Ekran ve dil"), onBack) }
+        item { SubScreenHeader(label("Display and language"), onBack) }
         if (opCtx == OperationContext.Display && progress.isNotEmpty()) {
             item { OperationStatusBanner(working, progress) }
         }
         item {
-            SectionHeader(label("Band language", "Bileklik dili"))
+            SectionHeader(label("Band language"))
             GroupedCard {
                 Box {
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable { langMenu = true }.padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(label("Language", "Dil"), fontSize = 16.sp)
+                        Text(label("Language"), fontSize = 16.sp)
                         Text(Locale.forLanguageTag(lang).displayName, color = IosBlue, fontSize = 15.sp)
                     }
                     DropdownMenu(expanded = langMenu, onDismissRequest = { langMenu = false }) {
@@ -1123,7 +1108,7 @@ private fun DisplayScreen(band: DirectBand, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("Imperial units", "İngiliz ölçü birimleri"), fontSize = 16.sp)
+                    Text(label("Imperial units"), fontSize = 16.sp)
                     IosSwitch(checked = imperial, onCheckedChange = { imperial = it }, enabled = band.canSync)
                 }
                 IosDivider()
@@ -1133,7 +1118,7 @@ private fun DisplayScreen(band: DirectBand, onBack: () -> Unit) {
                         band.writeSetting(12, 1, Wire.tlv(1, lang.toByteArray(Charsets.UTF_8)) + byteArrayOf(2, 1, if (imperial) 1 else 0))
                     },
                     modifier = Modifier.fillMaxWidth().padding(6.dp),
-                ) { Text(label("Apply language and units", "Dili ve birimleri uygula")) }
+                ) { Text(label("Apply language and units")) }
             }
         }
         item {
@@ -1143,7 +1128,7 @@ private fun DisplayScreen(band: DirectBand, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("Date", "Tarih"), fontSize = 15.sp)
+                    Text(label("Date"), fontSize = 15.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(1 to "Y/M/D", 2 to "M/D/Y", 3 to "D/M/Y").forEach { (id, lbl) ->
                             Surface(
@@ -1162,7 +1147,7 @@ private fun DisplayScreen(band: DirectBand, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("24-hour clock", "24 saat"), fontSize = 16.sp)
+                    Text(label("24-hour clock"), fontSize = 16.sp)
                     IosSwitch(checked = hours24, onCheckedChange = { hours24 = it }, enabled = band.canSync)
                 }
                 IosDivider()
@@ -1172,7 +1157,7 @@ private fun DisplayScreen(band: DirectBand, onBack: () -> Unit) {
                         band.writeSetting(1, 4, Wire.tlv(129, byteArrayOf(2, 1, dateFmt.toByte(), 3, 1, if (hours24) 2 else 1)))
                     },
                     modifier = Modifier.fillMaxWidth().padding(6.dp),
-                ) { Text(label("Apply date and time format", "Tarih ve saat biçimini uygula")) }
+                ) { Text(label("Apply date and time format")) }
             }
         }
         if (wristSupported == true) {
@@ -1184,9 +1169,9 @@ private fun DisplayScreen(band: DirectBand, onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label("Wrist", "Takılan bilek"), fontSize = 15.sp)
+                        Text(label("Wrist"), fontSize = 15.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(true to label("Left", "Sol"), false to label("Right", "Sağ")).forEach { (isLeft, t) ->
+                            listOf(true to label("Left"), false to label("Right")).forEach { (isLeft, t) ->
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (left == isLeft) IosBlue else MaterialTheme.colorScheme.surfaceVariant,
@@ -1232,7 +1217,7 @@ private fun NotificationScreen(band: DirectBand, onBack: () -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubScreenHeader(label("Notifications", "Bildirimler"), onBack) }
+        item { SubScreenHeader(label("Notifications"), onBack) }
         item {
             GroupedCard {
                 SettingSwitchRow(band, BandSetting.NOTIFICATIONS)
@@ -1242,7 +1227,7 @@ private fun NotificationScreen(band: DirectBand, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("Forward Android notifications", "Android bildirimlerini ilet"), fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(label("Forward Android notifications"), fontSize = 15.sp, modifier = Modifier.weight(1f))
                     IosSwitch(checked = forward, onCheckedChange = { forward = it; band.store.forwardNotifications = it })
                 }
                 IosDivider()
@@ -1256,19 +1241,16 @@ private fun NotificationScreen(band: DirectBand, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("Notification & Media Access", "Bildirim ve Medya Erişimi"), fontSize = 15.sp)
+                    Text(label("Notification & Media Access"), fontSize = 15.sp)
                     Text(
-                        if (listenerEnabled) label("Allowed", "İzin verildi") else label("Open Settings", "Ayarları aç"),
+                        if (listenerEnabled) label("Allowed") else label("Open Settings"),
                         color = if (listenerEnabled) IosGreen else IosBlue,
                         fontSize = 14.sp,
                     )
                 }
             }
             SectionFooter(
-                label(
-                    "Notification Access also enables universal music control (Spotify, YouTube Music, etc.) from your Band 10.",
-                    "Bildirim Erişimi aynı zamanda Band 10 üzerinden tüm müzik uygulamalarını (Spotify, YouTube Music vb.) kontrol etmeni sağlar."
-                )
+                label("Notification Access also enables universal music control (Spotify, YouTube Music, etc.) from your Band 10.")
             )
         }
         item {
@@ -1277,7 +1259,7 @@ private fun NotificationScreen(band: DirectBand, onBack: () -> Unit) {
                     OutlinedTextField(
                         value = excluded,
                         onValueChange = { excluded = it; band.store.excludedNotificationApps = it },
-                        label = { Text(label("Excluded apps (comma separated)", "Hariç tutulan uygulamalar (virgülle)")) },
+                        label = { Text(label("Excluded apps (comma separated)")) },
                         placeholder = { Text("spotify, discord") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -1286,20 +1268,20 @@ private fun NotificationScreen(band: DirectBand, onBack: () -> Unit) {
             }
         }
         item {
-            SectionHeader(label("Test notification", "Test bildirimi"))
+            SectionHeader(label("Test notification"))
             GroupedCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text(label("Title", "Başlık")) },
+                        label = { Text(label("Title")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = message,
                         onValueChange = { message = it },
-                        label = { Text(label("Message", "Mesaj")) },
+                        label = { Text(label("Message")) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Button(
@@ -1309,7 +1291,7 @@ private fun NotificationScreen(band: DirectBand, onBack: () -> Unit) {
                             band.writeSetting(2, 1, PhoneNotification.payload(title, message, Random.nextInt(1, 65535)))
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(label("Send to band", "Bilekliğe gönder")) }
+                    ) { Text(label("Send to band")) }
                 }
             }
             if (opCtx == OperationContext.Notification && progress.isNotEmpty()) {
@@ -1336,7 +1318,7 @@ private fun ProfileScreen(band: DirectBand, onBack: () -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubScreenHeader(label("Profile and goals", "Profil ve hedefler"), onBack) }
+        item { SubScreenHeader(label("Profile and goals"), onBack) }
         if (opCtx == OperationContext.Profile && progress.isNotEmpty()) {
             item { OperationStatusBanner(working, progress) }
         }
@@ -1347,7 +1329,7 @@ private fun ProfileScreen(band: DirectBand, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("Step goal", "Adım hedefi") + " · $goal", fontSize = 16.sp)
+                    Text(label("Step goal") + " · $goal", fontSize = 16.sp)
                     Row {
                         IconButton(onClick = { goal = (goal - 500).coerceAtLeast(500); band.store.stepGoal = goal }) {
                             Icon(Icons.Rounded.Remove, null)
@@ -1365,7 +1347,7 @@ private fun ProfileScreen(band: DirectBand, onBack: () -> Unit) {
                         band.writeSetting(7, 1, Wire.tlv(129, Wire.tlv(130, field)))
                     },
                     modifier = Modifier.fillMaxWidth().padding(6.dp),
-                ) { Text(label("Send goal", "Hedefi gönder")) }
+                ) { Text(label("Send goal")) }
             }
         }
         item {
@@ -1385,7 +1367,7 @@ private fun ProfileScreen(band: DirectBand, onBack: () -> Unit) {
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(label("Birth date", "Doğum tarihi"), fontSize = 16.sp)
+                    Text(label("Birth date"), fontSize = 16.sp)
                     Text("%04d-%02d-%02d".format(profile.birthYear, profile.birthMonth, profile.birthDay), color = IosBlue, fontSize = 15.sp)
                 }
                 IosDivider()
@@ -1394,9 +1376,9 @@ private fun ProfileScreen(band: DirectBand, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("Gender", "Cinsiyet"), fontSize = 15.sp)
+                    Text(label("Gender"), fontSize = 15.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to label("Omit", "Gönderme"), 1 to label("Male", "Erkek"), 2 to label("Female", "Kadın")).forEach { (g, t) ->
+                        listOf(0 to label("Omit"), 1 to label("Male"), 2 to label("Female")).forEach { (g, t) ->
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (profile.gender == g) IosBlue else MaterialTheme.colorScheme.surfaceVariant,
@@ -1412,16 +1394,16 @@ private fun ProfileScreen(band: DirectBand, onBack: () -> Unit) {
                     enabled = band.canSync && profile.age() != null,
                     onClick = { confirm = true },
                     modifier = Modifier.fillMaxWidth().padding(6.dp),
-                ) { Text(label("Send profile", "Profili gönder")) }
+                ) { Text(label("Send profile")) }
             }
-            SectionFooter(label("Saved securely in Android Keystore for this band.", "Bu bilekliğe ait bilgiler Android Keystore içinde güvenle saklanır."))
+            SectionFooter(label("Saved securely in Android Keystore for this band."))
         }
     }
 
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text(label("Send these details to the band?", "Bu bilgiler bilekliğe gönderilsin mi?")) },
+            title = { Text(label("Send these details to the band?")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
@@ -1431,9 +1413,9 @@ private fun ProfileScreen(band: DirectBand, onBack: () -> Unit) {
                     runCatching { profile.packet(capabilities = band.deviceCapabilities) }.getOrNull()?.let {
                         band.writeSetting(7, 2, it)
                     }
-                }) { Text(label("Send", "Gönder")) }
+                }) { Text(label("Send")) }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(label("Cancel", "Vazgeç")) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(label("Cancel")) } },
         )
     }
 }
@@ -1472,7 +1454,7 @@ private fun ZonesScreen(band: DirectBand, onBack: () -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubScreenHeader(label("Heart rate zones", "Nabız bölgeleri"), onBack) }
+        item { SubScreenHeader(label("Heart rate zones"), onBack) }
         if (opCtx == OperationContext.Zones && progress.isNotEmpty()) {
             item { OperationStatusBanner(working, progress) }
         }
@@ -1483,7 +1465,7 @@ private fun ZonesScreen(band: DirectBand, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("Edit manually", "Elle düzenle"), fontSize = 16.sp)
+                    Text(label("Edit manually"), fontSize = 16.sp)
                     IosSwitch(checked = custom, onCheckedChange = { enabled ->
                         custom = enabled
                         if (!enabled) {
@@ -1495,38 +1477,35 @@ private fun ZonesScreen(band: DirectBand, onBack: () -> Unit) {
                 }
             }
             SectionFooter(
-                label(
-                    "By default, zones are calculated from your profile age and sent automatically on every sync.",
-                    "Varsayılan olarak bölgeler profil yaşına göre hesaplanır ve her eşitlemede otomatik gönderilir."
-                )
+                label("By default, zones are calculated from your profile age and sent automatically on every sync.")
             )
         }
         if (custom) {
             item {
-                SectionHeader(label("High heart rate warning", "Yüksek nabız uyarısı"))
+                SectionHeader(label("High heart rate warning"))
                 GroupedCard {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label("Warning enabled", "Uyarı açık"), fontSize = 16.sp)
+                        Text(label("Warning enabled"), fontSize = 16.sp)
                         IosSwitch(checked = zones.warning, onCheckedChange = { zones = zones.copy(warning = it) })
                     }
                     IosDivider()
                     StepperRow(
-                        label("Threshold", "Eşik") + " · ${zones.threshold} bpm",
+                        label("Threshold") + " · ${zones.threshold} bpm",
                         { zones = zones.copy(threshold = (zones.threshold - 1).coerceAtLeast(100)) },
                         { zones = zones.copy(threshold = (zones.threshold + 1).coerceAtMost(220)) },
                     )
                 }
             }
             item {
-                SectionHeader(label("Workout zones", "Antrenman bölgeleri"))
+                SectionHeader(label("Workout zones"))
                 GroupedCard {
                     for (i in 0 until 6) {
                         if (i > 0) IosDivider()
-                        val title = if (i == 5) label("Maximum", "Maksimum") else Zones.names[i]
+                        val title = if (i == 5) label("Maximum") else Zones.names[i]
                         StepperRow(
                             "$title · ${zoneRange(i)}",
                             {
@@ -1543,7 +1522,7 @@ private fun ZonesScreen(band: DirectBand, onBack: () -> Unit) {
                     }
                     if (!zones.valid) {
                         Text(
-                            label("Values must increase in order (40 ≤ Z1 < Z2 < Z3 < Z4 < Z5 < Max ≤ 220).", "Değerler artan sırada olmalı (40 ≤ B1 < B2 < B3 < B4 < B5 < Maks ≤ 220)."),
+                            label("Values must increase in order (40 ≤ Z1 < Z2 < Z3 < Z4 < Z5 < Max ≤ 220)."),
                             color = IosRed,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(16.dp),
@@ -1559,27 +1538,27 @@ private fun ZonesScreen(band: DirectBand, onBack: () -> Unit) {
                             zones = Zones.forAge(age)
                         },
                         modifier = Modifier.fillMaxWidth().padding(4.dp),
-                    ) { Text(label("Calculate from profile age", "Profil yaşına göre hesapla")) }
+                    ) { Text(label("Calculate from profile age")) }
                     IosDivider()
                     TextButton(
                         enabled = band.canSync && zones.valid,
                         onClick = { band.applyZones(zones, custom = true) },
                         modifier = Modifier.fillMaxWidth().padding(4.dp),
-                    ) { Text(label("Send to band", "Bilekliğe gönder")) }
+                    ) { Text(label("Send to band")) }
                 }
             }
         } else {
             item {
-                SectionHeader(label("Automatic zones", "Otomatik bölgeler"))
+                SectionHeader(label("Automatic zones"))
                 GroupedCard {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(label("High heart rate warning", "Yüksek nabız uyarısı"), fontSize = 15.sp)
+                        Text(label("High heart rate warning"), fontSize = 15.sp)
                         Text("${zones.threshold} bpm", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                     }
                     for (i in 0 until 6) {
                         IosDivider()
                         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(if (i == 5) label("Maximum", "Maksimum") else Zones.names[i], fontSize = 15.sp)
+                            Text(if (i == 5) label("Maximum") else Zones.names[i], fontSize = 15.sp)
                             Text(zoneRange(i), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                     }
@@ -1588,7 +1567,7 @@ private fun ZonesScreen(band: DirectBand, onBack: () -> Unit) {
                         enabled = band.canSync && zones.valid,
                         onClick = { band.applyZones(zones, custom = false) },
                         modifier = Modifier.fillMaxWidth().padding(4.dp),
-                    ) { Text(label("Send to band now", "Şimdi bilekliğe gönder")) }
+                    ) { Text(label("Send to band now")) }
                 }
             }
         }
@@ -1609,7 +1588,7 @@ private fun DeviceBackupScreen(band: DirectBand, onBack: () -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubScreenHeader(label("Band backup", "Bileklik yedeği"), onBack) }
+        item { SubScreenHeader(label("Band backup"), onBack) }
         if (opCtx == OperationContext.Backup && progress.isNotEmpty()) {
             item { OperationStatusBanner(working, progress) }
         }
@@ -1619,13 +1598,10 @@ private fun DeviceBackupScreen(band: DirectBand, onBack: () -> Unit) {
                     enabled = band.canSync,
                     onClick = { band.captureBackup { snapshot = it } },
                     modifier = Modifier.fillMaxWidth().padding(6.dp),
-                ) { Text(label("Save band backup", "Bileklik yedeğini kaydet")) }
+                ) { Text(label("Save band backup")) }
             }
             SectionFooter(
-                label(
-                    "Stored securely on this phone for this band. Includes alarms, active face and confirmed preferences. No pairing keys or personal profile.",
-                    "Bu bileklik için telefonda şifreli olarak saklanır. Alarmlar, etkin kadran ve doğrulanan tercihler dahildir. Eşleşme anahtarı ve kişisel profil dahil değildir."
-                )
+                label("Stored securely on this phone for this band. Includes alarms, active face and confirmed preferences. No pairing keys or personal profile.")
             )
         }
         snapshot?.let { snap ->
@@ -1633,9 +1609,9 @@ private fun DeviceBackupScreen(band: DirectBand, onBack: () -> Unit) {
                 GroupedCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(formatDateTimeShort(snap.dateMillis / 1000L), fontWeight = FontWeight.SemiBold)
-                        Text(label("Alarms", "Alarmlar") + ": ${snap.alarms.size}", fontSize = 14.sp)
-                        snap.face?.let { Text(label("Watch face", "Kadran") + ": ${snap.faceTitle ?: it}", fontSize = 14.sp) }
-                        snap.goal?.let { Text(label("Step goal", "Adım hedefi") + ": $it", fontSize = 14.sp) }
+                        Text(label("Alarms") + ": ${snap.alarms.size}", fontSize = 14.sp)
+                        snap.face?.let { Text(label("Watch face") + ": ${snap.faceTitle ?: it}", fontSize = 14.sp) }
+                        snap.goal?.let { Text(label("Step goal") + ": $it", fontSize = 14.sp) }
                         snap.zones?.let { Text(it.limits.joinToString(" · ") + " bpm", fontSize = 14.sp) }
                     }
                     IosDivider()
@@ -1643,7 +1619,7 @@ private fun DeviceBackupScreen(band: DirectBand, onBack: () -> Unit) {
                         enabled = band.canSync,
                         onClick = { band.restoreBackup(snap) },
                         modifier = Modifier.fillMaxWidth().padding(6.dp),
-                    ) { Text(label("Restore shown preferences", "Görünen tercihleri geri yükle")) }
+                    ) { Text(label("Restore shown preferences")) }
                 }
             }
         }

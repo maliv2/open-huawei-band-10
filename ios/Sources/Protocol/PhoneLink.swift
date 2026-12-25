@@ -25,7 +25,7 @@ final class PhoneLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             return
         }
         busy = true
-        status = label("Looking for BandPC…", "BandPC aranıyor…")
+        status = label("Looking for BandPC…")
         central = CBCentralManager(delegate: self, queue: .main)
     }
 
@@ -49,7 +49,7 @@ final class PhoneLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         switch central.state {
         case .poweredOn: central.scanForPeripherals(withServices: [service])
         case .unknown, .resetting: break
-        default: end(label("Check Bluetooth permission and power.", "Bluetooth iznini ve bağlantıyı kontrol et."))
+        default: end(label("Check Bluetooth permission and power."))
         }
     }
 
@@ -66,7 +66,7 @@ final class PhoneLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         if central === self.central {
-            end(error?.localizedDescription ?? label("Connection failed", "Bağlantı kurulamadı"))
+            end(error?.localizedDescription ?? label("Connection failed"))
         }
     }
 
@@ -74,7 +74,7 @@ final class PhoneLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         _ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?
     ) {
         if central === self.central {
-            end(error?.localizedDescription ?? label("Disconnected", "Bağlantı kesildi"))
+            end(error?.localizedDescription ?? label("Disconnected"))
         }
     }
 
@@ -97,7 +97,7 @@ final class PhoneLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
         writer = ch
         pin = UInt32.random(in: 100000...999999)
-        status = label("Confirm Bluetooth pairing", "Bluetooth eşleştirmesini onayla")
+        status = label("Confirm Bluetooth pairing")
         let flags: UInt8 = (music ? 1 : 0) | (calls ? 2 : 0)
         peripheral.writeValue(Data([0, flags]) + Packets.bytes(pin), for: ch, type: .withResponse)
     }
@@ -118,12 +118,12 @@ final class PhoneLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         if offset == data.count {
             sending = false
             data = Data()
-            status = label("Transfer complete", "Aktarım tamamlandı")
+            status = label("Transfer complete")
             return
         }
         guard let packet = Packets.packet(data, offset: offset, mtu: pc.maximumWriteValueLength(for: .withResponse))
         else {
-            end(label("Invalid GPS data", "Geçersiz GPS verisi"))
+            end(label("Invalid GPS data"))
             return
         }
         pending = packet.count - 1
@@ -145,7 +145,7 @@ final class PhoneLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
             sendNext()
         } else {
             code = pin
-            status = label("PC verification", "PC doğrulaması")
+            status = label("PC verification")
         }
     }
 }

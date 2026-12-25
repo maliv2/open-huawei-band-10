@@ -12,12 +12,12 @@ Huawei Band 10 ve Bluetooth LE destekli bir Linux bilgisayar gerekir. Bu bağım
 4. **Bugün → Tümünü eşitle** ile ilk kayıtları al. **Ayarlar** bölümünde temayı değiştirebilir, 15, 30 veya 60 dakikada bir otomatik eşitlemeyi açabilirsin.
 
 <p align="center">
-  <img src="today-tr.png" width="560" alt="Bugün ekranında 12.569 adım, 7 saat 15 dakika uyku, uyku evreleri ve yüzde 78 pil">
+  <img src="images/today-tr.png" width="560" alt="Bugün ekranında 12.569 adım, 7 saat 15 dakika uyku, uyku evreleri ve yüzde 78 pil">
   <br><em>Koyu temada Bugün ekranı, uyku evreleri ve günlük toplamlar. Tüm görsellerde örnek veriler kullanıldı.</em>
 </p>
 
 <p align="center">
-  <img src="panel-tr.png" width="480" alt="Omarchy panelinde Band 10 pil seviyesi, altı günlük gösterge ve uyku evrelerinin dağılımı">
+  <img src="images/panel-tr.png" width="480" alt="Omarchy panelinde Band 10 pil seviyesi, altı günlük gösterge ve uyku evrelerinin dağılımı">
   <br><em>Omarchy’de sağ üstteki bileklik simgesine tıklayarak uyku evrelerini inceleyebilir, nabız veya stres ölçümü başlatabilirsin.</em>
 </p>
 
@@ -34,7 +34,7 @@ Huawei Band 10 ve Bluetooth LE destekli bir Linux bilgisayar gerekir. Bu bağım
 Bölge süreleri, dakikalık nabız ortalamaları ve bileklik için kaydedilen eşiklerle tahmin edilir. Kayıtlı eşik yoksa varsayılanlar kullanılır. Ölçüm olmayan dakikalar ve ısınma eşiğinin altındaki değerler hesaba katılmaz. Son antrenmanların toparlanma sürelerini almak için **Antrenmanlar** verilerini yeniden eşitle. Bileklik süre bildirdiğinde yüzde, bu sürenin antrenman bitiminden itibaren ne kadarının geçtiğini gösterir.
 
 <p align="center">
-  <img src="workout-tr.png" width="520" alt="5,80 kilometrelik açık hava koşusunda 08.10 ile 08.50 arasındaki nabız ve SpO₂ grafikleri">
+  <img src="images/workout-tr.png" width="520" alt="5,80 kilometrelik açık hava koşusunda 08.10 ile 08.50 arasındaki nabız ve SpO₂ grafikleri">
 </p>
 
 **Grafikler görünmüyor mu?** Antrenman eşitlemesi yalnızca özeti getirir. Aynı kaynaktan ölçümleri de almak için antrenmandan sonraki 24 saat içinde **Aktivite** verilerini eşitle. **Sağlık** ve **Antrenmanlar** aynı tarih aralığını kullanır.
@@ -45,7 +45,7 @@ Alarm kurmak, adım hedefini değiştirmek veya sağlık takibini ayarlamak içi
 
 | Hava durumu | Kadranlar |
 | :--- | :--- |
-| <img src="weather-tr.png" width="340" alt="İzmir için 12 °C sıcaklık, rüzgâr ve gün batımı bilgileri"> | <img src="watchface-tr.png" width="340" alt="Gece kadranının önizlemesi ve Yükle ve etkinleştir düğmesi"> |
+| <img src="images/weather-tr.png" width="340" alt="İzmir için 12 °C sıcaklık, rüzgâr ve gün batımı bilgileri"> | <img src="images/watchface-tr.png" width="340" alt="Gece kadranının önizlemesi ve Yükle ve etkinleştir düğmesi"> |
 | **Bileklik → Hava durumu → Şehir seç** ile arama metnin veya seçtiğin konumun koordinatları hava tahmini, ay bilgileri ve kıyı gelgitleri için [Open-Meteo](https://open-meteo.com/) hizmetine gönderilir. Tahminler açılışta, tam eşitlemede ve uygulama açıkken 30 dakikada bir yenilenir. | Eşitlemeden sonra **Kadranlar → .hwt seç…** ile güvendiğin bir Band 10 dosyasını (194 × 368) aç. Önizlemeyi kontrol edip **Yükle ve etkinleştir** düğmesine bas. Aktarım boyunca bilekliği yakında tut. |
 
 **Kadranlar → Kadran mağazası → Keşfet** bölümünde seçtiğin site tarayıcıda açılır. [4PDA](https://4pda.to/forum/index.php?showtopic=1025248&st=560) topluluk dosyaları sunar. [GoTo.WF](https://goto.wf/band6) kurulum için Huawei Health kullanır. [Amazfit Watch Faces](https://amazfitwatchfaces.com/h-band-6/fresh) ve [HHBand6](https://t.me/s/HHBand6) eski Band 6 tasarımlarını listeler. Kurmadan önce Band 10 uyumluluğunu kontrol et. Bazı siteler üyelik veya ödeme isteyebilir.

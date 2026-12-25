@@ -1,6 +1,8 @@
 # Open Huawei Band 10
 
-**English** · [Türkçe](README.tr.md) · [Download the latest release](https://github.com/maliv2/open-huawei-band-10/releases/latest)
+**English** · [Türkçe](README.tr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
+
+[Download the latest release](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
 Connect your Huawei Band 10 to **Linux, iPhone or Android** over Bluetooth. Each app works on its own, keeps your history on your device and needs no Huawei account. If you use Linux alongside your phone, you can sync them over Wi-Fi.
 
@@ -20,9 +22,10 @@ For a new pairing, enter your profile and confirm on the band. If the band alrea
 - Review steps, distance, calories, sleep stages and workouts. Track heart rate, blood oxygen and stress over time.
 - Start a heart rate or stress measurement, set alarms and goals, and install compatible watch faces.
 - Send weather forecasts, moon phases and coastal tides to the band, receive notifications and control music from your wrist. Availability depends on permissions and firmware.
+- Switch between **12 built-in languages** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) powered by a single shared [`locales/`](locales/README.md) directory — anyone can add a new language for Linux, iPhone and Android by adding just one JSON file.
 
 <p align="center">
-  <img src="docs/today-en.png" width="520" alt="Linux Today screen with activity totals and a sleep timeline">
+  <img src="docs/images/today-en.png" width="520" alt="Linux Today screen with activity totals and a sleep timeline">
   <br><em>Huawei Band Linux with sample data</em>
 </p>
 
@@ -45,9 +48,9 @@ All three apps are designed to stay lightweight and fast without bloating your d
 *\*Documents & Data varies by usage history and cache; the ~149× comparison above is based strictly on the base App Size (701.3 MB vs 4.7 MB).*
 
 <p align="center">
-  <img src="docs/storage-huawei-health.jpg" width="240" alt="HUAWEI Health: Europe iOS storage showing 701.3 MB app size and 217.5 MB documents and data">
-  <img src="docs/storage-open-band-before.jpg" width="240" alt="Open Band 10 iOS storage before optimization showing 4.7 MB app size and 2.6 MB documents and data">
-  <img src="docs/storage-open-band-after.jpg" width="240" alt="Open Band 10 iOS storage after optimization showing 4.7 MB app size and 1.4 MB documents and data">
+  <img src="docs/images/storage-huawei-health.jpg" width="240" alt="HUAWEI Health: Europe iOS storage showing 701.3 MB app size and 217.5 MB documents and data">
+  <img src="docs/images/storage-open-band-before.jpg" width="240" alt="Open Band 10 iOS storage before optimization showing 4.7 MB app size and 2.6 MB documents and data">
+  <img src="docs/images/storage-open-band-after.jpg" width="240" alt="Open Band 10 iOS storage after optimization showing 4.7 MB app size and 1.4 MB documents and data">
   <br><em>Left: HUAWEI Health (701.3 MB app) · Middle: Open Band 10 before (4.7 MB app, 2.6 MB data) · Right: Open Band 10 optimized (4.7 MB app, 1.4 MB data)</em>
 </p>
 
@@ -57,6 +60,6 @@ Keep the band connected to your iPhone or Android phone. On the same trusted net
 
 The encrypted session fills gaps in recent history on both devices and copies saved GPS routes to Linux. Keep the phone app open to start a measurement from your desktop. Linux stores history and routes in unencrypted local databases.
 
-[Privacy and security](SECURITY.md) · [Roadmap](ROADMAP.md) · [Credits](NOTICE) · [AGPL-3.0-or-later](LICENSE)
+[Translations (`locales/`)](locales/README.md) · [Privacy and security](SECURITY.md) · [Credits](NOTICE) · [AGPL-3.0-or-later](LICENSE)
 
 This independent project is unaffiliated with Huawei.

@@ -77,17 +77,11 @@ const MAX_PACKET_SIZE: usize = 16 * 1024;
 fn encode_frames(packet: Vec<u8>, slice_size: usize) -> Result<Vec<Vec<u8>>> {
     ensure!(
         (9..=512).contains(&slice_size),
-        tr!(
-            "Invalid Huawei frame size.",
-            "Geçersiz Huawei dilim boyutu."
-        )
+        tr!("Invalid Huawei frame size.")
     );
     ensure!(
         (8..=MAX_PACKET_SIZE).contains(&packet.len()),
-        tr!(
-            "Invalid Huawei packet size.",
-            "Geçersiz Huawei paket boyutu."
-        )
+        tr!("Invalid Huawei packet size.")
     );
     if packet.len() <= slice_size {
         return Ok(vec![packet]);
@@ -246,18 +240,14 @@ pub struct Band {
 }
 
 pub async fn discover() -> Result<Vec<Band>> {
-    let session = Session::new().await.context(tr!(
-        "Could not reach BlueZ.",
-        "BlueZ hizmetine ulaşılamadı."
-    ))?;
-    let adapter = session.default_adapter().await.context(tr!(
-        "Bluetooth adapter not found.",
-        "Bluetooth adaptörü bulunamadı."
-    ))?;
-    ensure!(
-        adapter.is_powered().await?,
-        tr!("Bluetooth is off.", "Bluetooth kapalı.")
-    );
+    let session = Session::new()
+        .await
+        .context(tr!("Could not reach BlueZ."))?;
+    let adapter = session
+        .default_adapter()
+        .await
+        .context(tr!("Bluetooth adapter not found."))?;
+    ensure!(adapter.is_powered().await?, tr!("Bluetooth is off."));
     adapter
         .set_discovery_filter(DiscoveryFilter {
             transport: DiscoveryTransport::Le,
@@ -349,10 +339,7 @@ pub async fn activate_after_reset(
 ) -> Result<Status> {
     ensure!(
         band.paired,
-        tr!(
-            "Pair the band in your Linux Bluetooth settings first.",
-            "Önce bilekliği Omarchy Bluetooth menüsünden eşleştir."
-        )
+        tr!("Pair the band in your Linux Bluetooth settings first.")
     );
     status_with_task(
         band,
@@ -519,10 +506,7 @@ impl HeartRateZonesConfig {
     pub fn validate(&self) -> Result<()> {
         ensure!(
             (100..=220).contains(&self.warning_limit),
-            tr!(
-                "Warning threshold must be between 100 and 220 bpm.",
-                "Uyarı eşiği 100 ile 220 atım/dk arasında olmalı."
-            )
+            tr!("Warning threshold must be between 100 and 220 bpm.")
         );
         ensure!(
             self.zone1 >= 40
@@ -533,8 +517,7 @@ impl HeartRateZonesConfig {
                 && self.zone5 < self.max_hr
                 && self.max_hr <= 220,
             tr!(
-                "Heart rate zones must increase in order (40 ≤ Z1 < Z2 < Z3 < Z4 < Z5 < Max ≤ 220).",
-                "Nabız bölgeleri artan sırada olmalı (40 ≤ B1 < B2 < B3 < B4 < B5 < Maks ≤ 220)."
+                "Heart rate zones must increase in order (40 ≤ Z1 < Z2 < Z3 < Z4 < Z5 < Max ≤ 220)."
             )
         );
         Ok(())
@@ -712,10 +695,7 @@ pub async fn run_music_session(
     let music = if artist.is_empty() && title.is_empty() {
         mpris::active()?
     } else {
-        ensure!(
-            !title.is_empty(),
-            tr!("Enter a track title.", "Şarkı adı gir.")
-        );
+        ensure!(!title.is_empty(), tr!("Enter a track title."));
         MusicInfo {
             player: None,
             artist,
@@ -737,10 +717,7 @@ pub async fn sync_all(band: Band, weather: Option<weather::Observation>) -> Resu
     let end = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
-    let end = u32::try_from(end).context(tr!(
-        "System date not supported by the band.",
-        "Sistem tarihi bileklik tarafından desteklenmiyor."
-    ))?;
+    let end = u32::try_from(end).context(tr!("System date not supported by the band."))?;
     let source = format!("HUAWEI Band 10 ({})", band.name);
     let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
     let status = status_with_task(
@@ -763,10 +740,7 @@ fn finish_sync(report: Option<SyncAllResult>, status: Result<Status>) -> Result<
         Some(report) => report,
         None => {
             status?;
-            anyhow::bail!(tr!(
-                "No sync result from the band.",
-                "Bileklik eşitleme sonucu alınamadı."
-            ));
+            anyhow::bail!(tr!("No sync result from the band."));
         }
     };
     match status {
@@ -776,8 +750,8 @@ fn finish_sync(report: Option<SyncAllResult>, status: Result<Status>) -> Result<
         }
         Err(error) if result.records.is_empty() && result.features.is_none() => return Err(error),
         Err(error) => result.warnings.push(tr_format!(
-            "Device query incomplete. {error:#}",
-            "Cihaz sorgusu tamamlanamadı. {error:#}"
+            "Device query incomplete. {0}",
+            format!("{:#}", error)
         )),
     }
     Ok(result)
@@ -801,10 +775,10 @@ pub async fn read_device_features(band: Band) -> Result<DeviceFeatures> {
 pub async fn change_alarm(band: Band, change: AlarmChange) -> Result<AlarmUpdate> {
     let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
     status_with_task(band, false, SessionTask::ChangeAlarm(change, slot.clone())).await?;
-    slot.lock().unwrap().take().context(tr!(
-        "Could not retrieve current alarms.",
-        "Güncel alarm listesi alınamadı."
-    ))
+    slot.lock()
+        .unwrap()
+        .take()
+        .context(tr!("Could not retrieve current alarms."))
 }
 
 pub async fn set_language(band: Band, locale: &'static str, imperial: bool) -> Result<()> {
@@ -920,10 +894,7 @@ pub async fn sync(band: Band, kind: SyncKind) -> Result<Vec<Record>> {
     let end = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
-    let end = u32::try_from(end).context(tr!(
-        "System date not supported by the band.",
-        "Sistem tarihi bileklik tarafından desteklenmiyor."
-    ))?;
+    let end = u32::try_from(end).context(tr!("System date not supported by the band."))?;
     let window = SyncWindow {
         kind,
         start: end.saturating_sub(kind.hours() * 3600),
@@ -948,14 +919,12 @@ async fn status_with_task(band: Band, pair: bool, task: SessionTask) -> Result<S
 fn format_connect_or_gatt_error(err: bluer::Error, paired: bool) -> anyhow::Error {
     if !paired {
         return anyhow::anyhow!(tr!(
-            "Pair the band in Linux Bluetooth settings first, then scan again.",
-            "Önce bilekliği Linux Bluetooth ayarlarından eşleştir, sonra tekrar ara."
+            "Pair the band in Linux Bluetooth settings first, then scan again."
         ));
     }
     if err.kind == bluer::ErrorKind::ServicesUnresolved {
         return anyhow::anyhow!(tr!(
-            "Bluetooth GATT services could not be resolved. Make sure the band is nearby and paired in Linux Bluetooth settings.",
-            "Bluetooth GATT servisleri çözülemedi. Bilekliğin yakında ve Linux Bluetooth ayarlarında eşleşmiş olduğundan emin ol."
+            "Bluetooth GATT services could not be resolved. Make sure the band is nearby and paired in Linux Bluetooth settings."
         ));
     }
     err.into()
@@ -970,10 +939,7 @@ async fn run_request(
     ensure!(
         matches!(&task, SessionTask::StopAlert)
             || !crate::companion::ACTIVE.load(std::sync::atomic::Ordering::Acquire),
-        tr!(
-            "End the iPhone session first.",
-            "Önce iPhone oturumunu sonlandırın."
-        )
+        tr!("End the iPhone session first.")
     );
     let duration = match task {
         SessionTask::MusicSession(..) => 86400,
@@ -989,10 +955,7 @@ async fn run_request(
         {
             return timeout(Duration::from_secs(duration), active.execute(task))
                 .await
-                .context(tr!(
-                    "Band operation timed out.",
-                    "Bileklik işlemi zaman aşımına uğradı."
-                ))?;
+                .context(tr!("Band operation timed out."))?;
         }
         connection::close(link).await;
     }
@@ -1005,10 +968,7 @@ async fn run_request(
     let authenticate = pair || stored.as_deref().is_some_and(|entry| entry.contains(':'));
     ensure!(
         matches!(task, SessionTask::Battery) || authenticate,
-        tr!(
-            "Complete HiChain pairing first.",
-            "Önce HiChain eşleştirmesini tamamla."
-        )
+        tr!("Complete HiChain pairing first.")
     );
     let session = Session::new().await?;
     let adapter = session.default_adapter().await?;
@@ -1076,33 +1036,26 @@ async fn run_request(
                     status.huawei_message = Some(match link {
                         Some(parameters) => {
                             let byte = |value: Option<u8>| value.map_or("—".into(), |n| format!("{n:#04x}"));
-                            tr_format!("Huawei protocol responded. HiChain session not established.\nAuthentication version {:#04x} · Device mode {} · Algorithm {} · Bond status {} · Encryption {}", "Huawei protokolü yanıt verdi. HiChain oturumu henüz kurulmadı.\nKimlik doğrulama sürümü {:#04x} · Cihaz modu {} · Algoritma {} · Bağ durumu {} · Şifreleme {}",
-                                parameters.auth_version, byte(parameters.support_type),
-                                byte(parameters.auth_algorithm), byte(parameters.bond_state),
-                                byte(parameters.encryption_method),
-                            ) + &match auth_type {
-                                Some(code) => tr_format!("\nSecurity negotiation response {code:#04x}", "\nGüvenlik müzakeresi yanıtı {code:#04x}"),
+                            tr_format!("Huawei protocol responded. HiChain session not established.\nAuthentication version {0} · Device mode {1} · Algorithm {2} · Bond status {3} · Encryption {4}", format!("{:#04x}", parameters.auth_version), byte(parameters.support_type), byte(parameters.auth_algorithm), byte(parameters.bond_state), byte(parameters.encryption_method)) + &match auth_type {
+                                Some(code) => tr_format!("\nSecurity negotiation response {0}", format!("{:#04x}", code)),
                                 None if band.paired && parameters.support_type == Some(4) =>
-                                    tr!("\nSecurity negotiation returned no method code.", "\nGüvenlik müzakeresinden yöntem kodu alınamadı.").into(),
+                                    tr!("\nSecurity negotiation returned no method code.").into(),
                                 None => String::new(),
                             }
                         }
-                        None => tr!("Huawei service found. No response to the connection parameter query.", "Huawei servisi bulundu. Bağlantı parametreleri sorgusu yanıtsız kaldı.").into(),
+                        None => tr!("Huawei service found. No response to the connection parameter query.").into(),
                     });
                 }
-                Ok(Err(_)) => status.huawei_message = Some(tr!("Could not open Huawei GATT notifications or send a write request.", "Huawei GATT bildirim kanalı veya yazma isteği açılamadı.").into()),
-                Err(_) => status.huawei_message = Some(tr!("Huawei status query timed out.", "Huawei durum sorgusu zaman aşımına uğradı.").into()),
+                Ok(Err(_)) => status.huawei_message = Some(tr!("Could not open Huawei GATT notifications or send a write request.").into()),
+                Err(_) => status.huawei_message = Some(tr!("Huawei status query timed out.").into()),
             }
         } else {
-            ensure!(!authenticate, tr!("Huawei GATT channel not found.", "Huawei GATT iletişim kanalı bulunamadı."));
+            ensure!(!authenticate, tr!("Huawei GATT channel not found."));
             status.huawei_message = Some(
                 if !band.paired {
-                    tr!(
-                        "Pair the band in Linux Bluetooth settings first, then scan again.",
-                        "Önce bilekliği Linux Bluetooth ayarlarından eşleştir, sonra tekrar ara."
-                    )
+                    tr!("Pair the band in Linux Bluetooth settings first, then scan again.")
                 } else {
-                    tr!("Huawei GATT channel not found.", "Huawei GATT iletişim kanalı bulunamadı.")
+                    tr!("Huawei GATT channel not found.")
                 }
                 .into(),
             );
@@ -1113,10 +1066,7 @@ async fn run_request(
     if !was_connected && link.is_none() {
         let _ = timeout(Duration::from_secs(3), device.disconnect()).await;
     }
-    result.context(tr!(
-        "Band status query timed out.",
-        "Bileklik durum sorgusu zaman aşımına uğradı."
-    ))?
+    result.context(tr!("Band status query timed out."))?
 }
 
 async fn read_huawei_status(
@@ -1174,12 +1124,8 @@ async fn read_huawei_status(
         && parameters.support_type == Some(4)
     {
         let mut random = [0u8; 8];
-        getrandom::fill(&mut random).map_err(|_| {
-            anyhow::anyhow!(tr!(
-                "Could not generate request ID.",
-                "Sorgu kimliği üretilemedi."
-            ))
-        })?;
+        getrandom::fill(&mut random)
+            .map_err(|_| anyhow::anyhow!(tr!("Could not generate request ID.")))?;
         let mut client_id = [0u8; 16];
         let hex = b"0123456789abcdef";
         for (output, byte) in client_id.as_chunks_mut::<2>().0.iter_mut().zip(random) {
@@ -1326,7 +1272,7 @@ impl Channel {
         let decrypted = decrypt_service_frame(&key, frame, service, command)?;
         let raw = frame
             .get(6..frame.len().saturating_sub(2))
-            .context(tr!("Incomplete band event.", "Eksik bileklik olayı."))?;
+            .context(tr!("Incomplete band event."))?;
         let data = decrypted.as_deref().map_or(raw, Vec::as_slice);
         if service == 1 {
             let reply = phone_reply(data)?;
@@ -1399,10 +1345,7 @@ impl Channel {
                 self.writer.write_ext(&frame, &self.options),
             )
             .await
-            .context(tr!(
-                "Could not send Huawei command.",
-                "Huawei komutu gönderilemedi."
-            ))??;
+            .context(tr!("Could not send Huawei command."))??;
         }
         Ok(())
     }
@@ -1415,16 +1358,10 @@ impl Channel {
                 }
                 let _ = self.handle_event(&frame).await;
             }
-            anyhow::bail!(tr!(
-                "Bluetooth disconnected.",
-                "Bluetooth bağlantısı kesildi."
-            ))
+            anyhow::bail!(tr!("Bluetooth disconnected."))
         })
         .await
-        .context(tr!(
-            "Band did not respond. Confirm any prompt on the band.",
-            "Bileklik yanıt vermedi. Bir onay geldiyse bileklik ekranından kabul et."
-        ))?
+        .context(tr!("Band did not respond. Confirm any prompt on the band."))?
     }
 
     async fn exchange(
@@ -1463,21 +1400,22 @@ fn reply_summary(frame: &[u8], command: u8) -> String {
     }
     let code = response(frame, command, 0x7f)
         .filter(|value| (1..=4).contains(&value.len()))
-        .map(|value| tr_format!(" · result 0x{}", " · sonuç 0x{}", hex::encode_upper(value)))
+        .map(|value| tr_format!(" · result 0x{0}", hex::encode_upper(value)))
         .unwrap_or_default();
     tr_format!(
-        "command {command:02X} · fields [{}]{code}",
-        "komut {command:02X} · alanlar [{}]{code}",
-        tags.join(", ")
+        "command {0} · fields [{1}]{2}",
+        format!("{:02X}", command),
+        tags.join(", "),
+        code
     )
 }
 
 fn required(frame: &[u8], command: u8, tag: u8) -> Result<&[u8]> {
     response(frame, command, tag).with_context(|| {
         tr_format!(
-            "Band omitted field {tag:02X} ({})",
-            "Bileklik {tag:02X} alanını göndermedi ({})",
-            reply_summary(frame, command),
+            "Band omitted field {0} ({1})",
+            format!("{:02X}", tag),
+            reply_summary(frame, command)
         )
     })
 }
@@ -1489,10 +1427,7 @@ fn auth_payload(frame: &[u8], step: u8) -> Result<Value> {
         reply["message"]
             .as_u64()
             .is_some_and(|message| message & 15 == u64::from(step)),
-        tr!(
-            "Unexpected HiChain step from the band.",
-            "Bileklik beklenmeyen HiChain adımını döndürdü."
-        )
+        tr!("Unexpected HiChain step from the band.")
     );
     Ok(reply["payload"].clone())
 }
@@ -1507,23 +1442,15 @@ async fn run_hi_chain(
     let reply = channel
         .auth_message(exchange.start()?, if first { 85 } else { 10 })
         .await
-        .context(tr!(
-            "Could not start HiChain authentication.",
-            "HiChain kimlik doğrulaması başlayamadı."
-        ))?;
-    let peer = auth_payload(&reply, 1).context(tr!(
-        "HiChain 1 · Device identity",
-        "HiChain 1 · Cihaz kimliği"
-    ))?;
-    let (proof, keys) = exchange.verify_peer(&peer).context(tr!(
-        "HiChain 1 · Device verification",
-        "HiChain 1 · Cihaz doğrulaması"
-    ))?;
+        .context(tr!("Could not start HiChain authentication."))?;
+    let peer = auth_payload(&reply, 1).context(tr!("HiChain 1 · Device identity"))?;
+    let (proof, keys) = exchange
+        .verify_peer(&peer)
+        .context(tr!("HiChain 1 · Device verification"))?;
     let reply = channel.auth_message(proof, 10).await?;
-    exchange.verify_status(&auth_payload(&reply, 2).context(tr!(
-        "HiChain 2 · Mutual authentication",
-        "HiChain 2 · Karşılıklı doğrulama"
-    ))?)?;
+    exchange.verify_status(
+        &auth_payload(&reply, 2).context(tr!("HiChain 2 · Mutual authentication"))?,
+    )?;
     let token = if first {
         let nonce = hichain::random::<12>()?;
         let challenge = hichain::random::<16>()?;
@@ -1534,42 +1461,31 @@ async fn run_hi_chain(
             json!({"nonce":hex::encode_upper(nonce),"encData":hex::encode_upper(encrypted)}),
         )?;
         let reply = channel.auth_message(request, 14).await?;
-        let payload = auth_payload(&reply, 3).context(tr!(
-            "HiChain 3 · Session key",
-            "HiChain 3 · Oturum anahtarı"
-        ))?;
+        let payload = auth_payload(&reply, 3).context(tr!("HiChain 3 · Session key"))?;
         let nonce = hichain::field(&payload, "nonce")?;
         let encrypted = hichain::field(&payload, "encAuthToken")?;
         let token = hichain::decrypt_gcm(&keys.key, &nonce, &challenge, &encrypted)?;
-        ensure!(
-            token.len() == 32,
-            tr!("Invalid HiChain key.", "HiChain anahtarı geçersiz.")
-        );
+        ensure!(token.len() == 32, tr!("Invalid HiChain key."));
         token
     } else {
         keys.transaction_key()?
     };
     let reply = channel.auth_message(exchange.finish(&keys)?, 10).await?;
-    let confirmation = required(&reply, 0x28, 1)
-        .context(tr!("HiChain · Final confirmation", "HiChain · Son onay"))?;
+    let confirmation = required(&reply, 0x28, 1).context(tr!("HiChain · Final confirmation"))?;
     if confirmation == b"com.huawei.health" {
         ensure!(
             response(&reply, 0x28, 4).is_some_and(|value| value.len() == 1 && value[0] != 0)
                 && response(&reply, 0x28, 5) == Some(&[0]),
-            tr!(
-                "Band did not confirm HiChain pairing.",
-                "Bileklik HiChain eşleşmesini onaylamadı."
-            )
+            tr!("Band did not confirm HiChain pairing.")
         );
     } else {
-        let confirmation = hichain::parse_payload(confirmation)
-            .context(tr!("HiChain · Final confirmation", "HiChain · Son onay"))?;
+        let confirmation =
+            hichain::parse_payload(confirmation).context(tr!("HiChain · Final confirmation"))?;
         let step = confirmation["message"].as_u64().map(|value| value & 15);
         ensure!(
             step == Some(4) || (!first && step == Some(3)),
             tr_format!(
-                "Final HiChain confirmation missing ({}).",
-                "Bileklik HiChain son onayını vermedi ({}).",
+                "Final HiChain confirmation missing ({0}).",
                 reply_summary(&reply, 0x28)
             )
         );
@@ -1613,20 +1529,12 @@ async fn authenticate_channel(
     let reply = channel
         .exchange(1, request(1, &[1, 2, 3, 4]), 4)
         .await
-        .context(tr!(
-            "Band did not send connection parameters.",
-            "Bileklik bağlantı parametrelerini göndermedi."
-        ))?;
-    let parameters = link_parameters(&reply).context(tr!(
-        "Could not read HiChain connection information.",
-        "HiChain bağlantı bilgisi alınamadı."
-    ))?;
+        .context(tr!("Band did not send connection parameters."))?;
+    let parameters =
+        link_parameters(&reply).context(tr!("Could not read HiChain connection information."))?;
     ensure!(
         parameters.auth_version == 1 && parameters.support_type == Some(4),
-        tr!(
-            "Unsupported HiChain version on this band.",
-            "Bu bilekliğin HiChain sürümü henüz desteklenmiyor."
-        )
+        tr!("Unsupported HiChain version on this band.")
     );
     channel.slice_size = usize::from(parameters.slice_size.unwrap_or(20)).clamp(20, 244);
 
@@ -1634,98 +1542,63 @@ async fn authenticate_channel(
         Some((id, token)) => {
             ensure!(
                 id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_hexdigit()),
-                tr!(
-                    "Invalid HiChain identity in keyring.",
-                    "Anahtarlıktaki HiChain kimliği geçersiz."
-                )
+                tr!("Invalid HiChain identity in keyring.")
             );
-            let token = Zeroizing::new(hex::decode(token).context(tr!(
-                "Invalid HiChain key in keyring.",
-                "Anahtarlıktaki HiChain anahtarı geçersiz."
-            ))?);
-            ensure!(
-                token.len() == 32,
-                tr!(
-                    "Invalid HiChain key in keyring.",
-                    "Anahtarlıktaki HiChain anahtarı geçersiz."
-                )
-            );
+            let token =
+                Zeroizing::new(hex::decode(token).context(tr!("Invalid HiChain key in keyring."))?);
+            ensure!(token.len() == 32, tr!("Invalid HiChain key in keyring."));
             (id.to_owned(), Some(token))
         }
         None => {
-            ensure!(
-                allow_first,
-                tr!(
-                    "Start HiChain pairing first.",
-                    "Önce HiChain eşleştirmesini başlat."
-                )
-            );
+            ensure!(allow_first, tr!("Start HiChain pairing first."));
             let id = hex::encode(hichain::random::<8>()?);
             // Verify that the credential store works before requesting the on-band approval.
             // Never overwrite a saved token until the new bind succeeds.
-            secrets::verify_writable().context(tr!(
-                "Unlock your system keyring for HiChain.",
-                "HiChain için sistem anahtarlığını aç."
-            ))?;
+            secrets::verify_writable().context(tr!("Unlock your system keyring for HiChain."))?;
             (id, None)
         }
     };
 
-    let client_id: &[u8; 16] = client.as_bytes().try_into().context(tr!(
-        "Invalid HiChain identity.",
-        "HiChain kimliği geçersiz."
-    ))?;
+    let client_id: &[u8; 16] = client
+        .as_bytes()
+        .try_into()
+        .context(tr!("Invalid HiChain identity."))?;
     let first = cached_token.is_none();
     let negotiation = negotiation_request(client_id, parameters.encryption_method, first);
     let reply = channel.exchange(0x33, negotiation, 6).await?;
-    let method = negotiation_response(&reply).context(tr!(
-        "Band did not report the HiChain method.",
-        "Bileklik HiChain yöntemini bildirmedi."
-    ))?;
+    let method =
+        negotiation_response(&reply).context(tr!("Band did not report the HiChain method."))?;
     let token = if let Some(token) = cached_token {
         ensure!(
             matches!(method, 6 | 0x0186a0),
-            tr!(
-                "Band requires HiChain confirmation again.",
-                "Bileklik yeniden HiChain onayı istiyor."
-            )
+            tr!("Band requires HiChain confirmation again.")
         );
         token
     } else {
         ensure!(
             matches!(method, 5 | 0x0186a0),
-            tr!(
-                "Band declined initial HiChain confirmation.",
-                "Bileklik ilk HiChain onayını kabul etmedi."
-            )
+            tr!("Band declined initial HiChain confirmation.")
         );
         let reply = channel
             .exchange(0x2c, request(0x2c, &[1]), 30)
             .await
-            .context(tr!(
-                "Band did not respond to the PIN request.",
-                "Bileklik PIN isteğine yanıt vermedi."
-            ))?;
+            .context(tr!("Band did not respond to the PIN request."))?;
         let pin = hichain::decrypt_pin(
-            required(&reply, 0x2c, 1).context(tr!("PIN · Encrypted PIN", "PIN · Şifreli PIN"))?,
-            required(&reply, 0x2c, 2)
-                .context(tr!("PIN · Initialization vector", "PIN · Başlangıç değeri"))?,
+            required(&reply, 0x2c, 1).context(tr!("PIN · Encrypted PIN"))?,
+            required(&reply, 0x2c, 2).context(tr!("PIN · Initialization vector"))?,
             parameters.encryption_method == Some(1),
         )?;
         let token = run_hi_chain(&mut channel, &client, &pin, true)
             .await
-            .context(tr!("Initial pairing", "İlk eşleştirme"))?;
+            .context(tr!("Initial pairing"))?;
         let encoded = Zeroizing::new(hex::encode(&*token));
         let stored = Zeroizing::new(format!("{client}:{}", *encoded));
-        secrets::store(account, &stored).context(tr!(
-            "Could not save HiChain key.",
-            "HiChain anahtarı kaydedilemedi."
-        ))?;
+        secrets::store(account, &stored).context(tr!("Could not save HiChain key."))?;
         token
     };
     let key = run_hi_chain(&mut channel, &client, &token, false)
         .await
-        .context(tr!("Opening encrypted session", "Şifreli oturumu açma"))?;
+        .context(tr!("Opening encrypted session"))?;
     channel.event_key = Some(key.clone());
     Ok((channel, key, client))
 }
@@ -1751,10 +1624,7 @@ async fn execute_task(
                 if is_session_rejected(&err) {
                     return Err(err);
                 }
-                warnings.push(tr_format!(
-                    "Could not sync time. {err:#}",
-                    "Saat eşitlenemedi. {err:#}"
-                ));
+                warnings.push(tr_format!("Could not sync time. {0}", format!("{:#}", err)));
             }
             let mut weather_synced = false;
             if let Some(weather) = weather {
@@ -1765,8 +1635,8 @@ async fn execute_task(
                             return Err(err);
                         }
                         warnings.push(tr_format!(
-                            "Could not sync weather. {err:#}",
-                            "Hava durumu eşitlenemedi. {err:#}"
+                            "Could not sync weather. {0}",
+                            format!("{:#}", err)
                         ));
                     }
                 }
@@ -1785,8 +1655,8 @@ async fn execute_task(
                 match features {
                     Ok(features) => result.features = Some(features),
                     Err(err) => result.warnings.push(tr_format!(
-                        "Could not read device features. {err:#}",
-                        "Cihaz özellikleri okunamadı. {err:#}"
+                        "Could not read device features. {0}",
+                        format!("{:#}", err)
                     )),
                 }
             }
@@ -1856,10 +1726,7 @@ async fn execute_task(
                     && face.version == version
                     && !face.factory
                     && !face.current),
-                tr!(
-                    "Only inactive custom watch faces can be deleted.",
-                    "Yalnızca etkin olmayan ve sonradan yüklenmiş kadranlar silinebilir."
-                )
+                tr!("Only inactive custom watch faces can be deleted.")
             );
             watchface_operation(channel, key, &file_name, &version, 2).await?;
             return Ok((None, None, Vec::new()));
@@ -1909,8 +1776,8 @@ async fn execute_task(
                 ensure!(
                     code == 0x0001_86a0,
                     tr_format!(
-                        "Band rejected language settings (0x{code:08X}).",
-                        "Bileklik dil ayarını reddetti (0x{code:08X})."
+                        "Band rejected language settings (0x{0}).",
+                        format!("{:08X}", code)
                     )
                 );
             }
@@ -1933,10 +1800,7 @@ struct SessionRejected;
 
 impl std::fmt::Display for SessionRejected {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(tr!(
-            "Band rejected the HiChain session (0x000186A4).",
-            "Bileklik HiChain oturumunu reddetti (0x000186A4)."
-        ))
+        f.write_str(tr!("Band rejected the HiChain session (0x000186A4)."))
     }
 }
 
@@ -1960,10 +1824,7 @@ async fn read_authenticated_battery(
     let reply = match channel.exchange(8, packet, 5).await {
         Ok(reply) => reply,
         Err(_) => {
-            return Ok((
-                None,
-                Some(tr!("Battery query unanswered.", "Pil sorgusu yanıtlanmadı.").into()),
-            ));
+            return Ok((None, Some(tr!("Battery query unanswered.").into())));
         }
     };
     if is_session_rejected_frame(&reply, 1, 8) {
@@ -1982,8 +1843,7 @@ async fn read_authenticated_battery(
         return Ok((
             None,
             Some(tr_format!(
-                "No battery reading in response ({}).",
-                "Pil yanıtında ölçüm yok ({}).",
+                "No battery reading in response ({0}).",
                 reply_summary(&reply, 8)
             )),
         ));
@@ -1991,13 +1851,7 @@ async fn read_authenticated_battery(
     let Ok(payload) = hichain::decrypt_gcm(key, iv, &[], ciphertext) else {
         return Ok((
             None,
-            Some(
-                tr!(
-                    "Could not verify encrypted battery data.",
-                    "Pil yanıtının şifreli içeriği doğrulanamadı."
-                )
-                .into(),
-            ),
+            Some(tr!("Could not verify encrypted battery data.").into()),
         ));
     };
     let packet = Zeroizing::new(request_payload(8, &payload));
@@ -2008,8 +1862,7 @@ async fn read_authenticated_battery(
         battery,
         battery.is_none().then(|| {
             tr_format!(
-                "No battery reading in response ({}).",
-                "Pil yanıtında ölçüm yok ({}).",
+                "No battery reading in response ({0}).",
                 reply_summary(&packet, 8)
             )
         }),
@@ -2074,8 +1927,7 @@ async fn fitness_query(
         packet_tag(&reply, 7, command, 0x7f).filter(|code| (1..=4).contains(&code.len()))
     {
         anyhow::bail!(tr_format!(
-            "Band rejected activity request (0x{}).",
-            "Bileklik aktivite isteğini reddetti (0x{}).",
+            "Band rejected activity request (0x{0}).",
             hex::encode_upper(code)
         ));
     }
@@ -2114,19 +1966,13 @@ fn parse_alarms(plain: &[u8]) -> Result<Vec<Alarm>> {
         ensure!(
             code == 0x0001_86a0,
             tr_format!(
-                "Band rejected alarm query (0x{code:08X}).",
-                "Bileklik alarm sorgusunu reddetti (0x{code:08X})."
+                "Band rejected alarm query (0x{0}).",
+                format!("{:08X}", code)
             )
         );
     }
     let Some(container) = find_tlv(&fields, 0x81) else {
-        ensure!(
-            status.is_some(),
-            tr!(
-                "Band did not send the alarm list.",
-                "Bileklik alarm listesini göndermedi."
-            )
-        );
+        ensure!(status.is_some(), tr!("Band did not send the alarm list."));
         return Ok(Vec::new());
     };
     let mut alarms = Vec::new();
@@ -2140,35 +1986,20 @@ fn parse_alarms(plain: &[u8]) -> Result<Vec<Alarm>> {
             .unwrap_or(0)
             != 0;
         let Some(time) = find_tlv(&sub, 0x05).and_then(be_uint) else {
-            ensure!(
-                !enabled,
-                tr!(
-                    "Missing time for an enabled alarm.",
-                    "Etkin alarmın saati eksik."
-                )
-            );
+            ensure!(!enabled, tr!("Missing time for an enabled alarm."));
             continue;
         };
         let index = find_tlv(&sub, 0x03)
             .and_then(|v| v.first().copied())
             .filter(|index| *index != 0)
-            .context(tr!(
-                "Band did not send the alarm number.",
-                "Bileklik alarm numarasını göndermedi."
-            ))?;
+            .context(tr!("Band did not send the alarm number."))?;
         ensure!(
             !alarms.iter().any(|alarm: &Alarm| alarm.index == index),
-            tr!(
-                "Duplicate alarm number from the band.",
-                "Bileklik aynı numarayla birden çok alarm gönderdi."
-            )
+            tr!("Duplicate alarm number from the band.")
         );
         ensure!(
             time <= 0x173b && time & 0xff < 60,
-            tr!(
-                "Invalid alarm time from the band.",
-                "Bileklik geçersiz alarm saati gönderdi."
-            )
+            tr!("Invalid alarm time from the band.")
         );
         let hour = ((time >> 8) & 0xff) as u8;
         let minute = (time & 0xff) as u8;
@@ -2320,8 +2151,8 @@ fn check_find_response(data: &[u8]) -> Result<()> {
         ensure!(
             code == 100_000,
             tr_format!(
-                "Band rejected find request (0x{code:08X}).",
-                "Bileklik bulma isteğini reddetti (0x{code:08X})."
+                "Band rejected find request (0x{0}).",
+                format!("{:08X}", code)
             )
         );
     }
@@ -2329,10 +2160,7 @@ fn check_find_response(data: &[u8]) -> Result<()> {
         find_tlv(&fields, 1) == Some(b"findDevice")
             || find_tlv(&fields, 2) == Some(b"findDevice")
             || find_tlv(&fields, 0x7f).and_then(be_uint) == Some(100_000),
-        tr!(
-            "Could not verify find response.",
-            "Bileklik bulma yanıtı doğrulanamadı."
-        )
+        tr!("Could not verify find response.")
     );
     Ok(())
 }
@@ -2368,10 +2196,7 @@ async fn run_find_alert(channel: &mut Channel, key: &[u8], stop: &AtomicBool) ->
         while let Some(frame) = channel.stream.next().await {
             let _ = channel.handle_event(&frame).await;
         }
-        anyhow::bail!(tr!(
-            "Bluetooth disconnected.",
-            "Bluetooth bağlantısı kesildi."
-        ))
+        anyhow::bail!(tr!("Bluetooth disconnected."))
     })
     .await
 }
@@ -2379,10 +2204,7 @@ async fn run_find_alert(channel: &mut Channel, key: &[u8], stop: &AtomicBool) ->
 async fn stop_alert(channel: &mut Channel, key: &[u8]) -> Result<()> {
     timeout(Duration::from_secs(3), find_command(channel, key, false))
         .await
-        .context(tr!(
-            "Stop acknowledgement timed out.",
-            "Durdurma yanıtı zaman aşımına uğradı."
-        ))?
+        .context(tr!("Stop acknowledgement timed out."))?
 }
 
 pub async fn find_device(band: Band, stop: Arc<AtomicBool>) -> Result<()> {
@@ -2533,8 +2355,8 @@ async fn save_alarms_on_channel(channel: &mut Channel, key: &[u8], alarms: &[Ala
         && code != 0x0001_86a0
     {
         anyhow::bail!(tr_format!(
-            "Band rejected alarm changes (0x{code:08X}).",
-            "Bileklik alarm kaydını reddetti (0x{code:08X})."
+            "Band rejected alarm changes (0x{0}).",
+            format!("{:08X}", code)
         ));
     }
     Ok(())
@@ -2586,12 +2408,8 @@ async fn read_alarm_update(
             confirmed: false,
         });
     }
-    Err(last_error.context(tr!("Could not read alarms.", "Alarm listesi okunamadı."))?).context(
-        tr!(
-            "Alarm sent, but the updated list could not be read.",
-            "Alarm gönderildi ancak bileklikteki liste yeniden okunamadı."
-        ),
-    )
+    Err(last_error.context(tr!("Could not read alarms."))?)
+        .context(tr!("Alarm sent, but the updated list could not be read."))
 }
 
 fn language_payload(locale: &str, imperial: bool) -> Vec<u8> {
@@ -2605,10 +2423,7 @@ fn apply_alarm_change(alarms: &mut Vec<Alarm>, change: AlarmChange) -> Result<()
     let AlarmChange { original, updated } = change;
     ensure!(
         alarms.len() <= MAX_EVENT_ALARMS,
-        tr!(
-            "More alarms on the band than expected.",
-            "Bileklikteki alarm listesi beklenenden uzun."
-        )
+        tr!("More alarms on the band than expected.")
     );
     let position = original
         .as_ref()
@@ -2616,26 +2431,20 @@ fn apply_alarm_change(alarms: &mut Vec<Alarm>, change: AlarmChange) -> Result<()
             alarms
                 .iter()
                 .position(|current| current == alarm)
-                .context(tr!(
-                    "Alarm changed on the band. Sync all and try again.",
-                    "Alarm bileklikte değişmiş. Tümünü eşitle ve tekrar dene."
-                ))
+                .context(tr!("Alarm changed on the band. Sync all and try again."))
         })
         .transpose()?;
     if let Some(mut updated) = updated {
         ensure!(
             updated.hour < 24 && updated.minute < 60,
-            tr!("Enter a valid alarm time.", "Geçerli bir alarm saati gir.")
+            tr!("Enter a valid alarm time.")
         );
         ensure!(
             updated.name.len() <= MAX_ALARM_NAME_BYTES
                 || original
                     .as_ref()
                     .is_some_and(|alarm| alarm.name == updated.name),
-            tr_format!(
-                "Alarm names cannot exceed {MAX_ALARM_NAME_BYTES} bytes.",
-                "Alarm adı en fazla {MAX_ALARM_NAME_BYTES} bayt olabilir."
-            )
+            tr_format!("Alarm names cannot exceed {0} bytes.", MAX_ALARM_NAME_BYTES)
         );
         if let Some(position) = position {
             updated.index = alarms[position].index;
@@ -2644,17 +2453,11 @@ fn apply_alarm_change(alarms: &mut Vec<Alarm>, change: AlarmChange) -> Result<()
             updated.index = (1..=MAX_EVENT_ALARMS as u8)
                 .find(|index| !alarms.iter().any(|alarm| alarm.index == *index))
                 .filter(|_| alarms.len() < MAX_EVENT_ALARMS)
-                .context(tr!(
-                    "No space for a new alarm.",
-                    "Yeni alarm için boş yer yok."
-                ))?;
+                .context(tr!("No space for a new alarm."))?;
             alarms.push(updated);
         }
     } else {
-        alarms.remove(position.context(tr!(
-            "Alarm to delete not found.",
-            "Silinecek alarm bulunamadı."
-        ))?);
+        alarms.remove(position.context(tr!("Alarm to delete not found."))?);
         alarms.sort_by_key(|alarm| alarm.index);
         for (index, alarm) in alarms.iter_mut().enumerate() {
             alarm.index = (index + 1) as u8;
@@ -2712,8 +2515,8 @@ async fn watchface_operation(
         && code != 0x0001_86a0
     {
         anyhow::bail!(tr_format!(
-            "Band rejected watch face change (0x{code:08X}).",
-            "Bileklik kadran değişikliğini reddetti (0x{code:08X})."
+            "Band rejected watch face change (0x{0}).",
+            format!("{:08X}", code)
         ));
     }
     Ok(())
@@ -2954,10 +2757,7 @@ async fn measure_stress_on_channel(
             }
             let frame = match timeout(Duration::from_millis(250), channel.stream.next()).await {
                 Ok(Some(frame)) => Zeroizing::new(frame),
-                Ok(None) => anyhow::bail!(tr!(
-                    "Band connection closed.",
-                    "Bileklik bağlantısı kapandı."
-                )),
+                Ok(None) => anyhow::bail!(tr!("Band connection closed.")),
                 Err(_) => continue,
             };
             let Some(
@@ -3002,8 +2802,8 @@ async fn measure_stress_on_channel(
                 ensure!(
                     code == 0x0001_86a0,
                     tr_format!(
-                        "Band rejected stress measurement (0x{code:08X}).",
-                        "Bileklik stres ölçümünü reddetti (0x{code:08X})."
+                        "Band rejected stress measurement (0x{0}).",
+                        format!("{:08X}", code)
                     )
                 );
             }
@@ -3094,10 +2894,7 @@ async fn measure_heart_rate_on_channel(
             }
             let frame = match timeout(Duration::from_millis(250), channel.stream.next()).await {
                 Ok(Some(frame)) => Zeroizing::new(frame),
-                Ok(None) => anyhow::bail!(tr!(
-                    "Band connection closed.",
-                    "Bileklik bağlantısı kapandı."
-                )),
+                Ok(None) => anyhow::bail!(tr!("Band connection closed.")),
                 Err(_) => continue,
             };
             let Some(
@@ -3155,8 +2952,8 @@ async fn measure_heart_rate_on_channel(
                 ensure!(
                     code == 0x0001_86a0,
                     tr_format!(
-                        "Band rejected heart rate measurement (0x{code:08X}).",
-                        "Bileklik nabız ölçümünü reddetti (0x{code:08X})."
+                        "Band rejected heart rate measurement (0x{0}).",
+                        format!("{:08X}", code)
                     )
                 );
             }
@@ -3286,8 +3083,8 @@ async fn set_display_choice_on_channel(
         && code != 0x0001_86a0
     {
         anyhow::bail!(tr_format!(
-            "Band rejected setting (0x{code:08X}).",
-            "Bileklik ayarı reddetti (0x{code:08X})."
+            "Band rejected setting (0x{0}).",
+            format!("{:08X}", code)
         ));
     }
     Ok(())
@@ -3446,8 +3243,8 @@ async fn send_heart_rate_zones_on_channel(
                 ensure!(
                     code == 0xca,
                     tr_format!(
-                        "Band rejected heart rate zone settings (P2P 0x{code:02X}).",
-                        "Bileklik nabız bölgesi ayarlarını reddetti (P2P 0x{code:02X})."
+                        "Band rejected heart rate zone settings (P2P 0x{0}).",
+                        format!("{:02X}", code)
                     )
                 );
                 return Ok(());
@@ -3463,8 +3260,8 @@ async fn send_heart_rate_zones_on_channel(
         && code != 0x0001_86a0
     {
         anyhow::bail!(tr_format!(
-            "Band rejected heart rate zone settings (0x{code:08X}).",
-            "Bileklik nabız bölgesi ayarlarını reddetti (0x{code:08X})."
+            "Band rejected heart rate zone settings (0x{0}).",
+            format!("{:08X}", code)
         ));
     }
     Ok(())
@@ -3486,8 +3283,8 @@ async fn send_profile_on_channel(
             && code != 0x0001_86a0
         {
             anyhow::bail!(tr_format!(
-                "Band rejected profile (0x{code:08X}).",
-                "Bileklik kişisel bilgileri reddetti (0x{code:08X})."
+                "Band rejected profile (0x{0}).",
+                format!("{:08X}", code)
             ));
         }
     }
@@ -3499,8 +3296,8 @@ async fn send_profile_on_channel(
             && code != 0x0001_86a0
         {
             anyhow::bail!(tr_format!(
-                "Band rejected step goal (0x{code:08X}).",
-                "Bileklik adım hedefini reddetti (0x{code:08X})."
+                "Band rejected step goal (0x{0}).",
+                format!("{:08X}", code)
             ));
         }
     }
@@ -3608,8 +3405,8 @@ async fn set_measurement_on_channel(
         && code != 0x0001_86a0
     {
         anyhow::bail!(tr_format!(
-            "Band rejected setting (0x{code:08X}).",
-            "Bileklik ayarı reddetti (0x{code:08X})."
+            "Band rejected setting (0x{0}).",
+            format!("{:08X}", code)
         ));
     }
     Ok(())
@@ -3625,10 +3422,7 @@ async fn send_notification_on_channel(
     let body = body.trim();
     ensure!(
         !title.is_empty() || !body.is_empty(),
-        tr!(
-            "Enter a notification title or message.",
-            "Bildirim başlığı veya mesajı gir."
-        )
+        tr!("Enter a notification title or message.")
     );
     static NEXT_NOTIFICATION: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(1);
     let id = NEXT_NOTIFICATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -3639,8 +3433,8 @@ async fn send_notification_on_channel(
         && code != 0x0001_86a0
     {
         anyhow::bail!(tr_format!(
-            "Band rejected notification (0x{code:08X}).",
-            "Bileklik bildirimi reddetti (0x{code:08X})."
+            "Band rejected notification (0x{0}).",
+            format!("{:08X}", code)
         ));
     }
     Ok(())
@@ -3740,7 +3534,7 @@ fn parse_music_message(key: &[u8], frame: &[u8]) -> Result<Option<MusicMessage>>
     let payload = decrypt_service_frame(key, frame, MUSIC_SERVICE, command)?;
     let raw = frame
         .get(6..frame.len().saturating_sub(2))
-        .context(tr!("Incomplete music packet.", "Müzik paketi eksik."))?;
+        .context(tr!("Incomplete music packet."))?;
     let plain = payload.as_deref().map_or(raw, Vec::as_slice);
     let fields = fitness::fields(plain)?;
     let code = find_tlv(&fields, 0x7f).and_then(be_uint);
@@ -3750,15 +3544,12 @@ fn parse_music_message(key: &[u8], frame: &[u8]) -> Result<Option<MusicMessage>>
         }
         MUSIC_INFO if code == Some(0x0001_86a4) => Some(MusicMessage::InfoDeferred),
         MUSIC_INFO => {
-            let code = code.context(tr!(
-                "No response code for track information.",
-                "Bileklik müzik bilgisinin sonucunu bildirmedi."
-            ))?;
+            let code = code.context(tr!("No response code for track information."))?;
             ensure!(
                 code == MUSIC_SUCCESS,
                 tr_format!(
-                    "Band rejected track information (0x{code:08X}).",
-                    "Bileklik müzik bilgisini reddetti (0x{code:08X})."
+                    "Band rejected track information (0x{0}).",
+                    format!("{:08X}", code)
                 )
             );
             Some(MusicMessage::InfoAccepted)
@@ -3822,10 +3613,7 @@ async fn run_music_on_channel(
     channel
         .send(encrypted_packet(key, 1, 0x35, &[1, 1, 1])?)
         .await
-        .context(tr!(
-            "Could not send connection status for music.",
-            "Müzik oturumu için bağlantı durumu gönderilemedi."
-        ))?;
+        .context(tr!("Could not send connection status for music."))?;
     let mut delivery = MusicDelivery::default();
     let mut update_needed = true;
     let mut last_keepalive = Instant::now();
@@ -3872,10 +3660,7 @@ async fn run_music_on_channel(
                         delivery.defer(Instant::now());
                         #[cfg(test)]
                         if progress.is_none() && delivery.paused {
-                            anyhow::bail!(tr!(
-                                "Track information rejected.",
-                                "Parça bilgisi kabul edilmedi."
-                            ));
+                            anyhow::bail!(tr!("Track information rejected."));
                         }
                     }
                 }
@@ -3907,23 +3692,14 @@ async fn run_music_on_channel(
                     let _ = channel.handle_event(&frame).await;
                 }
             },
-            Ok(None) => anyhow::bail!(tr!(
-                "Bluetooth disconnected.",
-                "Bluetooth bağlantısı kesildi."
-            )),
+            Ok(None) => anyhow::bail!(tr!("Bluetooth disconnected.")),
             Err(_) => {}
         }
         if delivery
             .pending
             .is_some_and(|sent| sent.elapsed() >= Duration::from_secs(10))
         {
-            ensure!(
-                progress.is_some(),
-                tr!(
-                    "No response to track information.",
-                    "Bileklik müzik bilgisine yanıt vermedi."
-                )
-            );
+            ensure!(progress.is_some(), tr!("No response to track information."));
             delivery.defer(Instant::now());
         }
         if last_poll.elapsed() >= Duration::from_secs(2) {
@@ -3948,10 +3724,7 @@ async fn set_time_on_channel(channel: &mut Channel, key: &[u8]) -> Result<()> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
-    let now = u32::try_from(now).context(tr!(
-        "System date not supported by the band.",
-        "Sistem tarihi bileklik tarafından desteklenmiyor."
-    ))?;
+    let now = u32::try_from(now).context(tr!("System date not supported by the band."))?;
     let offset = chrono::Local::now().offset().local_minus_utc();
     let hour = if offset < 0 {
         ((-offset / 3600) + 128) as u8
@@ -3968,8 +3741,8 @@ async fn set_time_on_channel(channel: &mut Channel, key: &[u8]) -> Result<()> {
         && code != 0x0001_86a0
     {
         anyhow::bail!(tr_format!(
-            "Band rejected time sync (0x{code:08X}).",
-            "Bileklik saat eşitlemeyi reddetti (0x{code:08X})."
+            "Band rejected time sync (0x{0}).",
+            format!("{:08X}", code)
         ));
     }
     Ok(())
@@ -4168,13 +3941,9 @@ fn weather_payload(
         hichain::tlv(&mut payload, 0x0a, &[0]);
     }
     if extended & 0x01 != 0 {
-        let timestamp = u32::try_from(
-            updated_at.unwrap_or_else(|| weather.observed_at.timestamp()),
-        )
-        .context(tr!(
-            "Weather observation date not supported by the band.",
-            "Hava durumu gözlem tarihi bileklik tarafından desteklenmiyor."
-        ))?;
+        let timestamp =
+            u32::try_from(updated_at.unwrap_or_else(|| weather.observed_at.timestamp()))
+                .context(tr!("Weather observation date not supported by the band."))?;
         hichain::tlv(&mut payload, 0x0c, &timestamp.to_be_bytes());
         hichain::tlv(&mut payload, 0x0d, &[0, 0, 0, 0]);
     }
@@ -4195,10 +3964,9 @@ fn weather_forecast_payload(
     let use_cn = extended & 0x04 != 0;
     let include_icons = basic & 0x01 != 0 || use_cn;
     let timestamp = |epoch: i64| {
-        u32::try_from(epoch).map(u32::to_be_bytes).context(tr!(
-            "Forecast time not supported by the band.",
-            "Hava durumu tahmin zamanı bileklik tarafından desteklenmiyor."
-        ))
+        u32::try_from(epoch)
+            .map(u32::to_be_bytes)
+            .context(tr!("Forecast time not supported by the band."))
     };
     let minute_timestamp = |epoch: i64| timestamp(epoch.div_euclid(60) * 60);
     let mut hours = Vec::new();
@@ -4284,10 +4052,7 @@ async fn send_weather_on_channel(
     let reply = exchange_weather(channel, key, 0x02, &[1, 0]).await?;
     let basic = find_tlv(&fitness::fields(&reply)?, 0x01)
         .and_then(be_uint)
-        .context(tr!(
-            "Band did not report supported weather fields.",
-            "Bileklik kullanılabilir hava durumu alanlarını bildirmedi."
-        ))?;
+        .context(tr!("Band did not report supported weather fields."))?;
     let extended = if commands.contains(&0x06) {
         let reply = exchange_weather(channel, key, 0x06, &[1, 0]).await?;
         find_tlv(&fitness::fields(&reply)?, 0x01)
@@ -4323,19 +4088,13 @@ async fn send_weather_on_channel(
     let payload = weather_payload(weather, basic, extended, uv_supported, updated_at)?;
     ensure!(
         !payload.is_empty(),
-        tr!(
-            "No supported weather fields on the band.",
-            "Bileklik gönderilebilecek hava durumu alanı bildirmedi."
-        )
+        tr!("No supported weather fields on the band.")
     );
     let reply = exchange_weather(channel, key, 0x01, &payload).await?;
     if let Some(code) = find_tlv(&fitness::fields(&reply)?, 0x7f).and_then(be_uint) {
         ensure!(
             code == 0x0001_86a0,
-            tr_format!(
-                "Band rejected weather (0x{code:08X}).",
-                "Bileklik hava durumunu reddetti (0x{code:08X})."
-            )
+            tr_format!("Band rejected weather (0x{0}).", format!("{:08X}", code))
         );
     }
     // Match iPhone's verified sequence: send 18/07 coordinates fire-and-forget right after 0F/01
@@ -4362,10 +4121,7 @@ async fn send_weather_on_channel(
     if !weather.hourly.is_empty() || !weather.daily.is_empty() {
         ensure!(
             commands.contains(&0x08),
-            tr!(
-                "Band does not advertise hourly and daily forecast support.",
-                "Bileklik saatlik ve günlük tahmin komutunu bildirmedi."
-            )
+            tr!("Band does not advertise hourly and daily forecast support.")
         );
         let forecast = weather_forecast_payload(
             weather,
@@ -4377,16 +4133,13 @@ async fn send_weather_on_channel(
         )?;
         let reply = exchange_weather(channel, key, 0x08, &forecast)
             .await
-            .context(tr!(
-                "Band did not respond to hourly and daily forecasts.",
-                "Bileklik saatlik ve günlük tahmin paketine yanıt vermedi."
-            ))?;
+            .context(tr!("Band did not respond to hourly and daily forecasts."))?;
         if let Some(code) = find_tlv(&fitness::fields(&reply)?, 0x7f).and_then(be_uint) {
             ensure!(
                 code == 0x0001_86a0,
                 tr_format!(
-                    "Band rejected the forecast (0x{code:08X}).",
-                    "Bileklik hava tahminini reddetti (0x{code:08X})."
+                    "Band rejected the forecast (0x{0}).",
+                    format!("{:08X}", code)
                 )
             );
         }
@@ -4449,16 +4202,10 @@ async fn exchange_weather(
                 WeatherEvent::Ignore => {}
             }
         }
-        anyhow::bail!(tr!(
-            "Band connection closed.",
-            "Bileklik bağlantısı kapandı."
-        ))
+        anyhow::bail!(tr!("Band connection closed."))
     })
     .await
-    .context(tr!(
-        "Band did not respond to the weather command.",
-        "Bileklik hava durumu komutuna yanıt vermedi."
-    ))?
+    .context(tr!("Band did not respond to the weather command."))?
 }
 
 async fn download_all(
@@ -4469,11 +4216,11 @@ async fn download_all(
     report: &SyncReportSlot,
 ) {
     for (kind, name) in [
-        (SyncKind::Activity, tr!("Activity", "Aktivite")),
-        (SyncKind::Sleep, tr!("Sleep", "Uyku")),
+        (SyncKind::Activity, tr!("Activity")),
+        (SyncKind::Sleep, tr!("Sleep")),
         (SyncKind::TruSleep, "TruSleep"),
-        (SyncKind::Stress, tr!("Stress", "Stres")),
-        (SyncKind::Workouts, tr!("Workouts", "Antrenmanlar")),
+        (SyncKind::Stress, tr!("Stress")),
+        (SyncKind::Workouts, tr!("Workouts")),
     ] {
         let window = SyncWindow {
             kind,
@@ -4487,8 +4234,9 @@ async fn download_all(
         match group {
             Ok(group) => result.records.extend(group),
             Err(err) => result.warnings.push(tr_format!(
-                "Could not read {name}. {err:#}",
-                "{name} okunamadı. {err:#}"
+                "Could not read {0}. {1}",
+                name,
+                format!("{:#}", err)
             )),
         }
     }
@@ -4660,10 +4408,7 @@ async fn download_emotions(
     }
     ensure!(
         ping_ok,
-        tr!(
-            "Emotion dictionary service is unavailable on this band.",
-            "Bu bileklikte duygu durumu sözlük servisi yanıt vermedi."
-        )
+        tr!("Emotion dictionary service is unavailable on this band.")
     );
 
     let mut all = Vec::new();
@@ -4761,10 +4506,7 @@ async fn download_trusleep(
         .unwrap_or(0);
     ensure!(
         file_flags & 0x02 != 0,
-        tr!(
-            "TruSleep file sync is unavailable on this band.",
-            "Bu bileklikte TruSleep dosya eşitlemesi desteklenmiyor."
-        )
+        tr!("TruSleep file sync is unavailable on this band.")
     );
     let _ = channel
         .exchange(0x35, encrypted_packet(key, 1, 0x35, &[1, 1, 1])?, 8)
@@ -4880,8 +4622,8 @@ async fn download_file_2c(
         && code != 0x0001_86a0
     {
         anyhow::bail!(tr_format!(
-            "Band rejected file request (0x{code:08X}).",
-            "Bileklik dosya isteğini reddetti (0x{code:08X})."
+            "Band rejected file request (0x{0}).",
+            format!("{:08X}", code)
         ));
     }
 
@@ -4904,16 +4646,10 @@ async fn download_file_2c(
             .unwrap_or(file_type);
         let file_id = find_tlv(&incoming_fields, 0x03)
             .and_then(|v| v.first().copied())
-            .context(tr!(
-                "Missing file ID on incoming transfer.",
-                "Gelen dosya başlatmada file_id eksik."
-            ))?;
+            .context(tr!("Missing file ID on incoming transfer."))?;
         let file_size = find_tlv(&incoming_fields, 0x04)
             .and_then(be_uint)
-            .context(tr!(
-                "Missing size on incoming transfer.",
-                "Gelen dosya başlatmada boyut eksik."
-            ))? as usize;
+            .context(tr!("Missing size on incoming transfer."))? as usize;
 
         let mut ack = Vec::new();
         hichain::tlv(&mut ack, 0x01, resp_name);
@@ -4936,10 +4672,7 @@ async fn download_file_2c(
             .await?;
         (file_id, file_size)
     } else {
-        anyhow::bail!(tr!(
-            "Missing metadata in file transfer response.",
-            "Dosya başlatma yanıtında üstveri eksik."
-        ));
+        anyhow::bail!(tr!("Missing metadata in file transfer response."));
     };
 
     if file_size == 0 {
@@ -4977,8 +4710,8 @@ async fn download_file_2c(
         && code != 0x0001_86a0
     {
         anyhow::bail!(tr_format!(
-            "File information rejected (0x{code:08X}).",
-            "Dosya bilgisi reddedildi (0x{code:08X})."
+            "File information rejected (0x{0}).",
+            format!("{:08X}", code)
         ));
     }
     let timeout_s = u64::from(
@@ -5026,10 +4759,7 @@ async fn download_file_2c(
                     .unwrap_or_else(|| {
                         Zeroizing::new(block_frame[6..block_frame.len() - 2].to_vec())
                     });
-            ensure!(
-                block_plain.len() >= 6,
-                tr!("File block too short.", "Dosya bloğu çok kısa.")
-            );
+            ensure!(block_plain.len() >= 6, tr!("File block too short."));
             if block_plain[0] != file_id {
                 continue;
             }
@@ -5040,13 +4770,7 @@ async fn download_file_2c(
                 block_plain[4],
             ]) as usize;
             let chunk = &block_plain[6..];
-            ensure!(
-                pos < file_size,
-                tr!(
-                    "File block offset out of range.",
-                    "Dosya bloğu konumu sınır dışında."
-                )
-            );
+            ensure!(pos < file_size, tr!("File block offset out of range."));
             let end = (pos + chunk.len()).min(file_size);
             let len = end - pos;
             out[pos..end].copy_from_slice(&chunk[..len]);
@@ -5075,8 +4799,8 @@ async fn download_health(
     window: &SyncWindow,
 ) -> Result<Vec<Record>> {
     let (count_command, data_command, label) = match window.kind {
-        SyncKind::Activity => (0x0a, 0x0b, tr!("Activity", "Aktivite")),
-        SyncKind::Sleep => (0x0c, 0x0d, tr!("Sleep", "Uyku")),
+        SyncKind::Activity => (0x0a, 0x0b, tr!("Activity")),
+        SyncKind::Sleep => (0x0c, 0x0d, tr!("Sleep")),
         SyncKind::TruSleep | SyncKind::Stress | SyncKind::Emotions | SyncKind::Workouts => {
             unreachable!("handled by dedicated sync function")
         }
@@ -5087,19 +4811,11 @@ async fn download_health(
     hichain::tlv(&mut query, 4, &window.end.to_be_bytes());
     let reply = fitness_query(channel, key, count_command, &query)
         .await
-        .with_context(|| {
-            tr_format!(
-                "Could not read record count for {label}.",
-                "{label} kayıt sayısı okunamadı."
-            )
-        })?;
+        .with_context(|| tr_format!("Could not read record count for {0}.", label))?;
     let count = fitness::count(&reply)?;
     ensure!(
         count <= 144,
-        tr_format!(
-            "Band reported more packets than expected for {label}.",
-            "Bileklik beklenenden fazla {label} paketi bildirdi."
-        )
+        tr_format!("Band reported more packets than expected for {0}.", label)
     );
     let mut records = Vec::new();
     for index in 0..count {
@@ -5109,9 +4825,10 @@ async fn download_health(
             .await
             .with_context(|| {
                 tr_format!(
-                    "Could not read {label} packet {} of {count}.",
-                    "{label} paketi {} / {count} okunamadı.",
-                    index + 1
+                    "Could not read {0} packet {1} of {2}.",
+                    label,
+                    index + 1,
+                    count
                 )
             })?;
         match window.kind {
@@ -6453,7 +6170,7 @@ mod tests {
     fn diagnostics_report_status_without_sensitive_values() {
         let packet = request_payload(0x2c, &[1, 3, 7, 8, 9, 0x7f, 4, 0, 2, 0x32, 0x81]);
         let message = required(&packet, 0x2c, 2).unwrap_err().to_string();
-        assert!(message.contains(tr!("command 2C", "komut 2C")));
+        assert!(message.contains(tr!("command 2C")));
         assert!(message.contains("01, 7F"));
         assert!(message.contains("0x00023281"));
         assert!(!message.contains("070809"));
@@ -6519,17 +6236,13 @@ mod tests {
         let unpaired = format_connect_or_gatt_error(unresolved.clone(), false).to_string();
         assert_eq!(
             unpaired,
-            tr!(
-                "Pair the band in Linux Bluetooth settings first, then scan again.",
-                "Önce bilekliği Linux Bluetooth ayarlarından eşleştir, sonra tekrar ara."
-            )
+            tr!("Pair the band in Linux Bluetooth settings first, then scan again.")
         );
         let paired = format_connect_or_gatt_error(unresolved, true).to_string();
         assert_eq!(
             paired,
             tr!(
-                "Bluetooth GATT services could not be resolved. Make sure the band is nearby and paired in Linux Bluetooth settings.",
-                "Bluetooth GATT servisleri çözülemedi. Bilekliğin yakında ve Linux Bluetooth ayarlarında eşleşmiş olduğundan emin ol."
+                "Bluetooth GATT services could not be resolved. Make sure the band is nearby and paired in Linux Bluetooth settings."
             )
         );
     }

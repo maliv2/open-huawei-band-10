@@ -28,6 +28,7 @@ class OpenBandApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppStrings.init(this)
         store = SecureStore(this)
         AppStrings.languageChoice = store.language
         archive = HealthArchive(filesDir)

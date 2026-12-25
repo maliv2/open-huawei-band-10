@@ -23,16 +23,10 @@ pub struct Record {
 fn key(connection: &Connection, password: &str) -> Result<()> {
     ensure!(
         !password.is_empty(),
-        tr!(
-            "Archive password cannot be empty.",
-            "Arşiv parolası boş olamaz."
-        )
+        tr!("Archive password cannot be empty.")
     );
     let version: String = connection.query_row("PRAGMA cipher_version", [], |row| row.get(0))?;
-    ensure!(
-        !version.is_empty(),
-        tr!("Could not load SQLCipher.", "SQLCipher yüklenemedi.")
-    );
+    ensure!(!version.is_empty(), tr!("Could not load SQLCipher."));
     connection.pragma_update(None, "key", password)?;
     connection.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;")?;
     Ok(())
@@ -84,10 +78,7 @@ fn initialize_v1(db: Connection) -> Result<Connection> {
 fn initialize(db: Connection) -> Result<Connection> {
     let id: i32 = db
         .pragma_query_value(None, "application_id", |row| row.get(0))
-        .context(tr!(
-            "Could not open archive. Check the file and password.",
-            "Arşiv açılamadı. Parolayı ve dosyayı kontrol et."
-        ))?;
+        .context(tr!("Could not open archive. Check the file and password."))?;
     if id == 0 {
         db.execute_batch(
             "PRAGMA page_size=4096;
@@ -114,10 +105,7 @@ fn initialize(db: Connection) -> Result<Connection> {
     } else {
         ensure!(
             id == ARCHIVE_ID && matches!(schema_version(&db)?, SCHEMA_V1 | SCHEMA_V2),
-            tr!(
-                "Unsupported archive format.",
-                "Arşiv biçimi desteklenmiyor."
-            )
+            tr!("Unsupported archive format.")
         );
     }
     Ok(db)
@@ -253,7 +241,7 @@ pub fn display_records(db: &Connection, start: i64, end: i64) -> Result<Vec<Reco
                     .split(" · ")
                     .map(|part| {
                         if part.ends_with(" kcal") {
-                            format!("{} {} kcal", tr!("Estimated", "Tahmini"), fix.total)
+                            format!("{} {} kcal", tr!("Estimated"), fix.total)
                         } else {
                             part.to_owned()
                         }
@@ -342,10 +330,7 @@ pub fn apple_xml(db: &mut Connection, path: &Path) -> Result<usize> {
             Event::Start(tag) if tag.name().as_ref() == "HealthData" => {
                 ensure!(
                     !root_seen,
-                    tr!(
-                        "Multiple Apple Health root elements found.",
-                        "Birden fazla Apple Sağlık kökü bulundu."
-                    )
+                    tr!("Multiple Apple Health root elements found.")
                 );
                 root_seen = true;
             }
@@ -376,13 +361,7 @@ pub fn apple_xml(db: &mut Connection, path: &Path) -> Result<usize> {
                         .timestamp();
                     let end = DateTime::parse_from_str(get("endDate"), "%Y-%m-%d %H:%M:%S %z")?
                         .timestamp();
-                    ensure!(
-                        end >= start,
-                        tr!(
-                            "Invalid date range in a record.",
-                            "Bir kayıt geçersiz tarih aralığı içeriyor."
-                        )
-                    );
+                    ensure!(end >= start, tr!("Invalid date range in a record."));
                     let (kind, value, unit) = if tag.name().as_ref() == "Workout" {
                         (
                             get("workoutActivityType"),
@@ -392,10 +371,7 @@ pub fn apple_xml(db: &mut Connection, path: &Path) -> Result<usize> {
                     } else {
                         (get("type"), get("value"), get("unit"))
                     };
-                    ensure!(
-                        !kind.is_empty(),
-                        tr!("Missing record type.", "Kayıt türü eksik.")
-                    );
+                    ensure!(!kind.is_empty(), tr!("Missing record type."));
                     let source_id = interner.intern(&tx, source)?;
                     let kind_id = interner.intern(&tx, kind)?;
                     let unit_id = interner.intern(&tx, unit)?;
@@ -415,10 +391,7 @@ pub fn apple_xml(db: &mut Connection, path: &Path) -> Result<usize> {
     }
     ensure!(
         root_seen && root_closed,
-        tr!(
-            "The Apple Health export.xml file is incomplete or invalid.",
-            "Apple Sağlık export.xml dosyası eksik veya geçersiz."
-        )
+        tr!("The Apple Health export.xml file is incomplete or invalid.")
     );
     drop(statement);
     tx.commit()?;
@@ -432,14 +405,10 @@ pub fn migrate_local(legacy: &Path, destination: &Path, password: &str) -> Resul
     }
     let mut source = Connection::open_with_flags(legacy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     key(&source, password)?;
-    verify(&source, true).context(tr!(
-        "Could not open the legacy encrypted archive.",
-        "Eski şifreli arşiv açılamadı."
-    ))?;
-    let parent = destination.parent().context(tr!(
-        "Archive folder not found.",
-        "Arşiv klasörü bulunamadı."
-    ))?;
+    verify(&source, true).context(tr!("Could not open the legacy encrypted archive."))?;
+    let parent = destination
+        .parent()
+        .context(tr!("Archive folder not found."))?;
     let temp = tempfile::NamedTempFile::new_in(parent)?;
     let mut local = initialize(Connection::open(temp.path())?)?;
     let source_v1 = schema_version(&source)? == SCHEMA_V1;
@@ -490,20 +459,11 @@ fn verify(db: &Connection, integrity_check: bool) -> Result<()> {
     let id: i32 = db.pragma_query_value(None, "application_id", |row| row.get(0))?;
     ensure!(
         id == ARCHIVE_ID && matches!(schema_version(db)?, SCHEMA_V1 | SCHEMA_V2),
-        tr!(
-            "Unsupported archive format.",
-            "Arşiv biçimi desteklenmiyor."
-        )
+        tr!("Unsupported archive format.")
     );
     if integrity_check {
         let integrity: String = db.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
-        ensure!(
-            integrity == "ok",
-            tr!(
-                "Archive integrity check failed.",
-                "Arşiv bütünlük denetiminden geçmedi."
-            )
-        );
+        ensure!(integrity == "ok", tr!("Archive integrity check failed."));
     }
     Ok(())
 }
@@ -520,20 +480,17 @@ pub fn backup_with_settings(
 ) -> Result<()> {
     ensure!(
         password.chars().count() >= 12,
-        tr!(
-            "Use at least 12 characters for the backup password.",
-            "Yedek parolası en az 12 karakter olmalı."
-        )
+        tr!("Use at least 12 characters for the backup password.")
     );
     let parent = destination
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let temp = tempfile::NamedTempFile::new_in(parent)?;
-    let path = temp.path().to_str().context(tr!(
-        "The backup path must be valid UTF-8.",
-        "Yedek yolu UTF-8 olmalı."
-    ))?;
+    let path = temp
+        .path()
+        .to_str()
+        .context(tr!("The backup path must be valid UTF-8."))?;
     db.execute(
         "ATTACH DATABASE ?1 AS portable KEY ?2",
         params![path, password],
@@ -560,7 +517,7 @@ pub fn backup_with_settings(
     let readback = open_backup(temp.path(), password)?;
     ensure!(
         preference(&readback, "band.settings.v1")?.as_deref() == settings,
-        tr!("Backup verification failed.", "Yedek doğrulanamadı.")
+        tr!("Backup verification failed.")
     );
     drop(readback);
     temp.as_file().sync_all()?;
@@ -572,10 +529,7 @@ pub fn backup_with_settings(
 pub fn open_backup(path: &Path, password: &str) -> Result<Connection> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     key(&db, password)?;
-    verify(&db, true).context(tr!(
-        "Could not verify encrypted backup.",
-        "Şifreli yedek doğrulanamadı."
-    ))?;
+    verify(&db, true).context(tr!("Could not verify encrypted backup."))?;
     Ok(db)
 }
 
@@ -862,11 +816,7 @@ mod tests {
         let summary = crate::history::dashboard_summary(&rows, day, None);
         assert_eq!(summary.sleep_averages[1], None);
         assert!(!summary.sleep_details.contains("4294967295"));
-        assert!(
-            summary
-                .sleep_details
-                .contains(tr!("6 (raw)", "6 (ham değer)"))
-        );
+        assert!(summary.sleep_details.contains(tr!("6 (raw)")));
         for json in [false, true] {
             let path = dir.path().join(if json { "out.json" } else { "out.csv" });
             export(&db, &path, json)?;

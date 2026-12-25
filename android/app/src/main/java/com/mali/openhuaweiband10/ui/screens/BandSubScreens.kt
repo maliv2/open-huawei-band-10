@@ -152,7 +152,7 @@ fun WeatherScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubScreenHeader(label("Weather", "Hava durumu"), onBack) }
+        item { SubScreenHeader(label("Weather"), onBack) }
         item {
             GroupedCard {
                 Row(
@@ -160,13 +160,13 @@ fun WeatherScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("Weather reports", "Hava raporları"), fontSize = 16.sp)
+                    Text(label("Weather reports"), fontSize = 16.sp)
                     IosSwitch(checked = weatherReports, onCheckedChange = { band.setWeatherReports(it) })
                 }
                 if (!weatherReports) {
                     IosDivider()
                     Text(
-                        label("Automatic weather updates and location checks for weather are off.", "Otomatik hava güncellemeleri ve hava için konum sorguları kapalı."),
+                        label("Automatic weather updates and location checks for weather are off."),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -189,7 +189,7 @@ fun WeatherScreen(
                             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
                             .padding(3.dp),
                     ) {
-                        listOf(false to label("Automatic", "Otomatik"), true to label("Fixed city", "Sabit şehir")).forEach { (isFixed, title) ->
+                        listOf(false to label("Automatic"), true to label("Fixed city")).forEach { (isFixed, title) ->
                             val active = fixed == isFixed
                             Surface(
                                 modifier = Modifier.weight(1f),
@@ -216,7 +216,7 @@ fun WeatherScreen(
                             OutlinedTextField(
                                 value = query,
                                 onValueChange = { query = it },
-                                label = { Text(label("City", "Şehir")) },
+                                label = { Text(label("City")) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -230,16 +230,16 @@ fun WeatherScreen(
                                         cities = emptyList()
                                         try {
                                             cities = WeatherApi.search(name)
-                                            if (cities.isEmpty()) searchError = label("No results", "Sonuç yok")
+                                            if (cities.isEmpty()) searchError = label("No results")
                                         } catch (_: Throwable) {
-                                            searchError = label("Weather unavailable", "Hava durumu alınamadı")
+                                            searchError = label("Weather unavailable")
                                         } finally {
                                             searching = false
                                         }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text(label("Search", "Ara")) }
+                            ) { Text(label("Search")) }
                             for (c in cities) {
                                 TextButton(onClick = {
                                     query = ""
@@ -255,7 +255,7 @@ fun WeatherScreen(
                             onClick = { onRequestLocation { band.refreshWeather(send = true) } },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         ) {
-                            Text(label("Allow location access", "Konum izni ver"), color = IosBlue)
+                            Text(label("Allow location access"), color = IosBlue)
                         }
                     }
                     if (!fixed || band.store.chosenCity() != null) {
@@ -276,7 +276,7 @@ fun WeatherScreen(
                         ) {
                             if (searching || weatherBusy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             else Icon(Icons.Rounded.Refresh, contentDescription = null, tint = IosBlue)
-                            Text(label("Refresh", "Yenile"), color = IosBlue, fontSize = 16.sp)
+                            Text(label("Refresh"), color = IosBlue, fontSize = 16.sp)
                         }
                     }
                     if (searchError.isNotEmpty()) Text(searchError, color = IosRed, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
@@ -302,7 +302,7 @@ fun WeatherScreen(
                             Text(formatDateTimeShort(f.current.time), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             f.uv?.let { uv ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(label("UV index", "UV indeksi"), fontSize = 15.sp)
+                                    Text(label("UV index"), fontSize = 15.sp)
                                     Text(uv.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                                 }
                             }
@@ -313,7 +313,7 @@ fun WeatherScreen(
                                 modifier = Modifier.fillMaxWidth().clickable { packetExpanded = !packetExpanded }.padding(horizontal = 16.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(label("Band forecast details", "Bileklik tahmin ayrıntıları"), fontSize = 15.sp)
+                                Text(label("Band forecast details"), fontSize = 15.sp)
                                 Text(if (packetExpanded) "▲" else "▼", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (packetExpanded) {
@@ -325,38 +325,38 @@ fun WeatherScreen(
                             modifier = Modifier.fillMaxWidth().clickable { detailsExpanded = !detailsExpanded }.padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(label("Weather details", "Hava durumu ayrıntıları"), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(label("Weather details"), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                             Text(if (detailsExpanded) "▲" else "▼", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (detailsExpanded) {
                             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                f.current.apparent_temperature?.let { WeatherRow(label("Feels like", "Hissedilen"), String.format(Locale.US, "%.1f °C", it)) }
-                                f.current.relative_humidity_2m?.let { WeatherRow(label("Humidity", "Nem"), String.format(Locale.US, "%.0f%%", it)) }
-                                f.current.wind_speed_10m?.let { WeatherRow(label("Wind", "Rüzgâr"), String.format(Locale.US, "%.1f km/h", it)) }
-                                f.air?.european_aqi?.let { WeatherRow(label("Air quality index", "Hava kalitesi indeksi"), String.format(Locale.US, "%.0f", it)) }
+                                f.current.apparent_temperature?.let { WeatherRow(label("Feels like"), String.format(Locale.US, "%.1f °C", it)) }
+                                f.current.relative_humidity_2m?.let { WeatherRow(label("Humidity"), String.format(Locale.US, "%.0f%%", it)) }
+                                f.current.wind_speed_10m?.let { WeatherRow(label("Wind"), String.format(Locale.US, "%.1f km/h", it)) }
+                                f.air?.european_aqi?.let { WeatherRow(label("Air quality index"), String.format(Locale.US, "%.0f", it)) }
                                 f.daily.time.firstOrNull()?.let { t ->
                                     val (rise, set) = Lunar.events(t, item.city)
-                                    WeatherRow(label("Sunrise / sunset", "Güneş doğuş / batış"), "${clock(f.daily.sunrise?.firstOrNull())} / ${clock(f.daily.sunset?.firstOrNull())}")
-                                    WeatherRow(label("Moonrise / moonset", "Ay doğuş / batış"), "${clock(rise)} / ${clock(set)}")
+                                    WeatherRow(label("Sunrise / sunset"), "${clock(f.daily.sunrise?.firstOrNull())} / ${clock(f.daily.sunset?.firstOrNull())}")
+                                    WeatherRow(label("Moonrise / moonset"), "${clock(rise)} / ${clock(set)}")
                                 }
                                 val (illum, lunarDay) = Lunar.details(f.current.time, offset)
                                 val phases = listOf(
-                                    label("New moon", "Yeni ay"), label("Waxing crescent", "Büyüyen hilal"),
-                                    label("First quarter", "İlk dördün"), label("Waxing gibbous", "Büyüyen şişkin ay"),
-                                    label("Full moon", "Dolunay"), label("Waning gibbous", "Küçülen şişkin ay"),
-                                    label("Last quarter", "Son dördün"), label("Waning crescent", "Küçülen hilal"),
+                                    label("New moon"), label("Waxing crescent"),
+                                    label("First quarter"), label("Waxing gibbous"),
+                                    label("Full moon"), label("Waning gibbous"),
+                                    label("Last quarter"), label("Waning crescent"),
                                 )
                                 val phaseName = phases[(Lunar.phase(f.current.time) - 1).coerceIn(0, 7)]
-                                WeatherRow(label("Moon phase", "Ay evresi"), phaseName)
-                                WeatherRow(label("Illumination", "Ay ışığı"), "$illum%")
-                                WeatherRow(label("Lunar cycle day", "Ay döngüsü günü"), lunarDay.toString())
+                                WeatherRow(label("Moon phase"), phaseName)
+                                WeatherRow(label("Illumination"), "$illum%")
+                                WeatherRow(label("Lunar cycle day"), lunarDay.toString())
 
                                 val turns = item.marine?.turns(item.city, System.currentTimeMillis() / 1000L) ?: emptyList()
                                 if (turns.isNotEmpty()) {
                                     Spacer(Modifier.height(4.dp))
-                                    Text(label("Tides · Next 24h", "Gelgit · 24 saat"), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(label("Tides · Next 24h"), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                     for (turn in turns) {
-                                        val kind = if (turn.high) label("High", "Yüksek") else label("Low", "Alçak")
+                                        val kind = if (turn.high) label("High") else label("Low")
                                         WeatherRow("$kind · ${clock(turn.time)}", String.format(Locale.US, "%+.2f m", turn.metres))
                                     }
                                 }
@@ -421,10 +421,10 @@ fun FacesScreen(band: DirectBand, onBack: () -> Unit) {
                 val bytes = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException()
                 }
-                val title = label("Adjust photo", "Fotoğrafı ayarla")
+                val title = label("Adjust photo")
                 editingPhoto = withContext(Dispatchers.Default) { GallerySourceImage.decode(bytes, title) }
             } catch (_: Throwable) {
-                photoError = label("Could not load photo.", "Fotoğraf açılamadı.")
+                photoError = label("Could not load photo.")
             }
         }
     }
@@ -440,7 +440,7 @@ fun FacesScreen(band: DirectBand, onBack: () -> Unit) {
                 }
                 pkg = withContext(Dispatchers.Default) { WatchPackage(bytes) }
             } catch (_: Throwable) {
-                hwtError = label("Invalid or incompatible .hwt", "Geçersiz veya uyumsuz .hwt")
+                hwtError = label("Invalid or incompatible .hwt")
             }
         }
     }
@@ -450,12 +450,12 @@ fun FacesScreen(band: DirectBand, onBack: () -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubScreenHeader(label("Watch faces", "Kadranlar"), onBack) }
+        item { SubScreenHeader(label("Watch faces"), onBack) }
         if (opCtx == OperationContext.Faces && progress.isNotEmpty()) {
             item { OperationStatusBanner(working, progress) }
         }
         item {
-            SectionHeader(label("Gallery wallpaper", "Galeri duvar kağıdı"))
+            SectionHeader(label("Gallery wallpaper"))
             GroupedCard {
                 Row(
                     modifier = Modifier
@@ -468,22 +468,22 @@ fun FacesScreen(band: DirectBand, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = IosBlue)
-                    Text(label("Choose photo…", "Fotoğraf seç…"), color = IosBlue, fontSize = 16.sp)
+                    Text(label("Choose photo…"), color = IosBlue, fontSize = 16.sp)
                 }
                 if (photoError.isNotEmpty()) {
                     Text(photoError, color = IosRed, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }
-            SectionFooter(label("Replace the built-in Gallery watch face with your own photo (194 × 368).", "Bileklikteki yerleşik Galeri kadranını kendi fotoğrafınla değiştir (194 × 368)."))
+            SectionFooter(label("Replace the built-in Gallery watch face with your own photo (194 × 368)."))
         }
         item {
             GroupedCard {
                 TextButton(enabled = band.canSync, onClick = { band.readFaces() }, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                    Text(label("Read watch faces", "Kadranları oku"))
+                    Text(label("Read watch faces"))
                 }
                 IosDivider()
                 TextButton(enabled = !working, onClick = { hwtPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                    Text(label("Choose .hwt", ".hwt seç"))
+                    Text(label("Choose .hwt"))
                 }
                 if (hwtError.isNotEmpty()) Text(hwtError, color = IosRed, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
                 pkg?.let { p ->
@@ -495,12 +495,12 @@ fun FacesScreen(band: DirectBand, onBack: () -> Unit) {
                         }
                         Text("${p.title} · ${p.data.size} B", fontSize = 14.sp)
                         Button(enabled = band.canSync, onClick = { confirmInstall = true }) {
-                            Text(label("Install and activate", "Yükle ve etkinleştir"))
+                            Text(label("Install and activate"))
                         }
                     }
                 }
             }
-            SectionFooter(label("Use only trusted Band 10 packages (194 × 368).", "Yalnızca güvendiğin Band 10 paketlerini kullan (194 × 368)."))
+            SectionFooter(label("Use only trusted Band 10 packages (194 × 368)."))
         }
         if (faces.isNotEmpty()) {
             item {
@@ -513,20 +513,20 @@ fun FacesScreen(band: DirectBand, onBack: () -> Unit) {
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(face.displayName, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                                Text(if (face.factory) label("Factory", "Fabrika") else label("Custom", "Özel"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if (face.factory) label("Factory") else label("Custom"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (face.current) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = IosGreen, modifier = Modifier.size(18.dp))
-                                    Text(label("Active", "Etkin"), color = IosGreen, fontSize = 14.sp)
+                                    Text(label("Active"), color = IosGreen, fontSize = 14.sp)
                                 }
                             } else {
                                 TextButton(enabled = band.canSync, onClick = { band.readFaces(activate = face) }) {
-                                    Text(label("Activate", "Etkinleştir"))
+                                    Text(label("Activate"))
                                 }
                                 if (!face.factory) {
                                     TextButton(enabled = band.canSync, onClick = { deletingFace = face }) {
-                                        Text(label("Delete", "Sil"), color = IosRed)
+                                        Text(label("Delete"), color = IosRed)
                                     }
                                 }
                             }
@@ -540,27 +540,27 @@ fun FacesScreen(band: DirectBand, onBack: () -> Unit) {
     if (confirmInstall && pkg != null) {
         AlertDialog(
             onDismissRequest = { confirmInstall = false },
-            title = { Text(label("Install this face on your band? Keep the app open.", "Bu kadran bilekliğe kurulsun mu? Uygulamayı açık tut.")) },
+            title = { Text(label("Install this face on your band? Keep the app open.")) },
             confirmButton = {
                 TextButton(onClick = { confirmInstall = false; pkg?.let { band.installWatchPackage(it) } }) {
-                    Text(label("Install", "Yükle"))
+                    Text(label("Install"))
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmInstall = false }) { Text(label("Cancel", "Vazgeç")) } },
+            dismissButton = { TextButton(onClick = { confirmInstall = false }) { Text(label("Cancel")) } },
         )
     }
 
     deletingFace?.let { face ->
         AlertDialog(
             onDismissRequest = { deletingFace = null },
-            title = { Text(label("Delete watch face?", "Kadran silinsin mi?")) },
+            title = { Text(label("Delete watch face?")) },
             text = { Text(face.displayName) },
             confirmButton = {
                 TextButton(onClick = { deletingFace = null; band.readFaces(activate = face, delete = true) }) {
-                    Text(label("Delete", "Sil"), color = IosRed)
+                    Text(label("Delete"), color = IosRed)
                 }
             },
-            dismissButton = { TextButton(onClick = { deletingFace = null }) { Text(label("Cancel", "Vazgeç")) } },
+            dismissButton = { TextButton(onClick = { deletingFace = null }) { Text(label("Cancel")) } },
         )
     }
 
@@ -598,9 +598,9 @@ private fun GalleryCropDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onDismiss) { Text(label("Cancel", "Vazgeç")) }
+                    TextButton(onClick = onDismiss) { Text(label("Cancel")) }
                     Text(source.title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    TextButton(onClick = { crop = GalleryCrop() }) { Text(label("Center", "Ortala")) }
+                    TextButton(onClick = { crop = GalleryCrop() }) { Text(label("Center")) }
                 }
 
                 Box(
@@ -633,7 +633,7 @@ private fun GalleryCropDialog(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(label("Zoom", "Yakınlaştır"), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(label("Zoom"), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(10.dp))
                     Slider(
                         value = crop.zoom.toFloat(),
@@ -644,7 +644,7 @@ private fun GalleryCropDialog(
                 }
 
                 Text(
-                    label("194 × 368 · Drag to pan, pinch or slide to zoom.", "194 × 368 · Sürükleyerek kaydır, kıstırarak veya çubukla yakınlaştır."),
+                    label("194 × 368 · Drag to pan, pinch or slide to zoom."),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -663,7 +663,7 @@ private fun GalleryCropDialog(
                                 val rendered = withContext(Dispatchers.Default) { source.render(crop = currentCrop) }
                                 onUpload(rendered)
                             } catch (_: Throwable) {
-                                error = label("Could not prepare photo.", "Fotoğraf hazırlanamadı.")
+                                error = label("Could not prepare photo.")
                             } finally {
                                 preparing = false
                             }
@@ -673,7 +673,7 @@ private fun GalleryCropDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = IosBlue),
                 ) {
                     if (preparing) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                    else Text(label("Upload wallpaper", "Duvar kağıdını yükle"))
+                    else Text(label("Upload wallpaper"))
                 }
             }
         }
@@ -698,14 +698,14 @@ fun AlarmsScreen(band: DirectBand, onBack: () -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubScreenHeader(label("Alarms", "Alarmlar"), onBack) }
+        item { SubScreenHeader(label("Alarms"), onBack) }
         if (opCtx == OperationContext.Alarms && progress.isNotEmpty()) {
             item { OperationStatusBanner(working, progress) }
         }
         item {
             GroupedCard {
                 TextButton(enabled = band.canSync, onClick = { band.changeAlarm() }, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                    Text(label("Read alarms", "Alarmları oku"))
+                    Text(label("Read alarms"))
                 }
                 alarms?.forEach { alarm ->
                     IosDivider()
@@ -728,7 +728,7 @@ fun AlarmsScreen(band: DirectBand, onBack: () -> Unit) {
                 if (alarms != null && alarms!!.size < 5) {
                     IosDivider()
                     TextButton(enabled = band.canSync, onClick = { editing = BandAlarm() }, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                        Text(label("Add alarm", "Alarm ekle"))
+                        Text(label("Add alarm"))
                     }
                 }
             }
@@ -766,11 +766,11 @@ private fun AlarmEditorDialog(
                 OutlinedTextField(
                     value = alarm.name,
                     onValueChange = { alarm = alarm.copy(name = it) },
-                    label = { Text(label("Name", "Ad")) },
+                    label = { Text(label("Name")) },
                     singleLine = true,
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(label("Enabled", "Etkin"))
+                    Text(label("Enabled"))
                     IosSwitch(checked = alarm.enabled, onCheckedChange = { alarm = alarm.copy(enabled = it) })
                 }
                 OutlinedButton(
@@ -781,9 +781,9 @@ private fun AlarmEditorDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(label("Time", "Saat") + String.format(Locale.US, ": %02d:%02d", alarm.hour, alarm.minute))
+                    Text(label("Time") + String.format(Locale.US, ": %02d:%02d", alarm.hour, alarm.minute))
                 }
-                Text(label("Repeat · none for once", "Tekrar · tek sefer için boş bırak"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(label("Repeat · none for once"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     weekdays.forEachIndexed { i, dayName ->
                         val bit = 1 shl i
@@ -813,15 +813,15 @@ private fun AlarmEditorDialog(
             Row {
                 if (alarm.id != 0) {
                     TextButton(enabled = band.canSync, onClick = { band.changeAlarm(alarm, delete = true); onDismiss() }) {
-                        Text(label("Delete", "Sil"), color = IosRed)
+                        Text(label("Delete"), color = IosRed)
                     }
                 }
                 TextButton(
                     enabled = band.canSync && alarm.name.toByteArray(Charsets.UTF_8).size <= 24,
                     onClick = { band.changeAlarm(alarm); onDismiss() },
-                ) { Text(label("Save", "Kaydet")) }
+                ) { Text(label("Save")) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(label("Cancel", "Vazgeç")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(label("Cancel")) } },
     )
 }

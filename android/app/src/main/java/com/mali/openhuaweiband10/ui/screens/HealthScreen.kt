@@ -158,7 +158,7 @@ fun HealthScreen(
         ) {
             item {
                 Text(
-                    text = label("Health", "Sağlık"),
+                    text = label("Health"),
                     fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -190,7 +190,7 @@ fun HealthScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label("Date", "Tarih"), fontSize = 16.sp)
+                        Text(label("Date"), fontSize = 16.sp)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -209,7 +209,7 @@ fun HealthScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(label("Apple Health import", "Apple Sağlık kayıtları"), fontSize = 15.sp)
+                            Text(label("Apple Health import"), fontSize = 15.sp)
                             IosSwitch(checked = imported, onCheckedChange = { imported = it })
                         }
                     }
@@ -219,7 +219,7 @@ fun HealthScreen(
             // Sleep and rest summaries
             if (summaries.isNotEmpty()) {
                 item {
-                    SectionHeader(label("Sleep and rest", "Uyku ve dinlenme"))
+                    SectionHeader(label("Sleep and rest"))
                     GroupedCard {
                         summaries.forEachIndexed { idx, metric ->
                             if (idx > 0) IosDivider()
@@ -272,7 +272,7 @@ fun HealthScreen(
                                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
-                                            Text(label("Min / Avg / Max", "En az / Ort. / En çok"), fontSize = 15.sp)
+                                            Text(label("Min / Avg / Max"), fontSize = 15.sp)
                                             Text(
                                                 "${vals.min()} / ${vals.sum() / vals.size} / ${vals.max()}",
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -298,7 +298,7 @@ fun HealthScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(label("Trends", "Eğilimler"), fontSize = 15.sp)
+                                Text(label("Trends"), fontSize = 15.sp)
                                 Chevron()
                             }
                         }
@@ -309,7 +309,7 @@ fun HealthScreen(
             // Missing metrics
             if (missing.isNotEmpty()) {
                 item {
-                    SectionHeader(label("No readings on this date", "Bu tarihte kayıt yok"))
+                    SectionHeader(label("No readings on this date"))
                     GroupedCard {
                         missing.forEachIndexed { idx, metric ->
                             if (idx > 0) IosDivider()
@@ -401,7 +401,7 @@ fun TrendsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("Through", "Bitiş"), fontSize = 15.sp)
+                    Text(label("Through"), fontSize = 15.sp)
                     Text(formatDateShort(dateMillis / 1000L), color = IosBlue, fontSize = 15.sp)
                 }
                 IosDivider()
@@ -417,7 +417,7 @@ fun TrendsScreen(
                             onClick = { days = n },
                         ) {
                             Text(
-                                "$n " + label("days", "gün"),
+                                "$n " + label("days"),
                                 color = if (days == n) Color.White else MaterialTheme.colorScheme.onSurface,
                                 fontSize = 14.sp,
                                 modifier = Modifier.padding(vertical = 8.dp).fillMaxWidth(),
@@ -430,7 +430,7 @@ fun TrendsScreen(
         }
         if (points.isEmpty()) {
             item {
-                Text(label("No reading", "Kayıt yok"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                Text(label("No reading"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
             }
         } else {
             item {
@@ -439,8 +439,8 @@ fun TrendsScreen(
                         TrendBarChart(points = points, metric = metric)
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            if (metric.cumulative || metric == Metric.SLEEP) label("Daily totals", "Günlük toplamlar")
-                            else label("Daily averages", "Günlük ortalamalar"),
+                            if (metric.cumulative || metric == Metric.SLEEP) label("Daily totals")
+                            else label("Daily averages"),
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -456,7 +456,7 @@ fun TrendsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(formatDateShort(pt.start), fontSize = 15.sp)
-                            val prefix = if (pt.estimated == true) label("Estimated ", "Tahmini ") else ""
+                            val prefix = if (pt.estimated == true) label("Estimated ") else ""
                             Text(prefix + metric.display(pt.value), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                     }

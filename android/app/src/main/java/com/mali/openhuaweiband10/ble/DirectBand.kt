@@ -320,7 +320,7 @@ class DirectBand(
         val dev = runCatching { bt.getRemoteDevice(savedAddr) }.getOrNull() ?: return
         automaticTarget = savedAddr
         _busy.value = true
-        _status.value = label("Connecting…", "Bağlanıyor…")
+        _status.value = label("Connecting…")
         select(dev)
     }
 
@@ -328,12 +328,12 @@ class DirectBand(
     fun scan(targetAddress: String? = null) {
         if (_busy.value) return
         if (!hasBluetoothPermissions()) {
-            _status.value = label("Allow Bluetooth permissions first.", "Önce Bluetooth izinlerini ver.")
+            _status.value = label("Allow Bluetooth permissions first.")
             return
         }
         val bt = adapter
         if (bt == null || !bt.isEnabled) {
-            _status.value = label("Allow Bluetooth and switch it on.", "Bluetooth izni ver ve Bluetooth’u aç.")
+            _status.value = label("Allow Bluetooth and switch it on.")
             return
         }
         if (!forcePair) {
@@ -346,7 +346,7 @@ class DirectBand(
         _diagnostic.value = ""
         _devices.value = emptyList()
         _busy.value = true
-        _status.value = label("Searching for Band 10…", "Band 10 aranıyor…")
+        _status.value = label("Searching for Band 10…")
 
         // Also surface already-bonded Band 10 devices
         runCatching {
@@ -396,7 +396,7 @@ class DirectBand(
         val current = _devices.value
         if (current.any { it.address == device.address }) return
         _devices.value = current + DiscoveredBand(device.address, name, device)
-        _status.value = label("Select your band", "Bilekliğini seç")
+        _status.value = label("Select your band")
     }
 
     fun select(device: BluetoothDevice) {
@@ -411,7 +411,7 @@ class DirectBand(
         identity = store.readIdentity(device.address)
         if (identity == null) {
             if (automaticTarget != null) {
-                stop(label("Select your band", "Bilekliğini seç"))
+                stop(label("Select your band"))
                 return
             }
             watchdogJob?.cancel()
@@ -452,10 +452,10 @@ class DirectBand(
     private fun connectGatt() {
         val dev = selectedDevice ?: return
         if ((forcePair || identity == null) && pairingProfile?.first != dev.address) {
-            stop(label("Enter your profile before pairing.", "Eşleştirmeden önce profilini gir."))
+            stop(label("Enter your profile before pairing."))
             return
         }
-        _status.value = label("Connecting…", "Bağlanıyor…")
+        _status.value = label("Connecting…")
         setWatchdog(35_000L)
         gatt?.close()
         gatt = dev.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
@@ -545,10 +545,7 @@ class DirectBand(
         watchdogJob = scope.launch {
             delay(ms)
             stop(
-                label(
-                    "Timed out. Check Bluetooth and disconnect the previous host.",
-                    "Süre doldu. Bluetooth’u kontrol et ve önceki bağlantıyı kapat."
-                )
+                label("Timed out. Check Bluetooth and disconnect the previous host.")
             )
         }
     }
@@ -560,11 +557,11 @@ class DirectBand(
 
     private fun fail(error: Throwable) {
         when (error) {
-            is BandError.Keychain -> stop(label("Keychain unavailable", "Anahtarlığa erişilemedi"))
-            is BandError.Unsupported -> stop(label("Unsupported Band 10 protocol", "Bileklik protokolü desteklenmiyor"))
+            is BandError.Keychain -> stop(label("Keychain unavailable"))
+            is BandError.Unsupported -> stop(label("Unsupported Band 10 protocol"))
             else -> {
                 val stage = "%02X".format(phase)
-                stop(label("Band session failed", "Bileklik oturumu açılamadı") + " · $stage")
+                stop(label("Band session failed") + " · $stage")
             }
         }
     }
@@ -588,7 +585,7 @@ class DirectBand(
                         delay(800)
                         connectGatt()
                     } else {
-                        stop(label("Band disconnected", "Bileklik bağlantısı kesildi"))
+                        stop(label("Band disconnected"))
                     }
                 }
             }
@@ -753,7 +750,7 @@ class DirectBand(
                             val stage = "%02X/%02X · 0x000186A4".format(service, cmd)
                             _diagnostic.value = stage
                             if (renewed || !_reconnect.value || setup?.steps?.firstOrNull() == BandSetup.Step.AGREEMENT) {
-                                stop(label("Session rejected", "Oturum reddedildi") + " · $stage")
+                                stop(label("Session rejected") + " · $stage")
                                 return
                             }
                             val mode = when {
@@ -785,7 +782,7 @@ class DirectBand(
         notePairing(if (first) "01/28 P" else "01/28 S")
         val auth = HiChain(client, secret, first)
         exchange = auth
-        if (first) _status.value = label("Confirm on the band", "Bileklikte eşleştirmeyi onayla")
+        if (first) _status.value = label("Confirm on the band")
         request(0x28, auth.start(), timeoutMs = if (first) 90_000L else 15_000L)
     }
 
@@ -819,10 +816,7 @@ class DirectBand(
                         rePairTarget = dev
                         _offerRePair.value = true
                         stop(
-                            label(
-                                "Band rejected the saved key. If the band was reset, pair it again.",
-                                "Bileklik kayıtlı anahtarı reddetti. Bileklik sıfırlandıysa yeniden eşleştir."
-                            )
+                            label("Band rejected the saved key. If the band was reset, pair it again.")
                         )
                         return
                     }
@@ -886,7 +880,7 @@ class DirectBand(
         if (selectedDevice == null || identity == null) return
         pendingMode = mode
         clearSession()
-        _status.value = label("Renewing HiChain…", "HiChain yenileniyor…")
+        _status.value = label("Renewing HiChain…")
         setWatchdog(15_000L)
         runCatching { gatt?.disconnect() }
         runCatching { gatt?.close() }
@@ -931,9 +925,9 @@ class DirectBand(
             reconnects = 0
             endSetup(
                 if (_needsSetup.value) {
-                    label("Complete account-free setup to finish pairing", "Eşleştirmeyi bitirmek için hesapsız kurulumu tamamla")
+                    label("Complete account-free setup to finish pairing")
                 } else {
-                    label("Band confirmed connection status", "Bileklik bağlantı durumunu onayladı")
+                    label("Band confirmed connection status")
                 }
             )
             if (!_needsSetup.value) {
@@ -953,7 +947,7 @@ class DirectBand(
         val (service, cmd, payload) = pkt
         val stage = "%02X/%02X".format(service, cmd)
         notePairing(stage)
-        _status.value = label("HiChain connected · Setup", "HiChain bağlı · Kurulum") + " $stage"
+        _status.value = label("HiChain connected · Setup") + " $stage"
         if (current.steps.firstOrNull() == BandSetup.Step.WEAR) {
             val name = selectedDevice?.name ?: "Android"
             send(1, 0x3e, byteArrayOf(1, 1, 1) + Wire.tlv(2, name.toByteArray(Charsets.UTF_8)) + byteArrayOf(3, 1, 0))
@@ -972,11 +966,11 @@ class DirectBand(
         setupTimerJob?.cancel()
         setupTimerJob = scope.launch {
             delay(8_000)
-            _diagnostic.value = stage + " · " + label("Timeout", "Zaman aşımı")
+            _diagnostic.value = stage + " · " + label("Timeout")
             if (setup?.skipOptionalRead() == true) {
                 runCatching { sendNextSetup() }.onFailure { fail(it) }
             } else {
-                endSetup(label("No setup response", "Kurulum yanıtı gelmedi") + " · $stage")
+                endSetup(label("No setup response") + " · $stage")
             }
         }
     }
@@ -1015,7 +1009,7 @@ class DirectBand(
             } catch (_: Throwable) {
                 val code = Wire.integer(f[127])?.let { " · 0x%08X".format(it) } ?: ""
                 _diagnostic.value = "%02X/%02X".format(service, cmd) + code
-                endSetup(label("Setup not confirmed", "Kurulum onaylanmadı") + " · %02X/%02X".format(service, cmd) + code)
+                endSetup(label("Setup not confirmed") + " · %02X/%02X".format(service, cmd) + code)
             }
         }
 
@@ -1032,14 +1026,14 @@ class DirectBand(
                         alertTimerJob?.cancel()
                         _locating.value = false
                         preferenceID?.let { store.setPendingStop(it, false) }
-                        _progress.value = label("Find alert stopped", "Bulma uyarısı durdu")
+                        _progress.value = label("Find alert stopped")
                     }
                 }
             }
             1 to 8 -> {
                 val res = Wire.integer(f[127])
                 if (res != null && res != 100_000) {
-                    _diagnostic.value = label("Battery query declined", "Pil sorgusu reddedildi") + " · 01/08 · 0x%08X".format(res)
+                    _diagnostic.value = label("Battery query declined") + " · 01/08 · 0x%08X".format(res)
                     return
                 }
                 val level = (f[1] ?: f[2])?.firstOrNull()?.toInt()?.and(0xff)
@@ -1089,16 +1083,16 @@ class DirectBand(
             0x18 to 3 -> {
                 if (closingGPS && Wire.integer(f[127]) == 0x1e465) {
                     closingGPS = false
-                    _gpsStatus.value = label("Band GPS session ended", "Bileklik GPS oturumu sona erdi")
+                    _gpsStatus.value = label("Band GPS session ended")
                 } else if (gpsMask != null && pendingGPS > 0) {
                     pendingGPS -= 1
                     if (Wire.integer(f[127]) == 100_000) {
                         acknowledgedGPS += 1
-                        _gpsStatus.value = label("GPS packet acknowledged", "GPS paketi onaylandı") + " · $acknowledgedGPS"
+                        _gpsStatus.value = label("GPS packet acknowledged") + " · $acknowledgedGPS"
                     } else {
                         gpsMask = null
                         pendingGPS = 0
-                        _gpsStatus.value = label("Band declined GPS", "Bileklik GPS verisini reddetti")
+                        _gpsStatus.value = label("Band declined GPS")
                     }
                 }
             }
@@ -1108,12 +1102,12 @@ class DirectBand(
                 val bits = options?.get(2)?.firstOrNull()?.toInt()?.and(0xff)
                 val fmt = options?.get(3)?.firstOrNull()?.toInt()?.and(0xff) ?: 1
                 if (options == null || bits == null || fmt > 2 || (bits and 0xdf) == 0) {
-                    _gpsStatus.value = label("Unsupported GPS format", "GPS biçimi desteklenmiyor")
+                    _gpsStatus.value = label("Unsupported GPS format")
                     return
                 }
                 gpsBatch = GPSBatch(options)
                 gpsMask = bits
-                _gpsStatus.value = label("Band requested GPS · Waiting for a fix", "Bileklik GPS istedi · Konum bekleniyor")
+                _gpsStatus.value = label("Band requested GPS · Waiting for a fix")
                 recentFix?.let { onLocationFix(it) }
             }
             0x25 to 1, 0x25 to 2, 0x25 to 3 -> handleMedia(cmd, f)
@@ -1137,12 +1131,12 @@ class DirectBand(
     }
 
     private fun requestGPS() {
-        _gpsStatus.value = label("Checking band GPS support…", "GPS desteği sorgulanıyor…")
+        _gpsStatus.value = label("Checking band GPS support…")
         send(0x18, 1, byteArrayOf(0x81.toByte(), 0))
         gpsDeadlineJob?.cancel()
         gpsDeadlineJob = scope.launch {
             delay(10_000)
-            _gpsStatus.value = label("No GPS parameters from the band. Recording on phone.", "Bileklik GPS bilgisi vermedi. Kayıt telefonda sürüyor.")
+            _gpsStatus.value = label("No GPS parameters from the band. Recording on phone.")
         }
     }
 
@@ -1155,9 +1149,9 @@ class DirectBand(
         acknowledgedGPS = 0
         lastFix = null
         _gpsStatus.value = if (gpsRequested) {
-            label("Start GPS recording", "GPS kaydını başlat")
+            label("Start GPS recording")
         } else {
-            label("Waiting for a band GPS request", "Bileklikten GPS isteği bekleniyor")
+            label("Waiting for a band GPS request")
         }
     }
 
@@ -1205,13 +1199,13 @@ class DirectBand(
             val point = Wire.gps(fix, startSec, distance, totalDistance, mask)
             val packet = gpsBatch.add(point)
             if (packet == null) {
-                _gpsStatus.value = label("Collecting GPS points", "GPS noktaları toplanıyor") + " · ${gpsBatch.count}/${gpsBatch.limit}"
+                _gpsStatus.value = label("Collecting GPS points") + " · ${gpsBatch.count}/${gpsBatch.limit}"
                 return
             }
             send(0x18, 3, packet)
             pendingGPS += 1
             if (acknowledgedGPS == 0) {
-                _gpsStatus.value = label("GPS sent · awaiting reply", "GPS gönderildi · yanıt bekleniyor")
+                _gpsStatus.value = label("GPS sent · awaiting reply")
             }
         }.onFailure { fail(it) }
     }
@@ -1320,7 +1314,7 @@ class DirectBand(
             if (nm != null) {
                 val ch = NotificationChannel(
                     FIND_PHONE_CHANNEL_ID,
-                    label("Find my phone", "Telefonu bul"),
+                    label("Find my phone"),
                     NotificationManager.IMPORTANCE_HIGH,
                 )
                 nm.createNotificationChannel(ch)
@@ -1336,13 +1330,13 @@ class DirectBand(
                 )
                 val notif = NotificationCompat.Builder(context, FIND_PHONE_CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_band)
-                    .setContentTitle(label("Huawei Band 10 · Find phone", "Huawei Band 10 · Telefonu bul"))
-                    .setContentText(label("Tap to silence the alert.", "Uyarıyı susturmak için dokun."))
+                    .setContentTitle(label("Huawei Band 10 · Find phone"))
+                    .setContentText(label("Tap to silence the alert."))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
                     .setOngoing(true)
                     .setContentIntent(openIntent)
-                    .addAction(0, label("Silence", "Sustur"), silenceIntent)
+                    .addAction(0, label("Silence"), silenceIntent)
                     .build()
                 nm.notify(FIND_PHONE_NOTIFICATION_ID, notif)
             }
@@ -1372,7 +1366,7 @@ class DirectBand(
         _context.value = OperationContext.Find
         _progress.value = ""
         if (!canLocate) {
-            _progress.value = label("Find not supported", "Bulma desteklenmiyor")
+            _progress.value = label("Find not supported")
             return
         }
         if (store.hasPendingStop(id)) {
@@ -1400,10 +1394,7 @@ class DirectBand(
         alertTimerJob?.cancel()
         if (stopAttempts >= 3) {
             _locating.value = false
-            _progress.value = label(
-                "Stop unconfirmed. Will retry stop on reconnect.",
-                "Durdurma doğrulanmadı. Yeniden bağlanınca durdurma tekrar denenecek."
-            )
+            _progress.value = label("Stop unconfirmed. Will retry stop on reconnect.")
             return
         }
         stopAttempts += 1
@@ -1459,7 +1450,7 @@ class DirectBand(
         activeOperation = job
         _context.value = scopeCtx
         _working.value = true
-        _progress.value = label("Working…", "İşlem sürüyor…")
+        _progress.value = label("Working…")
         return scope.launch {
             val message = try {
                 action(job)
@@ -1498,7 +1489,7 @@ class DirectBand(
         }
         if (_wristSupported.value == null) {
             job.ensureActive()
-            _progress.value = label("Checking band features", "Bileklik özellikleri denetleniyor")
+            _progress.value = label("Checking band features")
             val flags = runCatching { job.deviceCommands() }.getOrNull()
             job.ensureActive()
             _wristSupported.value = flags?.contains(26)
@@ -1513,12 +1504,12 @@ class DirectBand(
             job.ensureActive()
             runCatching { sendZones(store.effectiveZones(id), job, id, custom = null) }
         }
-        label("Read", "Okunan") + " · $total"
+        label("Read") + " · $total"
     }
 
     suspend fun refresh() {
         if (!canSync) {
-            if (!_confirmed.value) _syncStatus.value = label("Connect your band first", "Önce bilekliği bağlayın")
+            if (!_confirmed.value) _syncStatus.value = label("Connect your band first")
             return
         }
         sync()?.join()
@@ -1530,7 +1521,7 @@ class DirectBand(
             reapplySavedPreferences(job, id)
             job.ensureActive()
             runCatching { sendZones(store.effectiveZones(id), job, id, custom = null) }
-            label("Settings synced", "Ayarlar eşitlendi")
+            label("Settings synced")
         }
     }
 
@@ -1572,16 +1563,13 @@ class DirectBand(
         } catch (e: SyncFailure.Timeout) {
             if (setting.service == 32 && setting.command == 9) {
                 job.ensureActive()
-                return@runOperation label(
-                    "No confirmation. Check automatic stress on the band.",
-                    "Onay gelmedi. Otomatik stresi bileklikten kontrol edin."
-                )
+                return@runOperation label("No confirmation. Check automatic stress on the band.")
             }
             throw e
         }
         preferenceID?.let { store.setSetting(it, setting.id, on) }
-        if (f[127] == null) setting.title + " · " + label("Sent to band", "Bilekliğe gönderildi")
-        else setting.title + " · " + if (on) label("On", "Açık") else label("Off", "Kapalı")
+        if (f[127] == null) setting.title + " · " + label("Sent to band")
+        else setting.title + " · " + if (on) label("On") else label("Off")
     }
 
     fun setMonitorAlert(alert: MonitorAlert, value: Int) = runOperation(OperationContext.Setting("alert.${alert.command}", value != 0)) { job ->
@@ -1591,7 +1579,7 @@ class DirectBand(
         if (reply.isNotEmpty() && Wire.integer(reply[127]) != 100_000) throw BandError.Packet()
         job.ensureActive()
         preferenceID?.let { store.setAlert(it, alert.command, value) }
-        alert.title + " · " + alert.display(value) + " · " + label("Sent", "Gönderildi")
+        alert.title + " · " + alert.display(value) + " · " + label("Sent")
     }
 
     fun writeSetting(service: Int, command: Int, payload: ByteArray) {
@@ -1618,7 +1606,7 @@ class DirectBand(
                     if (age != null) {
                         val defaults = Zones.forAge(age)
                         if (runCatching { sendZones(defaults, job, id, custom = false) }.isSuccess) {
-                            return@runOperation label("Profile and heart rate zones synced", "Profil ve nabız bölgeleri eşitlendi")
+                            return@runOperation label("Profile and heart rate zones synced")
                         }
                     }
                 }
@@ -1629,8 +1617,8 @@ class DirectBand(
                     if (goal != null) store.setBandGoal(id, goal)
                 }
             }
-            if (reply[127] == null) label("Sent to band", "Bilekliğe gönderildi")
-            else label("Confirmed by band", "Bileklik onayladı")
+            if (reply[127] == null) label("Sent to band")
+            else label("Confirmed by band")
         }
     }
 
@@ -1656,7 +1644,7 @@ class DirectBand(
 
     fun applyZones(zones: Zones, custom: Boolean) = runOperation(OperationContext.Zones) { job ->
         sendZones(zones, job, preferenceID, custom)
-        label("Heart rate zones updated", "Nabız bölgeleri güncellendi")
+        label("Heart rate zones updated")
     }
 
     fun syncClock() = runOperation(OperationContext.Clock) { job ->
@@ -1665,7 +1653,7 @@ class DirectBand(
         tmp.advance(emptyMap())
         val pkt = tmp.packet() ?: throw BandError.Packet()
         val f = job.ask(1, 5, pkt.third)
-        if (f[127] == null) label("Clock sent", "Saat gönderildi") else label("Clock synced", "Saat eşitlendi")
+        if (f[127] == null) label("Clock sent") else label("Clock synced")
     }
 
     fun measure(stress: Boolean) = runOperation(OperationContext.Measurement) { job ->
@@ -1675,14 +1663,14 @@ class DirectBand(
         } catch (e: Throwable) {
             job.ensureActive()
             if (e is SyncFailure.NoSignal || (e is SyncFailure.Declined && e.code == 125002)) {
-                return@runOperation label("Please put on your band.", "Lütfen bilekliği takın.")
+                return@runOperation label("Please put on your band.")
             }
             val reason = job.describe(e)
             val now = System.currentTimeMillis() / 1000
             val min = now - if (stress) 7L * 86400L else 1800L
             val last = archive.rows.value.lastOrNull { !it.imported && it.kind == kind && it.start in min..now }
             return@runOperation if (last != null) {
-                "$reason\n${label("Last saved", "Son kayıt")} · ${kind.display(last.value)}"
+                "$reason\n${label("Last saved")} · ${kind.display(last.value)}"
             } else reason
         }
         val (value, meanRR) = reading
@@ -1696,7 +1684,7 @@ class DirectBand(
         val sample = Sample(kind = kind, start = time, end = time, value = value, details = mapOf(200 to 1))
         archive.merge(listOf(sample))
         job.ensureActive()
-        val result = (if (stress) label("Estimated stress", "Tahmini stres") else label("Heart rate", "Nabız")) +
+        val result = (if (stress) label("Estimated stress") else label("Heart rate")) +
             " · " + kind.display(value)
         onMeasurementSaved?.invoke(sample, result)
         result
@@ -1711,7 +1699,7 @@ class DirectBand(
             _alarms.value = rows.toList()
             if (change != null) {
                 if (previous != rows) {
-                    return@runOperation label("Alarms changed. Check again.", "Alarmlar değişti. Tekrar kontrol et.")
+                    return@runOperation label("Alarms changed. Check again.")
                 }
                 if (change.id == 0) {
                     if (delete) throw BandError.Packet()
@@ -1731,7 +1719,7 @@ class DirectBand(
                 job.ask(8, 1, BandAlarm.payload(rows))
                 job.verifyAlarms(rows)
             }
-            label("Alarms", "Alarmlar") + " · ${rows.size}"
+            label("Alarms") + " · ${rows.size}"
         }
     }
 
@@ -1752,17 +1740,17 @@ class DirectBand(
             val match = updated.firstOrNull { it.id == activate.id }
             if (if (delete) match != null else match?.current != true) throw BandError.Packet()
         }
-        label("Watch faces", "Kadranlar") + " · ${_faces.value.size}"
+        label("Watch faces") + " · ${_faces.value.size}"
     }
 
     fun installWatchPackage(pkg: WatchPackage) = runOperation(OperationContext.Faces) { job ->
         job.install(pkg)
-        label("Installed and active", "Yüklendi ve etkin")
+        label("Installed and active")
     }
 
     fun installGalleryPhoto(photo: GalleryPhoto) = runOperation(OperationContext.Faces) { job ->
         job.installGallery(photo)
-        label("Wallpaper uploaded", "Duvar kağıdı yüklendi")
+        label("Wallpaper uploaded")
     }
 
     // --- Band Backup / Restore ---
@@ -1786,7 +1774,7 @@ class DirectBand(
             )
             store.saveSnapshot(id, copy)
             onSaved(copy)
-            label("Backup saved", "Yedek kaydedildi")
+            label("Backup saved")
         }
     }
 
@@ -1800,7 +1788,7 @@ class DirectBand(
                 job.ask(8, 1, BandAlarm.payload(updated))
                 job.verifyAlarms(updated)
             }
-        }.onFailure { failed.add(label("Alarms", "Alarmlar")) }
+        }.onFailure { failed.add(label("Alarms")) }
 
         for (item in BandSetting.ALL) {
             val on = snapshot.switches[item.id] ?: continue
@@ -1817,11 +1805,11 @@ class DirectBand(
                 val field = byteArrayOf(3, 1, 1, 4, 1, 0) + Wire.tlv(5, Wire.big32(n.toLong()))
                 if (job.ask(7, 1, Wire.tlv(129, Wire.tlv(130, field)))[127] == null) throw BandError.Packet()
                 store.stepGoal = n
-            }.onFailure { failed.add(label("Goal", "Hedef")) }
+            }.onFailure { failed.add(label("Goal")) }
         }
         snapshot.zones?.let { z ->
             runCatching { sendZones(z, job, preferenceID, custom = true) }
-                .onFailure { failed.add(label("Zones", "Bölgeler")) }
+                .onFailure { failed.add(label("Zones")) }
         }
         snapshot.face?.let { name ->
             runCatching {
@@ -1833,10 +1821,10 @@ class DirectBand(
                     _faces.value = updated
                     if (updated.none { it.id == name && it.current }) throw BandError.Packet()
                 }
-            }.onFailure { failed.add(label("Watch face", "Kadran")) }
+            }.onFailure { failed.add(label("Watch face")) }
         }
-        if (failed.isEmpty()) label("Restored", "Geri yüklendi")
-        else label("Not confirmed", "Doğrulanamadı") + " · " + failed.joinToString(", ")
+        if (failed.isEmpty()) label("Restored")
+        else label("Not confirmed") + " · " + failed.joinToString(", ")
     }
 
     // --- Weather ---
@@ -1868,8 +1856,8 @@ class DirectBand(
         runOperation(OperationContext.Weather) { job ->
             job.require(15, byteArrayOf(12))
             job.ask(15, 12, issue.payload)
-            if (issue == WeatherIssue.DISABLED) label("Weather reports off", "Hava raporları kapalı")
-            else label("Weather unavailable · band notified", "Hava alınamadı · bilekliğe bildirildi")
+            if (issue == WeatherIssue.DISABLED) label("Weather reports off")
+            else label("Weather unavailable · band notified")
         }
     }
 
@@ -1898,7 +1886,7 @@ class DirectBand(
 
     fun refreshWeather(selection: City? = null, send: Boolean) {
         if (!_weatherReports.value) {
-            _weatherNote.value = label("Weather reports off", "Hava raporları kapalı")
+            _weatherNote.value = label("Weather reports off")
             return
         }
         pendingWeatherIssue = null
@@ -1917,7 +1905,7 @@ class DirectBand(
                 var locTime: Long? = null
                 if (fixed) {
                     city = store.chosenCity() ?: run {
-                        _weatherNote.value = label("Choose a city.", "Bir şehir seçin.")
+                        _weatherNote.value = label("Choose a city.")
                         if (weatherRequested && source != null && preferenceID == source) queueWeatherIssue(WeatherIssue.LOCATION)
                         return@launch
                     }
@@ -1936,12 +1924,9 @@ class DirectBand(
                         ) {
                             city = cached.city
                             locTime = cached.locationTimeMillis
-                            _weatherNote.value = label("Forecast for last known location.", "Son bilinen konum için tahmin.")
+                            _weatherNote.value = label("Forecast for last known location.")
                         } else {
-                            _weatherNote.value = label(
-                                "Location unavailable. Allow location access or choose a fixed city.",
-                                "Konum alınamadı. Konum izni verin veya sabit şehir seçin."
-                            )
+                            _weatherNote.value = label("Location unavailable. Allow location access or choose a fixed city.")
                             if (weatherRequested && source != null && preferenceID == source) queueWeatherIssue(WeatherIssue.LOCATION)
                             return@launch
                         }
@@ -1958,10 +1943,10 @@ class DirectBand(
                 } catch (_: Throwable) {
                     val cached = store.currentWeather()
                     if (weatherRequested && cached != null && cached.city.matches(city) && cached.fresh) {
-                        _weatherNote.value = label("Using the last saved forecast.", "Son kaydedilen tahmin kullanılıyor.")
+                        _weatherNote.value = label("Using the last saved forecast.")
                         cached
                     } else {
-                        _weatherNote.value = label("Weather unavailable. Check your connection.", "Hava durumu alınamadı. Bağlantınızı kontrol edin.")
+                        _weatherNote.value = label("Weather unavailable. Check your connection.")
                         if (weatherRequested && source != null && preferenceID == source) queueWeatherIssue(WeatherIssue.NETWORK)
                         return@launch
                     }
@@ -2005,7 +1990,7 @@ class DirectBand(
             _weatherPacketDetails.value += "0F/%02X · %d B\n".format(command, data.size)
             return f
         }
-        _progress.value = city.name + " · " + label("Sending", "Gönderiliyor")
+        _progress.value = city.name + " · " + label("Sending")
         if (firstForecast) {
             val initSteps = if (5 in ids) listOf(9 to 3, 5 to 0) else listOf(9 to 3)
             for ((c, v) in initSteps) {
@@ -2030,7 +2015,7 @@ class DirectBand(
             runCatching { send(0x18, 7, it) }
         }
         if (8 !in ids) {
-            return@runOperation city.name + " · " + label("Current weather sent", "Güncel hava gönderildi")
+            return@runOperation city.name + " · " + label("Current weather sent")
         }
         val future = forecast.forecastPacket(basic, ext, sky ?: 0, deviceCapabilities, city)
         exchange(8, future)
@@ -2042,7 +2027,7 @@ class DirectBand(
                 _weatherPacketDetails.value += "0F/0B · —\n"
             }
         }
-        city.name + " · " + label("Forecast sent", "Tahmin gönderildi")
+        city.name + " · " + label("Forecast sent")
     }
 
     // --- Inner BandSync class (serialized 1-at-a-time exchange) ---
@@ -2061,14 +2046,14 @@ class DirectBand(
         fun describe(error: Throwable): String {
             val stage = expected?.let { " · %02X/%02X".format(it.first, it.second) } ?: ""
             val reason = when (error) {
-                is SyncFailure.Timeout -> label("Timed out", "Zaman aşımı")
-                is SyncFailure.NoSignal -> label("No usable signal. Keep your wrist still.", "Geçerli sinyal yok. Bileğini sabit tut.")
-                is SyncFailure.Declined -> (if (error.code == 125002) label("No signal", "Sinyal yok") else label("Declined", "Reddedildi")) +
+                is SyncFailure.Timeout -> label("Timed out")
+                is SyncFailure.NoSignal -> label("No usable signal. Keep your wrist still.")
+                is SyncFailure.Declined -> (if (error.code == 125002) label("No signal") else label("Declined")) +
                     " · %08X".format(error.code)
-                is BandError.Unsupported -> label("Not supported", "Desteklenmiyor")
-                is BandError.Packet -> label("Unexpected reply", "Beklenmeyen yanıt")
-                is CancellationException -> label("Interrupted", "Kesildi")
-                else -> return label("Could not complete operation", "İşlem tamamlanamadı")
+                is BandError.Unsupported -> label("Not supported")
+                is BandError.Packet -> label("Unexpected reply")
+                is CancellationException -> label("Interrupted")
+                else -> return label("Could not complete operation")
             }
             return reason + stage
         }
@@ -2345,9 +2330,9 @@ class DirectBand(
                     measuring = true
                     expected = 25 to 5
                     band._progress.value = if (attempt == 0) {
-                        label("Measuring · keep still", "Ölçülüyor · sabit dur")
+                        label("Measuring · keep still")
                     } else {
-                        label("No packets · retrying once", "Paket gelmedi · tekrar deneniyor")
+                        label("No packets · retrying once")
                     }
                     band.send(25, 1, byteArrayOf(1, 1, 3))
                     val reading = LiveReading()
@@ -2369,7 +2354,7 @@ class DirectBand(
                         val code = Wire.integer(fields[127])
                         if (code != null && code != 100_000) throw SyncFailure.Declined(code)
                         reading.append(fields)
-                        band._progress.value = label("Valid beats", "Geçerli atım") +
+                        band._progress.value = label("Valid beats") +
                             " · ${reading.intervals.size}" + if (stress) " / 40+" else " / 20+"
                         if (stress) {
                             reading.stressMetrics()?.let { return it }
@@ -2462,7 +2447,7 @@ class DirectBand(
                         if (cmd == 255) band.send(39, 5, payload)
                         else band.send(40, if (cmd == 5) 6 else cmd, payload, clear = cmd == 5 && state.clear)
                     }
-                    band._progress.value = label("Uploading", "Yükleniyor") + " · ${state.sent * 98 / maxOf(1, state.data.size)}%"
+                    band._progress.value = label("Uploading") + " · ${state.sent * 98 / maxOf(1, state.data.size)}%"
                     if (cmd == 255) break
                 }
             } finally {
@@ -2524,7 +2509,7 @@ class DirectBand(
                 }
                 val remaining = needTransfer ?: 0
                 if (remaining == 0) {
-                    band._progress.value = label("Uploading", "Yükleniyor") + " · 100%"
+                    band._progress.value = label("Uploading") + " · 100%"
                     return
                 }
                 repeat(remaining) {
@@ -2568,10 +2553,10 @@ class DirectBand(
                             band.send(40, if (cmd == 5) 6 else cmd, chunk, clear = cmd == 5 && transfer.clear)
                         }
                         val pct = transfer.sent * 98 / maxOf(1, transfer.data.size)
-                        band._progress.value = label("Uploading", "Yükleniyor") + " · $pct%"
+                        band._progress.value = label("Uploading") + " · $pct%"
                     }
                 }
-                band._progress.value = label("Uploading", "Yükleniyor") + " · 100%"
+                band._progress.value = label("Uploading") + " · 100%"
             } finally {
                 uploading = false
             }

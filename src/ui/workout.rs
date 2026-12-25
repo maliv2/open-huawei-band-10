@@ -31,18 +31,15 @@ impl Series {
     fn append(&self, parent: &gtk::Box, title: &str, metric: Metric, base: i64, last: i32) {
         if self.count == 0 {
             parent.append(&text(&tr_format!(
-                "{title} · No readings during this workout",
-                "{title} · Bu antrenmanda ölçüm kaydı yok"
+                "{0} · No readings during this workout",
+                title
             )));
             return;
         }
         let avg = metric.value(self.sum / self.count as f64);
         let low = metric.value(self.low);
         let high = metric.value(self.high);
-        let summary = tr_format!(
-            "Average {avg} · Min {low} · Max {high}",
-            "Ortalama {avg} · En düşük {low} · En yüksek {high}"
-        );
+        let summary = tr_format!("Average {0} · Min {1} · Max {2}", avg, low, high);
         let values = self
             .minutes
             .iter()
@@ -134,9 +131,9 @@ fn recovery_progress(end: i64, minutes: u16, now: i64) -> (i64, i64) {
 
 fn hours(minutes: i64) -> String {
     match (minutes / 60, minutes % 60) {
-        (0, m) => tr_format!("{m} min", "{m} dk"),
-        (h, 0) => tr_format!("{h} h", "{h} sa"),
-        (h, m) => tr_format!("{h} h {m} min", "{h} sa {m} dk"),
+        (0, m) => tr_format!("{0} min", m),
+        (h, 0) => tr_format!("{0} h", h),
+        (h, m) => tr_format!("{0} h {1} min", h, m),
     }
 }
 
@@ -189,28 +186,25 @@ impl Session {
         let section = card(body);
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 9);
         head.append(&Metric::Pulse.icon(23));
-        let title = text(tr!("Heart rate zones", "Nabız bölgeleri"));
+        let title = text(tr!("Heart rate zones"));
         title.add_css_class("heading");
         title.set_hexpand(true);
         head.append(&title);
         section.append(&head);
         if self.pulse.count == 0 {
-            section.append(&caption(tr!(
-                "Sync Activity to see time in each zone.",
-                "Bölge sürelerini görmek için Aktivite verilerini eşitle."
-            )));
+            section.append(&caption(tr!("Sync Activity to see time in each zone.")));
             return;
         }
-        head.append(&caption(tr!("min:sec", "dk:sn")));
+        head.append(&caption(tr!("min:sec")));
         let z = self.zones;
         let limits = [z.zone1, z.zone2, z.zone3, z.zone4, z.zone5];
         let durations = zone_seconds(&self.pulse, self.start, self.end, limits);
         let labels = [
-            (tr!("Warm-up", "Isınma"), "oxygen"),
-            (tr!("Fat burning", "Yağ Yakma"), "steps"),
-            (tr!("Aerobic", "Aerobik"), "stress"),
-            (tr!("Anaerobic", "Anaerobik"), "calories"),
-            (tr!("Extreme", "Ekstrem"), "pulse"),
+            (tr!("Warm-up"), "oxygen"),
+            (tr!("Fat burning"), "steps"),
+            (tr!("Aerobic"), "stress"),
+            (tr!("Anaerobic"), "calories"),
+            (tr!("Extreme"), "pulse"),
         ];
         let grid = gtk::Grid::builder()
             .column_spacing(12)
@@ -246,10 +240,7 @@ impl Session {
         }
         section.append(&grid);
         let threshold = limits[0];
-        section.append(&caption(&tr_format!(
-            "Estimated from minute averages. Missing readings and rates below {threshold} bpm are excluded.",
-            "Dakikalık ortalamalara göre tahmin edilir. Eksik ölçümler ve {threshold} atım/dk altı hariçtir."
-        )));
+        section.append(&caption(&tr_format!("Estimated from minute averages. Missing readings and rates below {0} bpm are excluded.", threshold)));
     }
 
     fn append_recovery(&self, body: &gtk::Box) {
@@ -257,7 +248,7 @@ impl Session {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 20);
         let info = gtk::Box::new(gtk::Orientation::Vertical, 5);
         info.set_valign(gtk::Align::Center);
-        let title = text(tr!("Recovery", "Toparlanma"));
+        let title = text(tr!("Recovery"));
         title.add_css_class("heading");
         info.append(&title);
         if let Some(minutes) = self.recovery {
@@ -280,18 +271,15 @@ impl Session {
             let update =
                 move |label: &gtk::Label, duration: &gtk::Label, ring: &gtk::DrawingArea| {
                     let (value, left) = recovery_progress(end, minutes, Local::now().timestamp());
-                    label.set_text(&tr_format!("{value}%", "%{value}"));
+                    label.set_text(&tr_format!("{0}%", value));
                     percent.set(value);
                     ring.queue_draw();
                     let remaining = if left == 0 {
-                        tr!("Complete", "Tamamlandı").to_owned()
+                        tr!("Complete").to_owned()
                     } else {
-                        tr_format!("{} left", "{} kaldı", hours(left))
+                        tr_format!("{0} left", hours(left))
                     };
-                    duration.set_text(&tr_format!(
-                        "{remaining} · {total} total",
-                        "{remaining} · Toplam {total}"
-                    ));
+                    duration.set_text(&tr_format!("{0} · {1} total", remaining, total));
                     left > 0
                 };
             if update(&label, &duration, &ring) {
@@ -308,14 +296,10 @@ impl Session {
                     glib::ControlFlow::Break
                 });
             }
-            info.append(&caption(tr!(
-                "Use the estimated rest time to plan your next intense workout. The ring shows time elapsed, not physical readiness.",
-                "Halka, bir sonraki yoğun antrenmana kadar önerilen dinlenme süresinin ne kadarının geçtiğini gösterir."
-            )));
+            info.append(&caption(tr!("Use the estimated rest time to plan your next intense workout. The ring shows time elapsed, not physical readiness.")));
         } else {
             info.append(&caption(tr!(
-                "The band did not report a rest time before your next intense workout.",
-                "Bileklik bu antrenman için önerilen dinlenme süresini bildirmedi."
+                "The band did not report a rest time before your next intense workout."
             )));
         }
         row.append(&info);
@@ -324,7 +308,7 @@ impl Session {
 
     pub(super) fn show(&self, row: &adw::ActionRow, subtitle: &str) {
         let dialog = adw::Dialog::builder()
-            .title(tr!("Workout details", "Antrenman ayrıntıları"))
+            .title(tr!("Workout details"))
             .content_width(680)
             .content_height(740)
             .build();
@@ -366,14 +350,13 @@ impl Session {
         let last = ((self.end.saturating_sub(base).saturating_sub(1) / 60).max(0)) as i32;
         if self.pulse.count + self.oxygen.count > 0 {
             let note = caption(tr!(
-                "Charts show minute averages. Gaps indicate missing readings.",
-                "Grafiklerdeki boşluklar ölçüm yapılmayan dakikaları gösterir."
+                "Charts show minute averages. Gaps indicate missing readings."
             ));
 
             body.append(&note);
         }
         self.pulse
-            .append(&body, tr!("Heart rate", "Nabız"), Metric::Pulse, base, last);
+            .append(&body, tr!("Heart rate"), Metric::Pulse, base, last);
         self.oxygen
             .append(&body, "SpO₂", Metric::Oxygen, base, last);
         toolbar.set_content(Some(&scroll));
@@ -390,10 +373,7 @@ fn append_route(body: &gtk::Box, start: i64, end: i64) {
     glib::spawn_future_local(async move {
         let Ok(Ok(points)) = gio::spawn_blocking(move || crate::route::load(start, end)).await
         else {
-            slot.append(&caption(tr!(
-                "Could not load GPS data.",
-                "GPS verileri yüklenemedi."
-            )));
+            slot.append(&caption(tr!("Could not load GPS data.")));
             slot.set_visible(true);
             return;
         };
@@ -409,9 +389,8 @@ fn append_route(body: &gtk::Box, start: i64, end: i64) {
         }
         let section = card(&slot);
         section.append(&text(&tr_format!(
-            "Phone GPS · {:.2} km",
-            "Telefon GPS · {:.2} km",
-            distance / 1000.
+            "Phone GPS · {0} km",
+            format!("{:.2}", distance / 1000.)
         )));
         let area = gtk::DrawingArea::builder()
             .content_height(185)
@@ -461,8 +440,7 @@ fn append_route(body: &gtk::Box, start: i64, end: i64) {
         });
         section.append(&area);
         section.append(&caption(tr!(
-            "Green start · Red finish · Estimated distance from recorded points only",
-            "Yeşil başlangıç · Kırmızı bitiş · Mesafe kayıtlı noktalardan tahmin edilir"
+            "Green start · Red finish · Estimated distance from recorded points only"
         )));
         slot.set_visible(true);
     });

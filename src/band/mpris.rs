@@ -102,10 +102,8 @@ fn parse(name: &str, properties: &glib::Variant) -> Option<MusicInfo> {
 
 pub(super) fn read(name: &str) -> Result<MusicInfo> {
     let reply = call(name, PROPERTIES, "GetAll", Some(&(PLAYER,).to_variant()))?;
-    let mut info = parse(name, &reply.child_value(0)).context(tr!(
-        "No track information from the player.",
-        "Oynatıcı parça bilgisi vermedi."
-    ))?;
+    let mut info =
+        parse(name, &reply.child_value(0)).context(tr!("No track information from the player."))?;
     if let Some(level) = system_volume() {
         info.volume = level;
     }
@@ -116,7 +114,7 @@ pub(super) fn idle_info() -> MusicInfo {
     MusicInfo {
         player: None,
         artist: String::new(),
-        title: tr!("No media playing", "Oynatılan medya yok").to_owned(),
+        title: tr!("No media playing").to_owned(),
         volume: system_volume().unwrap_or(MUSIC_MAX_VOLUME / 2),
         state: PlaybackState::Stopped,
     }
@@ -130,10 +128,7 @@ pub(super) fn active() -> Result<MusicInfo> {
         .filter(|n| n.starts_with("org.mpris.MediaPlayer2."))
         .filter_map(|name| read(name).ok())
         .max_by_key(|track| track.state as u8)
-        .context(tr!(
-            "Start playback in an MPRIS-compatible player.",
-            "MPRIS destekli bir oynatıcıda müziği başlat."
-        ))
+        .context(tr!("Start playback in an MPRIS-compatible player."))
 }
 
 pub(super) fn control(

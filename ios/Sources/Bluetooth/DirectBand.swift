@@ -79,7 +79,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   }
   func refresh() async {
     guard canSync else {
-      if !confirmed { syncStatus = label("Connect your band first", "Önce bilekliği bağlayın") }
+      if !confirmed { syncStatus = label("Connect your band first") }
       return
     }
     await sync()?.value
@@ -201,7 +201,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     automaticTarget = target
     diagnostic = ""
     busy = true
-    status = label("Searching for Band 10…", "Band 10 aranıyor…")
+    status = label("Searching for Band 10…")
     manager = CBCentralManager(delegate: self, queue: .main)
     deadline(45)
   }
@@ -241,9 +241,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     watchdog?.invalidate()
     watchdog = mainTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
       self?.stop(
-        label(
-          "Timed out. Check Bluetooth and disconnect the previous host.",
-          "Süre doldu. Bluetooth’u kontrol et ve önceki bağlantıyı kapat."))
+        label("Timed out. Check Bluetooth and disconnect the previous host."))
     }
   }
 
@@ -359,7 +357,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       central.scanForPeripherals(withServices: nil)
     case .unknown, .resetting: break
     default:
-      stop(label("Allow Bluetooth and switch it on.", "Bluetooth izni ver ve Bluetooth’u aç."))
+      stop(label("Allow Bluetooth and switch it on."))
     }
   }
 
@@ -373,7 +371,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       !devices.contains(where: { $0.identifier == device.identifier })
     else { return }
     devices.append(device)
-    status = label("Select your band", "Bilekliğini seç")
+    status = label("Select your band")
   }
 
   func centralManager(
@@ -399,7 +397,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       identity = try BandIdentity.read(device.identifier)
       if identity == nil {
         if automaticTarget != nil {
-          stop(label("Select your band", "Bilekliğini seç"))
+          stop(label("Select your band"))
           return
         }
         watchdog?.invalidate()
@@ -413,11 +411,11 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   private func connect() {
     guard let band else { return }
     if (forcePair || identity == nil) && pairingProfile?.0 != band.identifier {
-      stop(label("Enter your profile before pairing.", "Eşleştirmeden önce profilini gir."))
+      stop(label("Enter your profile before pairing."))
       return
     }
     band.delegate = self
-    status = label("Connecting…", "Bağlanıyor…")
+    status = label("Connecting…")
     deadline(35)
     manager?.connect(band, options: [CBConnectPeripheralOptionRequiresANCS: true])
   }
@@ -426,7 +424,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     _ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?
   ) {
     if central === manager {
-      stop(error?.localizedDescription ?? label("Connection failed", "Bağlanamadı"))
+      stop(error?.localizedDescription ?? label("Connection failed"))
     }
   }
 
@@ -442,7 +440,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       reconnects += 1
       connect()
     } else {
-      stop(label("Band disconnected", "Bileklik bağlantısı kesildi"))
+      stop(label("Band disconnected"))
     }
   }
 
@@ -497,12 +495,12 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
 
   private func fail(_ error: Error) {
     switch error {
-    case BandError.keychain: stop(label("Keychain unavailable", "Anahtarlığa erişilemedi"))
+    case BandError.keychain: stop(label("Keychain unavailable"))
     case BandError.unsupported:
-      stop(label("Unsupported Band 10 protocol", "Bileklik protokolü desteklenmiyor"))
+      stop(label("Unsupported Band 10 protocol"))
     default:
       let stage = String(format: "%02X", phase)
-      stop(label("Band session failed", "Bileklik oturumu açılamadı") + " · " + stage)
+      stop(label("Band session failed") + " · " + stage)
     }
   }
 
@@ -604,7 +602,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
             let stage = String(format: "%02X/%02X · 0x000186A4", service, cmd)
             diagnostic = stage
             guard !renewed, reconnect, setup?.steps.first != .agreement else {
-              stop(label("Session rejected", "Oturum reddedildi") + " · " + stage)
+              stop(label("Session rejected") + " · " + stage)
               return
             }
             let mode: BandSetup.Mode =
@@ -635,7 +633,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     notePairing(first ? "01/28 P" : "01/28 S")
     let auth = try HiChain(client: client, secret: secret, first: first)
     exchange = auth
-    if first { status = label("Confirm on the band", "Bileklikte eşleştirmeyi onayla") }
+    if first { status = label("Confirm on the band") }
     try request(0x28, auth.start(), timeout: first ? 90 : 15)
   }
 
@@ -660,10 +658,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
           rePairTarget = p.identifier
           offerRePair = true
           stop(
-            label(
-              "Band rejected the saved key. If the band was reset, pair it again.",
-              "Bileklik kayıtlı anahtarı reddetti. Bileklik sıfırlandıysa yeniden eşleştir."
-            ))
+            label("Band rejected the saved key. If the band was reset, pair it again."))
           return
         }
         try begin(identity.token, first: false)
@@ -707,7 +702,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         pendingMode = .activate
         awaitingBond = true
         watchdog?.invalidate()
-        status = label("Confirm Bluetooth pairing on iPhone", "iPhone’da Bluetooth eşleştirmesini onayla")
+        status = label("Confirm Bluetooth pairing on iPhone")
         notePairing("HiChain ✓")
         // ANCS permission does not indicate completion of the Bluetooth bond.
         bondTimer?.invalidate()
@@ -753,7 +748,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     pendingMode = mode
     clearSession()
     band.delegate = nil
-    status = label("Renewing HiChain…", "HiChain yenileniyor…")
+    status = label("Renewing HiChain…")
     deadline(15)
     manager.cancelPeripheralConnection(band)
   }
@@ -791,8 +786,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       reconnects = 0
       endSetup(
         needsSetup
-          ? label("Complete account-free setup to finish pairing", "Eşleştirmeyi bitirmek için hesapsız kurulumu tamamla")
-          : label("Band confirmed connection status", "Bileklik bağlantı durumunu onayladı"))
+          ? label("Complete account-free setup to finish pairing")
+          : label("Band confirmed connection status"))
       if !needsSetup {
         if gpsRequested && !recording { followBand(true) }
         schedule.connect(at: Date())
@@ -802,7 +797,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     }
     let stage = String(format: "%02X/%02X", service, cmd)
     notePairing(stage)
-    status = label("HiChain connected · Setup", "HiChain bağlı · Kurulum") + " " + stage
+    status = label("HiChain connected · Setup") + " " + stage
     if setup.steps.first == .wear {
       // 01/3E has no response. Give the firmware time before querying wear status.
       let name = band?.name ?? "iPhone"
@@ -819,11 +814,11 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     try send(service, cmd, data)
     setupTimer = mainTimer(withTimeInterval: 8, repeats: false) { [weak self] _ in
       guard let self else { return }
-      self.diagnostic = stage + " · " + label("Timeout", "Zaman aşımı")
+      self.diagnostic = stage + " · " + label("Timeout")
       if self.setup?.skipOptionalRead() == true {
         do { try self.sendNext() } catch { self.fail(error) }
       } else {
-        self.endSetup(label("No setup response", "Kurulum yanıtı gelmedi") + " · " + stage)
+        self.endSetup(label("No setup response") + " · " + stage)
       }
     }
   }
@@ -856,7 +851,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         let code = Wire.integer(f[127]).map { String(format: " · 0x%08X", UInt32($0)) } ?? ""
         diagnostic = String(format: "%02X/%02X", service, cmd) + code
         endSetup(
-          label("Setup not confirmed", "Kurulum onaylanmadı")
+          label("Setup not confirmed")
             + String(format: " · %02X/%02X", service, cmd) + code)
       }
     }
@@ -872,12 +867,12 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         alertTimer?.invalidate()
         locating = false
         if let pendingStop { UserDefaults.standard.removeObject(forKey: pendingStop) }
-        progress = label("Find alert stopped", "Bulma uyarısı durdu")
+        progress = label("Find alert stopped")
       }
     case (1, 8):
       if let result = Wire.integer(f[127]), result != 100000 {
         diagnostic =
-          label("Battery query declined", "Pil sorgusu reddedildi")
+          label("Battery query declined")
           + String(format: " · 01/08 · 0x%08X", UInt32(result))
         return
       }
@@ -921,29 +916,28 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       }
     case (0x18, 3) where closingGPS && Wire.integer(f[127]) == 0x1e465:
       closingGPS = false
-      gps = label("Band GPS session ended", "Bileklik GPS oturumu sona erdi")
+      gps = label("Band GPS session ended")
     case (0x18, 1) where gpsRequested && recording:
       gpsDeadline?.invalidate()
       guard let options = try? Wire.fields(f[0x81] ?? []),
         let bits = options[2]?.first, (options[3]?.first ?? 1) <= 2, bits & 0xdf != 0
       else {
-        gps = label("Unsupported GPS format", "GPS biçimi desteklenmiyor")
+        gps = label("Unsupported GPS format")
         return
       }
       batch = GPSBatch(options: options)
       mask = bits
-      gps = label(
-        "Band requested GPS · Waiting for a fix", "Bileklik GPS istedi · Konum bekleniyor")
+      gps = label("Band requested GPS · Waiting for a fix")
       if let recentFix { location(recentFix) }
     case (0x18, 3) where mask != nil && pendingGPS > 0:
       pendingGPS -= 1
       if Wire.integer(f[127]) == 100000 {
         acknowledged += 1
-        gps = label("GPS packet acknowledged", "GPS paketi onaylandı") + " · \(acknowledged)"
+        gps = label("GPS packet acknowledged") + " · \(acknowledged)"
       } else {
         mask = nil
         pendingGPS = 0
-        gps = label("Band declined GPS", "Bileklik GPS verisini reddetti")
+        gps = label("Band declined GPS")
       }
     case (0x25, 1...3): try media(cmd, f)
     default: break
@@ -951,12 +945,10 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
   }
 
   private func requestGPS() throws {
-    gps = label("Checking band GPS support…", "GPS desteği sorgulanıyor…")
+    gps = label("Checking band GPS support…")
     try send(0x18, 1, [0x81, 0])
     gpsDeadline = mainTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in
-      self?.gps = label(
-        "No GPS parameters from the band. Recording on iPhone.",
-        "Bileklik GPS bilgisi vermedi. Kayıt iPhone’da sürüyor.")
+      self?.gps = label("No GPS parameters from the band. Recording on iPhone.")
     }
   }
 
@@ -970,8 +962,8 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     lastFix = nil
     gps =
       gpsRequested
-      ? label("Start GPS recording", "GPS kaydını başlat")
-      : label("Waiting for a band GPS request", "Bileklikten GPS isteği bekleniyor")
+      ? label("Start GPS recording")
+      : label("Waiting for a band GPS request")
   }
 
   private(set) var deviceCapabilities = Bytes()
@@ -1037,7 +1029,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
 
   func refreshWeather(_ selection: City? = nil, send: Bool) {
     guard weatherReports else {
-      weatherNote = label("Weather reports off", "Hava raporları kapalı")
+      weatherNote = label("Weather reports off")
       return
     }
     pendingWeatherIssue = nil
@@ -1073,7 +1065,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       var locationTime: Date?
       if fixed {
         guard let chosen = SavedWeather.chosen else {
-          self.weatherNote = label("Choose a city.", "Bir şehir seçin.")
+          self.weatherNote = label("Choose a city.")
           notifyFailure(.location)
           return
         }
@@ -1082,9 +1074,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         let locator = WeatherLocation()
         guard let nearby = await locator.resolve() else {
           if !Task.isCancelled {
-            self.weatherNote = label(
-              "Location unavailable. Allow location access or choose a fixed city.",
-              "Konum alınamadı. Konum izni verin veya sabit şehir seçin.")
+            self.weatherNote = label("Location unavailable. Allow location access or choose a fixed city.")
             notifyFailure(.location)
           }
           return
@@ -1092,7 +1082,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         city = nearby
         locationTime = locator.timestamp
         if locator.usedSavedLocation {
-          self.weatherNote = label("Forecast for last known location.", "Son bilinen konum için tahmin.")
+          self.weatherNote = label("Forecast for last known location.")
         }
       }
       guard !Task.isCancelled else { return }
@@ -1110,15 +1100,12 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
         guard self.weatherRequested, let cached = SavedWeather.current, cached.city.matches(city),
           cached.fresh
         else {
-          self.weatherNote = label(
-            "Weather unavailable. Check your connection.",
-            "Hava durumu alınamadı. Bağlantınızı kontrol edin.")
+          self.weatherNote = label("Weather unavailable. Check your connection.")
           notifyFailure(.network)
           return
         }
         item = cached
-        self.weatherNote = label(
-          "Using the last saved forecast.", "Son kaydedilen tahmin kullanılıyor.")
+        self.weatherNote = label("Using the last saved forecast.")
       }
       guard self.weatherRequested, source != nil, self.preferenceID == source else { return }
       while !self.canSync {
@@ -1174,14 +1161,14 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
       let point = Wire.gps(fix, since: start, distance: distance, total: total, mask: mask)
       guard let packet = try batch.add(point) else {
         gps =
-          label("Collecting GPS points", "GPS noktaları toplanıyor")
+          label("Collecting GPS points")
           + " · \(batch.count)/\(batch.limit)"
         return
       }
       try send(0x18, 3, packet)
       pendingGPS += 1
       if acknowledged == 0 {
-        gps = label("GPS sent · awaiting reply", "GPS gönderildi · yanıt bekleniyor")
+        gps = label("GPS sent · awaiting reply")
       }
     } catch { fail(error) }
   }
@@ -1299,7 +1286,7 @@ final class DirectBand: NSObject, ObservableObject, @preconcurrency CBCentralMan
     ensureVolumeSession()
     guard let slider = volumeSlider, slider.isEnabled else {
       volumeWarning = true
-      volumeDiagnostic = label("No active volume slider", "Etkin ses kaydırıcısı bulunamadı")
+      volumeDiagnostic = label("No active volume slider")
       return
     }
     requestedVolume = target
@@ -1430,7 +1417,7 @@ extension DirectBand {
     context = .find
     progress = ""
     guard canLocate else {
-      progress = label("Find not supported", "Bulma desteklenmiyor")
+      progress = label("Find not supported")
       return
     }
     guard !UserDefaults.standard.bool(forKey: pendingStop) else {
@@ -1455,9 +1442,7 @@ extension DirectBand {
     alertTimer?.invalidate()
     guard stopAttempts < 3 else {
       locating = false
-      progress = label(
-        "Stop unconfirmed. Will retry stop on reconnect.",
-        "Durdurma doğrulanmadı. Yeniden bağlanınca durdurma tekrar denenecek.")
+      progress = label("Stop unconfirmed. Will retry stop on reconnect.")
       return
     }
     stopAttempts += 1
@@ -1594,7 +1579,7 @@ enum WeatherAPI {
   static func search(_ name: String) async throws -> [City] {
     try await request(
       Results.self, host: "geocoding-api.open-meteo.com", path: "/v1/search",
-      params: ["name": name, "language": label("en", "tr"), "count": "8"]
+      params: ["name": name, "language": Localization.currentCode, "count": "8"]
     ).results ?? []
   }
   static func marine(_ city: City) async throws -> MarineReport {

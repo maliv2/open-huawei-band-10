@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +66,7 @@ import com.mali.openhuaweiband10.ble.WorkoutLocationAccess
 import com.mali.openhuaweiband10.health.Metric
 import com.mali.openhuaweiband10.health.Sample
 import com.mali.openhuaweiband10.protocol.OperationContext
+import com.mali.openhuaweiband10.storage.AppStrings
 import com.mali.openhuaweiband10.storage.SecureStore
 import com.mali.openhuaweiband10.storage.label
 import com.mali.openhuaweiband10.ui.components.BatteryBadge
@@ -144,7 +146,7 @@ fun TodayScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = label("Today", "Bugün"),
+                        text = label("Today"),
                         fontSize = 34.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -158,7 +160,7 @@ fun TodayScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Rounded.Settings,
-                                contentDescription = label("Settings", "Ayarlar"),
+                                contentDescription = label("Settings"),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(22.dp),
                             )
@@ -187,7 +189,7 @@ fun TodayScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Huawei Band 10", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = IosBlue)
                         Text(
-                            text = if (confirmed) label("Connected", "Bağlı") else label("Band settings", "Bileklik ayarları"),
+                            text = if (confirmed) label("Connected") else label("Band settings"),
                             fontSize = 13.sp,
                             color = IosBlue.copy(alpha = 0.85f),
                         )
@@ -229,7 +231,7 @@ fun TodayScreen(
                     ) {
                         Icon(Icons.Rounded.AccountCircle, contentDescription = null, tint = IosBlue, modifier = Modifier.size(20.dp))
                         Text(
-                            label("Check your profile for calorie estimates", "Kalori hesabı için profilini kontrol et"),
+                            label("Check your profile for calorie estimates"),
                             color = IosBlue,
                             fontSize = 15.sp,
                         )
@@ -252,7 +254,7 @@ fun TodayScreen(
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Text(progress, modifier = Modifier.weight(1f), fontSize = 14.sp)
                                 TextButton(onClick = { band.interrupt() }) {
-                                    Text(label("Stop", "Durdur"), color = IosRed)
+                                    Text(label("Stop"), color = IosRed)
                                 }
                             } else {
                                 Text(progress, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
@@ -264,14 +266,14 @@ fun TodayScreen(
 
             if (archiveError) {
                 item {
-                    Text(label("Archive unavailable", "Arşiv açılamadı"), color = IosRed, fontSize = 14.sp)
+                    Text(label("Archive unavailable"), color = IosRed, fontSize = 14.sp)
                 }
             }
 
             if (todayRows.isEmpty()) {
                 item {
                     Text(
-                        label("Connect your band and sync to see today’s readings.", "Bugünün ölçümleri için bilekliği bağlayıp eşitle."),
+                        label("Connect your band and sync to see today’s readings."),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 14.sp,
                     )
@@ -291,7 +293,7 @@ fun TodayScreen(
                                 val previous = if (kind.subset(todayRows).isEmpty()) latest else null
                                 val valueText = previous?.let { kind.display(it.value) } ?: kind.summary(todayRows)
                                 val timeText = when {
-                                    previous != null -> label("Last", "Son") + " · " + formatDateTimeShort(previous.start)
+                                    previous != null -> label("Last") + " · " + formatDateTimeShort(previous.start)
                                     latest != null -> formatTimeHHmm(latest.start)
                                     else -> ""
                                 }
@@ -402,7 +404,7 @@ fun TodayScreen(
                 val steps = todayRows.filter { it.kind == Metric.STEPS }.sumOf { it.value }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        label("Step goal", "Adım hedefi") + " · $steps / $goal",
+                        label("Step goal") + " · $steps / $goal",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -425,10 +427,7 @@ fun TodayScreen(
                     SleepStagesSection(rows = sleepRows, summaries = todayRows, showHeader = true)
                     if (sleepRows.isEmpty()) {
                         Text(
-                            label(
-                                "No recognized sleep stages. Sync your band for the nightly report.",
-                                "Tanınan uyku evresi yok. Gece raporu için bilekliği eşitle."
-                            ),
+                            label("No recognized sleep stages. Sync your band for the nightly report."),
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -494,9 +493,9 @@ private fun SettingsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label("Settings", "Ayarlar"), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(label("Settings"), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 TextButton(onClick = onDismiss) {
-                    Text(label("Done", "Bitti"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(label("Done"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -507,9 +506,18 @@ private fun SettingsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(label("Language", "Dil"), fontSize = 15.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("system" to label("System", "Sistem"), "tr" to "TR", "en" to "EN").forEach { (k, t) ->
+                    Text(label("Language"), fontSize = 15.sp)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val langOptions = buildList {
+                            add("system" to label("System"))
+                            AppStrings.availableLanguages().forEach { info ->
+                                add(info.code to info.name)
+                            }
+                        }
+                        langOptions.forEach { (k, t) ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (lang == k) IosBlue else MaterialTheme.colorScheme.surfaceVariant,
@@ -532,9 +540,9 @@ private fun SettingsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(label("Theme", "Tema"), fontSize = 15.sp)
+                    Text(label("Theme"), fontSize = 15.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("system" to label("System", "Sistem"), "light" to label("Light", "Açık"), "dark" to label("Dark", "Koyu")).forEach { (k, t) ->
+                        listOf("system" to label("System"), "light" to label("theme.Light"), "dark" to label("Dark")).forEach { (k, t) ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (theme == k) IosBlue else MaterialTheme.colorScheme.surfaceVariant,
@@ -557,7 +565,7 @@ private fun SettingsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(label("Step goal", "Adım hedefi") + " · $goal", fontSize = 15.sp)
+                    Text(label("Step goal") + " · $goal", fontSize = 15.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { onGoalChange((goal - 500).coerceAtLeast(500)) }) {
                             Icon(Icons.Rounded.Remove, contentDescription = null)
@@ -572,18 +580,18 @@ private fun SettingsSheet(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(label("Automatic sync", "Otomatik eşitleme"), fontSize = 15.sp)
-                    Text(label("Every 15 min", "15 dakikada bir"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                    Text(label("Automatic sync"), fontSize = 15.sp)
+                    Text(label("Every 15 min"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                 }
             }
 
-            SectionHeader(label("Workout recording", "Antrenman kaydı"))
+            SectionHeader(label("Workout recording"))
             GroupedCard {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(label("Location access", "Konum izni"), fontSize = 15.sp)
+                    Text(label("Location access"), fontSize = 15.sp)
                     Text(locAccess.title, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                 }
                 if (locAccess != WorkoutLocationAccess.ALWAYS) {
@@ -599,9 +607,9 @@ private fun SettingsSheet(
                     ) {
                         Text(
                             if (locAccess == WorkoutLocationAccess.WHEN_IN_USE) {
-                                label("Allow background location (Always)", "Arka plan konum izni ver (Her zaman)")
+                                label("Allow background location (Always)")
                             } else {
-                                label("Allow precise location", "Tam konum izni ver")
+                                label("Allow precise location")
                             }
                         )
                     }
@@ -616,7 +624,7 @@ private fun SettingsSheet(
                         },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     ) {
-                        Text(label("Open Android app settings", "Android uygulama ayarlarını aç"))
+                        Text(label("Open Android app settings"))
                     }
                 }
                 if (routeError.isNotEmpty()) {
@@ -629,7 +637,7 @@ private fun SettingsSheet(
                         enabled = !routeRunning,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     ) {
-                        Text(label("Delete recorded routes", "Kayıtlı rotaları sil"), color = IosRed)
+                        Text(label("Delete recorded routes"), color = IosRed)
                     }
                 }
             }
@@ -639,14 +647,14 @@ private fun SettingsSheet(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(label("Delete all GPS points?", "Tüm GPS noktaları silinsin mi?")) },
+            title = { Text(label("Delete all GPS points?")) },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; recorder.clear() }) {
-                    Text(label("Delete", "Sil"), color = IosRed)
+                    Text(label("Delete"), color = IosRed)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(label("Cancel", "Vazgeç")) }
+                TextButton(onClick = { confirmDelete = false }) { Text(label("Cancel")) }
             },
         )
     }

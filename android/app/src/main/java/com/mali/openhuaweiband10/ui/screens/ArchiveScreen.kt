@@ -112,9 +112,9 @@ fun ArchiveScreen(
                     context.contentResolver.openOutputStream(uri)?.use { it.write(data) }
                         ?: throw IllegalStateException("Cannot write")
                 }
-                if (message.isEmpty()) message = label("Exported", "Dışa aktarıldı")
+                if (message.isEmpty()) message = label("Exported")
             } catch (_: Throwable) {
-                message = label("Export failed", "Dışa aktarılamadı")
+                message = label("Export failed")
             } finally {
                 busy = false
             }
@@ -151,10 +151,10 @@ fun ArchiveScreen(
                 } else {
                     val decoded = withContext(Dispatchers.Default) { type.decode(bytes) }
                     archive.merge(decoded, overwrite = false)
-                    message = label("Records read", "Okunan kayıt") + " · ${decoded.size}"
+                    message = label("Records read") + " · ${decoded.size}"
                 }
             } catch (_: Throwable) {
-                message = label("Check the file or password", "Dosyayı veya şifreyi kontrol et")
+                message = label("Check the file or password")
             } finally {
                 busy = false
             }
@@ -170,7 +170,7 @@ fun ArchiveScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Text(label("Archive", "Arşiv"), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text(label("Archive"), fontSize = 34.sp, fontWeight = FontWeight.Bold)
         }
 
         if (busy || message.isNotEmpty()) {
@@ -190,7 +190,7 @@ fun ArchiveScreen(
 
         // Export for AI section
         item {
-            SectionHeader(label("Export for AI", "Yapay zeka için dışa aktar"))
+            SectionHeader(label("Export for AI"))
             GroupedCard {
                 Box {
                     Row(
@@ -201,7 +201,7 @@ fun ArchiveScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label("Date range", "Tarih aralığı"), fontSize = 16.sp)
+                        Text(label("Date range"), fontSize = 16.sp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(aiRange.title(isTurkish), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                             Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -229,8 +229,8 @@ fun ArchiveScreen(
                                     AIHealthExport.build(displayRows, aiRange, ctx, turkish = isTurkish)
                                 }
                                 pendingExportBytes = report.data
-                                message = label("AI report", "Yapay zeka raporu") +
-                                    " · ${formatSize(report.bytes)} · ${report.days} " + label("days", "gün")
+                                message = label("AI report") +
+                                    " · ${formatSize(report.bytes)} · ${report.days} " + label("days")
                                 busy = false
                                 exportLauncher.launch(aiRange.filename())
                             }
@@ -241,7 +241,7 @@ fun ArchiveScreen(
                     val tint = if (displayRows.isNotEmpty()) IosBlue else IosBlue.copy(alpha = 0.4f)
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text(label("Export .md for AI", "Yapay zeka için .md dışa aktar"), color = tint, fontSize = 16.sp)
+                    Text(label("Export .md for AI"), color = tint, fontSize = 16.sp)
                 }
                 IosDivider()
                 Row(
@@ -259,10 +259,10 @@ fun ArchiveScreen(
                                     cm.setPrimaryClip(ClipData.newPlainText("AI Health Report", report.markdown))
                                 }.isSuccess
                                 message = if (copied) {
-                                    label("Copied", "Kopyalandı") +
-                                        " · ${formatSize(report.bytes)} · ${report.days} " + label("days", "gün")
+                                    label("Copied") +
+                                        " · ${formatSize(report.bytes)} · ${report.days} " + label("days")
                                 } else {
-                                    label("Report too large for clipboard. Export as .md instead.", "Rapor pano için çok büyük. .md olarak dışa aktar.")
+                                    label("Report too large for clipboard. Export as .md instead.")
                                 }
                                 busy = false
                             }
@@ -273,20 +273,17 @@ fun ArchiveScreen(
                     val tint = if (displayRows.isNotEmpty()) IosBlue else IosBlue.copy(alpha = 0.4f)
                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text(label("Copy for AI", "Yapay zeka için kopyala"), color = tint, fontSize = 16.sp)
+                    Text(label("Copy for AI"), color = tint, fontSize = 16.sp)
                 }
             }
             SectionFooter(
-                label(
-                    "Compact Markdown (< 1 MB) with a built-in prompt in the app language. Upload it directly to ChatGPT, Claude, or Gemini. Unencrypted.",
-                    "Uygulama dilinde hazır prompt içeren kompakt Markdown (< 1 MB). Doğrudan ChatGPT, Claude veya Gemini’ye yükleyebilirsin. Şifresizdir."
-                )
+                label("Compact Markdown (< 1 MB) with a built-in prompt in the app language. Upload it directly to ChatGPT, Claude, or Gemini. Unencrypted.")
             )
         }
 
         // Import section
         item {
-            SectionHeader(label("Import", "İçe aktar"))
+            SectionHeader(label("Import"))
             GroupedCard {
                 val pending = pendingEncrypted
                 if (pending != null) {
@@ -294,7 +291,7 @@ fun ArchiveScreen(
                         OutlinedTextField(
                             value = unlockPassword,
                             onValueChange = { unlockPassword = it },
-                            label = { Text(label("File password", "Dosya şifresi")) },
+                            label = { Text(label("File password")) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -313,17 +310,17 @@ fun ArchiveScreen(
                                             }
                                             archive.merge(decoded, overwrite = false)
                                             pendingEncrypted = null
-                                            message = label("Records read", "Okunan kayıt") + " · ${decoded.size}"
+                                            message = label("Records read") + " · ${decoded.size}"
                                         } catch (_: Throwable) {
-                                            message = label("Check the file or password", "Dosyayı veya şifreyi kontrol et")
+                                            message = label("Check the file or password")
                                         } finally {
                                             busy = false
                                         }
                                     }
                                 }
-                            ) { Text(label("Unlock and import", "Şifreyi çöz ve içe aktar")) }
+                            ) { Text(label("Unlock and import")) }
                             TextButton(onClick = { pendingEncrypted = null; unlockPassword = ""; message = "" }) {
-                                Text(label("Cancel", "Vazgeç"), color = IosRed)
+                                Text(label("Cancel"), color = IosRed)
                             }
                         }
                     }
@@ -340,7 +337,7 @@ fun ArchiveScreen(
                     ) {
                         Icon(Icons.Rounded.FileDownload, contentDescription = null, tint = IosBlue, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(label("Choose JSON or CSV", "JSON veya CSV seç"), color = IosBlue, fontSize = 16.sp)
+                        Text(label("Choose JSON or CSV"), color = IosBlue, fontSize = 16.sp)
                     }
                 }
             }
@@ -348,7 +345,7 @@ fun ArchiveScreen(
 
         // Export section
         item {
-            SectionHeader(label("Export", "Dışa aktar"))
+            SectionHeader(label("Export"))
             GroupedCard {
                 // Segmented JSON / CSV picker
                 Row(
@@ -382,7 +379,7 @@ fun ArchiveScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label("Protect with password", "Şifreyle koru"), fontSize = 16.sp)
+                    Text(label("Protect with password"), fontSize = 16.sp)
                     IosSwitch(
                         checked = encrypt,
                         onCheckedChange = { encrypt = it; password = ""; confirmation = "" },
@@ -394,7 +391,7 @@ fun ArchiveScreen(
                         OutlinedTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text(label("Password", "Şifre")) },
+                            label = { Text(label("Password")) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -402,13 +399,13 @@ fun ArchiveScreen(
                         OutlinedTextField(
                             value = confirmation,
                             onValueChange = { confirmation = it },
-                            label = { Text(label("Confirm password", "Şifreyi doğrula")) },
+                            label = { Text(label("Confirm password")) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (confirmation.isNotEmpty() && password != confirmation) {
-                            Text(label("Passwords do not match", "Şifreler eşleşmiyor"), color = IosRed, fontSize = 13.sp)
+                            Text(label("Passwords do not match"), color = IosRed, fontSize = 13.sp)
                         }
                     }
                 }
@@ -431,7 +428,7 @@ fun ArchiveScreen(
                                     busy = false
                                     exportLauncher.launch(filename)
                                 } catch (_: Throwable) {
-                                    message = label("Export failed", "Dışa aktarılamadı")
+                                    message = label("Export failed")
                                     busy = false
                                 }
                             }
@@ -442,19 +439,19 @@ fun ArchiveScreen(
                     val tint = if (canExport) IosBlue else IosBlue.copy(alpha = 0.4f)
                     Icon(Icons.Rounded.FileUpload, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text(label("Export", "Dışa aktar"), color = tint, fontSize = 16.sp)
+                    Text(label("Export"), color = tint, fontSize = 16.sp)
                 }
             }
             SectionFooter(
-                if (encrypt) label("Keep your password safe. It cannot be recovered.", "Şifreni sakla. Unutursan kurtarılamaz.")
-                else label("The file contains unencrypted health data.", "Dosya şifresiz sağlık verisi içerir.")
+                if (encrypt) label("Keep your password safe. It cannot be recovered.")
+                else label("The file contains unencrypted health data.")
             )
         }
 
         item {
             GroupedCard {
                 Text(
-                    label("Maximum file size for imports and exports is 128 MiB.", "İçe ve dışa aktarmada dosya boyutu en fazla 128 MiB olabilir."),
+                    label("Maximum file size for imports and exports is 128 MiB."),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),

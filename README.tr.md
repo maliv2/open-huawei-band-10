@@ -1,6 +1,8 @@
 # Open Huawei Band 10
 
-[English](README.md) · **Türkçe** · [Son sürümü indir](https://github.com/maliv2/open-huawei-band-10/releases/latest)
+[English](README.md) · **Türkçe** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [العربية](README.ar.md)
+
+[Son sürümü indir](https://github.com/maliv2/open-huawei-band-10/releases/latest)
 
 Huawei Band 10’u Bluetooth ile **Linux bilgisayarına, iPhone’una veya Android telefonuna** bağla. Üç uygulama da tek başına çalışır, geçmişini cihazında saklar ve Huawei hesabı gerektirmez. Telefonunla birlikte Linux kullanıyorsan Wi-Fi üzerinden eşitleyebilirsin.
 
@@ -20,9 +22,10 @@ Yeni eşleştirmede profil bilgilerini gir ve bileklikteki isteği onayla. Bilek
 - Adım, mesafe, kalori, uyku evreleri ve antrenmanlarını incele. Nabız, kandaki oksijen ve stres düzeyindeki değişimleri takip et.
 - Nabız veya stres ölçümü başlat, alarm ve hedeflerini ayarla, uyumlu kadranları yükle.
 - Hava tahminini, ay evrelerini ve kıyılarda gelgit bilgilerini bilekliğe gönder; bildirimleri al ve müziği bileğinden yönet. Kullanılabilen özellikler izinlere ve bileklik yazılımına bağlıdır.
+- Linux, iPhone ve Android için ortak [`locales/`](locales/README.tr.md) klasörüyle gelen **12 dahili dil** (English, Türkçe, Deutsch, Español, Français, Italiano, Português, Русский, 中文, 日本語, 한국어, العربية) arasında geçiş yap — isteyen herkes tek bir JSON dosyası ekleyerek üç platforma birden yeni dil desteği kazandırabilir.
 
 <p align="center">
-  <img src="docs/today-tr.png" width="520" alt="Linux’ta günlük aktivite toplamları ve uyku evreleriyle Bugün ekranı">
+  <img src="docs/images/today-tr.png" width="520" alt="Linux’ta günlük aktivite toplamları ve uyku evreleriyle Bugün ekranı">
   <br><em>Örnek verilerle Huawei Band Linux</em>
 </p>
 
@@ -45,9 +48,9 @@ Yeni eşleştirmede profil bilgilerini gir ve bileklikteki isteği onayla. Bilek
 *\*Belgeler ve Veriler boyutu kullanım geçmişine ve önbelleğe göre değişir; yukarıdaki ~149 kat kıyaslaması yalnızca temel uygulama boyutuna (701,3 MB vs 4,7 MB) dayanır.*
 
 <p align="center">
-  <img src="docs/storage-huawei-health.jpg" width="240" alt="HUAWEI Health: Europe iOS depolama ekranı: 701,3 MB uygulama ve 217,5 MB veri">
-  <img src="docs/storage-open-band-before.jpg" width="240" alt="Optimizasyon öncesi Open Band 10 iOS depolama ekranı: 4,7 MB uygulama ve 2,6 MB veri">
-  <img src="docs/storage-open-band-after.jpg" width="240" alt="Optimizasyon sonrası Open Band 10 iOS depolama ekranı: 4,7 MB uygulama ve 1,4 MB veri">
+  <img src="docs/images/storage-huawei-health.jpg" width="240" alt="HUAWEI Health: Europe iOS depolama ekranı: 701,3 MB uygulama ve 217,5 MB veri">
+  <img src="docs/images/storage-open-band-before.jpg" width="240" alt="Optimizasyon öncesi Open Band 10 iOS depolama ekranı: 4,7 MB uygulama ve 2,6 MB veri">
+  <img src="docs/images/storage-open-band-after.jpg" width="240" alt="Optimizasyon sonrası Open Band 10 iOS depolama ekranı: 4,7 MB uygulama ve 1,4 MB veri">
   <br><em>Sol: HUAWEI Health (701,3 MB uygulama) · Orta: Open Band 10 öncesi (4,7 MB uygulama, 2,6 MB veri) · Sağ: Open Band 10 optimize (4,7 MB uygulama, 1,4 MB veri)</em>
 </p>
 
@@ -57,6 +60,6 @@ Bileklik iPhone veya Android telefonuna bağlı kalsın. İki cihaz da güvendi�
 
 Şifreli bağlantı, iki cihazdaki yakın tarihli eksik kayıtları tamamlar ve kayıtlı GPS rotalarını Linux’a kopyalar. Masaüstünden ölçüm başlatmak için telefon uygulamasını açık tut. Linux, geçmişi ve rotaları yerel veritabanlarında şifresiz saklar.
 
-[Gizlilik ve güvenlik](SECURITY.md) · [Yol haritası](ROADMAP.tr.md) · [Katkılar](NOTICE) · [AGPL-3.0-or-later](LICENSE)
+[Çeviriler (`locales/`)](locales/README.tr.md) · [Gizlilik ve güvenlik](SECURITY.md) · [Katkılar](NOTICE) · [AGPL-3.0-or-later](LICENSE)
 
 Bu bağımsız projenin Huawei ile resmî bir bağlantısı yoktur.

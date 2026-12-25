@@ -106,14 +106,14 @@ pub enum Condition {
 impl Condition {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Clear => tr!("Clear", "Açık"),
-            Self::PartlyCloudy => tr!("Partly cloudy", "Parçalı bulutlu"),
-            Self::Cloudy => tr!("Cloudy", "Bulutlu"),
-            Self::Rain => tr!("Rain", "Yağmurlu"),
-            Self::Thunderstorm => tr!("Thunderstorms", "Gök gürültülü sağanak"),
-            Self::Snow => tr!("Snow", "Karlı"),
-            Self::Fog => tr!("Fog", "Sisli"),
-            Self::Unknown => tr!("Unknown conditions", "Koşul bilinmiyor"),
+            Self::Clear => tr!("Clear"),
+            Self::PartlyCloudy => tr!("Partly cloudy"),
+            Self::Cloudy => tr!("Cloudy"),
+            Self::Rain => tr!("Rain"),
+            Self::Thunderstorm => tr!("Thunderstorms"),
+            Self::Snow => tr!("Snow"),
+            Self::Fog => tr!("Fog"),
+            Self::Unknown => tr!("Unknown conditions"),
         }
     }
 
@@ -228,15 +228,11 @@ impl WeatherConfig {
     pub fn load(directory: &Path) -> Result<Self> {
         let path = directory.join("weather-open-meteo.json");
         match fs::read(path) {
-            Ok(data) => serde_json::from_slice(&data).context(tr!(
-                "Could not read weather settings.",
-                "Hava durumu ayarı okunamadı."
-            )),
+            Ok(data) => {
+                serde_json::from_slice(&data).context(tr!("Could not read weather settings."))
+            }
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(err) => Err(err).context(tr!(
-                "Could not open weather settings.",
-                "Hava durumu ayarı açılamadı."
-            )),
+            Err(err) => Err(err).context(tr!("Could not open weather settings.")),
         }
     }
 
@@ -259,17 +255,14 @@ pub fn search(query: &str) -> Result<Vec<Location>> {
     let query = query.trim();
     ensure!(
         query.chars().count() >= 2,
-        tr!(
-            "Enter at least two characters of the city name.",
-            "Şehir adından en az iki karakter gir."
-        )
+        tr!("Enter at least two characters of the city name.")
     );
     let locations: Locations = get_json(
         GEOCODING_URL,
         &[
             ("name", query),
             ("count", "8"),
-            ("language", tr!("en", "tr")),
+            ("language", crate::i18n::current_code()),
         ],
     )?;
     Ok(locations.results)
@@ -326,21 +319,16 @@ struct Daily {
 
 impl Forecast {
     fn observation(self, location: &Location) -> Result<Observation> {
-        let offset = FixedOffset::east_opt(self.utc_offset_seconds).context(tr!(
-            "Invalid weather time zone.",
-            "Hava durumu saat dilimi geçersiz."
-        ))?;
+        let offset = FixedOffset::east_opt(self.utc_offset_seconds)
+            .context(tr!("Invalid weather time zone."))?;
         let observed_at = DateTime::from_timestamp(self.current.time, 0)
-            .context(tr!(
-                "Invalid weather observation time.",
-                "Hava durumu gözlem zamanı geçersiz."
-            ))?
+            .context(tr!("Invalid weather observation time."))?
             .with_timezone(&offset);
         let celsius = |value: f64| {
             let rounded = value.round();
             ensure!(
                 rounded.is_finite() && (-128.0..=127.0).contains(&rounded),
-                tr!("Invalid temperature.", "Hava durumu sıcaklığı geçersiz.")
+                tr!("Invalid temperature.")
             );
             Ok(rounded as i8)
         };
@@ -434,10 +422,9 @@ impl Forecast {
                 && low <= high
             {
                 // Huawei Health anchors all eight daily forecast rows to 07:00 local time.
-                let timestamp = day_start.checked_add(7 * 3600).context(tr!(
-                    "Invalid forecast time.",
-                    "Hava durumu tahmin zamanı geçersiz."
-                ))?;
+                let timestamp = day_start
+                    .checked_add(7 * 3600)
+                    .context(tr!("Invalid forecast time."))?;
                 let sunrise = self
                     .daily
                     .sunrise
@@ -734,25 +721,18 @@ fn get_json<T: serde::de::DeserializeOwned>(url: &str, params: &[(&str, &str)]) 
             .arg("--data-urlencode")
             .arg(format!("{key}={value}"));
     }
-    let response = request.output().context(tr!(
-        "Could not start curl to contact Open-Meteo.",
-        "Open-Meteo bağlantısı için curl bulunamadı veya çalıştırılamadı."
-    ))?;
+    let response = request
+        .output()
+        .context(tr!("Could not start curl to contact Open-Meteo."))?;
     ensure!(
         response.status.success(),
-        tr!("Open-Meteo did not respond.", "Open-Meteo yanıt vermedi.")
+        tr!("Open-Meteo did not respond.")
     );
     ensure!(
         response.stdout.len() <= MAX_RESPONSE,
-        tr!(
-            "Open-Meteo response too large.",
-            "Open-Meteo yanıtı çok büyük."
-        )
+        tr!("Open-Meteo response too large.")
     );
-    serde_json::from_slice(&response.stdout).context(tr!(
-        "Could not read the Open-Meteo response.",
-        "Open-Meteo yanıtı okunamadı."
-    ))
+    serde_json::from_slice(&response.stdout).context(tr!("Could not read the Open-Meteo response."))
 }
 
 pub fn for_sync(
@@ -775,12 +755,10 @@ pub fn for_sync(
     match forecast(location) {
         Ok(observation) => {
             config.last = Some(observation.clone());
-            let warning = config.save(directory).err().map(|err| {
-                tr_format!(
-                    "Could not cache weather. {err:#}",
-                    "Hava durumu önbelleğe yazılamadı. {err:#}"
-                )
-            });
+            let warning = config
+                .save(directory)
+                .err()
+                .map(|err| tr_format!("Could not cache weather. {0}", format!("{:#}", err)));
             Ok((Some(observation), warning))
         }
         Err(err) => {
@@ -799,14 +777,11 @@ pub fn for_sync(
                 });
             let warning = if cached.is_some() {
                 tr_format!(
-                    "Weather refresh failed. Using cached data. {err:#}",
-                    "Hava durumu güncellenemedi. Son veri kullanıldı. {err:#}"
+                    "Weather refresh failed. Using cached data. {0}",
+                    format!("{:#}", err)
                 )
             } else {
-                tr_format!(
-                    "Weather refresh failed. {err:#}",
-                    "Hava durumu güncellenemedi. {err:#}"
-                )
+                tr_format!("Weather refresh failed. {0}", format!("{:#}", err))
             };
             Ok((cached, Some(warning)))
         }
@@ -819,48 +794,28 @@ pub fn load(path: &Path) -> Result<Option<Observation>> {
         Ok(metadata) => metadata,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(err) => {
-            return Err(err).context(tr!(
-                "Could not open weather file.",
-                "Hava durumu dosyası açılamadı."
-            ));
+            return Err(err).context(tr!("Could not open weather file."));
         }
     };
-    ensure!(
-        metadata.is_file(),
-        tr!(
-            "Weather source must be a file.",
-            "Hava durumu kaynağı bir dosya olmalı."
-        )
-    );
-    let file = fs::File::open(path).context(tr!(
-        "Could not open weather file.",
-        "Hava durumu dosyası açılamadı."
-    ))?;
+    ensure!(metadata.is_file(), tr!("Weather source must be a file."));
+    let file = fs::File::open(path).context(tr!("Could not open weather file."))?;
     let mut data = Vec::new();
     file.take(MAX_FILE_SIZE + 1).read_to_end(&mut data)?;
     ensure!(
         data.len() as u64 <= MAX_FILE_SIZE,
-        tr!("Weather file too large.", "Hava durumu dosyası çok büyük.")
+        tr!("Weather file too large.")
     );
-    let mut weather: Observation = serde_json::from_slice(&data).context(tr!(
-        "Invalid weather JSON.",
-        "Hava durumu dosyasının JSON biçimi geçersiz."
-    ))?;
+    let mut weather: Observation =
+        serde_json::from_slice(&data).context(tr!("Invalid weather JSON."))?;
     weather.location = weather.location.trim().to_owned();
     ensure!(
         !weather.location.is_empty() && weather.location.len() <= 127,
-        tr!(
-            "Weather location must be 1 to 127 bytes.",
-            "Hava durumu konum adı 1 ile 127 bayt arasında olmalı."
-        )
+        tr!("Weather location must be 1 to 127 bytes.")
     );
     ensure!(
         matches!((weather.low_c, weather.high_c), (None, None))
             || matches!((weather.low_c, weather.high_c), (Some(low), Some(high)) if low <= high),
-        tr!(
-            "Provide both minimum and maximum temperatures in ascending order.",
-            "En düşük ve en yüksek sıcaklığı birlikte ve doğru sırayla gir."
-        )
+        tr!("Provide both minimum and maximum temperatures in ascending order.")
     );
     Ok(Some(weather))
 }

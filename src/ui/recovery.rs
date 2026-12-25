@@ -36,10 +36,7 @@ fn zone_key(b: &Band) -> String {
 fn capture(db: &Connection, b: &Band, features: &band::DeviceFeatures) -> Result<Snapshot> {
     ensure!(
         features.alarms_read,
-        tr!(
-            "Could not read alarms. Retry before resetting.",
-            "Alarmlar okunamadı. Sıfırlamadan önce yeniden dene."
-        )
+        tr!("Could not read alarms. Retry before resetting.")
     );
     let mut values = BTreeMap::new();
     let mut copy = |name: &str, key: String| -> Result<()> {
@@ -82,10 +79,7 @@ pub(super) fn local_key(create: bool) -> Result<Key> {
     }
     ensure!(
         create,
-        tr!(
-            "Backup key unavailable. Unlock this computer's keyring.",
-            "Yedek anahtarı yok. Bu bilgisayarın anahtarlığını aç."
-        )
+        tr!("Backup key unavailable. Unlock this computer's keyring.")
     );
     let dir = archive_path()?.parent().unwrap().to_owned();
     for entry in std::fs::read_dir(dir)? {
@@ -93,30 +87,22 @@ pub(super) fn local_key(create: bool) -> Result<Key> {
         let name = name.to_string_lossy();
         ensure!(
             !(name.starts_with("Band-") && name.ends_with(".bandvault")),
-            tr!(
-                "Unlock the original backup keyring first.",
-                "Önce yedek anahtarının bulunduğu anahtarlığı aç."
-            )
+            tr!("Unlock the original backup keyring first.")
         );
     }
     let key = Zeroizing::new(hex::encode(crate::hichain::random::<32>()?));
     secrets::store(PURPOSE, &key)?;
     ensure!(
         secrets::lookup(PURPOSE)?.as_ref() == Some(&key),
-        tr!(
-            "Could not verify backup key.",
-            "Yedek anahtarı doğrulanamadı."
-        )
+        tr!("Could not verify backup key.")
     );
     Ok(key)
 }
 
 fn load(path: &Path, key: &str) -> Result<Snapshot> {
     let db = archive::open_backup(path, key)?;
-    let data = archive::preference(&db, "band.settings.v1")?.context(tr!(
-        "No band settings in this backup.",
-        "Yedekte bileklik ayarları yok."
-    ))?;
+    let data = archive::preference(&db, "band.settings.v1")?
+        .context(tr!("No band settings in this backup."))?;
     Ok(serde_json::from_str(&data)?)
 }
 
@@ -138,7 +124,7 @@ async fn save(b: Band) -> Result<(PathBuf, Snapshot, usize)> {
     archive::backup_with_settings(&db, &dest, &key, Some(&serde_json::to_string(&snapshot)?))?;
     ensure!(
         load(&dest, &key)? == snapshot,
-        tr!("Settings verification failed.", "Ayarlar doğrulanamadı.")
+        tr!("Settings verification failed.")
     );
     Ok((dest, snapshot, report.warnings.len()))
 }
@@ -191,9 +177,9 @@ async fn restore(b: Band, path: PathBuf, keep_profile: bool) -> Result<String> {
         let locale = band::DEVICE_LANGUAGES
             .iter()
             .find(|(_, l)| *l == locale)
-            .context(tr!("Unknown language.", "Bilinmeyen dil."))?;
+            .context(tr!("Unknown language."))?;
         if report.record(
-            tr!("Language", "Dil"),
+            tr!("Language"),
             s.language
                 && band::set_language(b.clone(), locale.1, imperial)
                     .await
@@ -204,7 +190,7 @@ async fn restore(b: Band, path: PathBuf, keep_profile: bool) -> Result<String> {
     }
     if let Some(w) = get("wrist")
         && report.record(
-            tr!("Wrist", "Bilek"),
+            tr!("Wrist"),
             s.wear_location
                 && matches!(w, "left" | "right")
                 && band::set_display_choice(
@@ -222,10 +208,10 @@ async fn restore(b: Band, path: PathBuf, keep_profile: bool) -> Result<String> {
             "dmy" => band::DateOrder::DayFirst,
             "mdy" => band::DateOrder::MonthFirst,
             "ymd" => band::DateOrder::YearFirst,
-            _ => anyhow::bail!(tr!("Invalid date format.", "Geçersiz tarih biçimi.")),
+            _ => anyhow::bail!(tr!("Invalid date format.")),
         };
         if report.record(
-            tr!("Date and time", "Tarih ve saat"),
+            tr!("Date and time"),
             s.date_format
                 && matches!(time, "12h" | "24h")
                 && band::set_display_choice(
@@ -268,7 +254,7 @@ async fn restore(b: Band, path: PathBuf, keep_profile: bool) -> Result<String> {
         };
         let age = Local::now().date_naive().years_since(profile.birth);
         if report.record(
-            tr!("Profile", "Profil"),
+            tr!("Profile"),
             s.user_profile
                 && matches!(age, Some(5..=120))
                 && (100..=230).contains(&profile.height_cm)
@@ -284,7 +270,7 @@ async fn restore(b: Band, path: PathBuf, keep_profile: bool) -> Result<String> {
     }
     if let Some(goal) = goal
         && report.record(
-            tr!("Step goal", "Adım hedefi"),
+            tr!("Step goal"),
             s.step_goal
                 && (1000..=50000).contains(&goal)
                 && band::send_profile(b.clone(), profile, false, true)
@@ -296,7 +282,7 @@ async fn restore(b: Band, path: PathBuf, keep_profile: bool) -> Result<String> {
     }
     if let Some(zones) = get("zones")
         && report.record(
-            tr!("Heart rate zones", "Nabız bölgeleri"),
+            tr!("Heart rate zones"),
             s.hr_zones
                 && band::send_heart_rate_zones(
                     b.clone(),
@@ -335,12 +321,12 @@ async fn restore(b: Band, path: PathBuf, keep_profile: bool) -> Result<String> {
                 },
             )
             .await;
-            if !report.record(tr!("Alarm", "Alarm"), changed.is_ok_and(|r| r.confirmed)) {
+            if !report.record(tr!("Alarm"), changed.is_ok_and(|r| r.confirmed)) {
                 break;
             }
         }
     } else if !snapshot.alarms.is_empty() {
-        report.record(tr!("Alarms", "Alarmlar"), false);
+        report.record(tr!("Alarms"), false);
     }
     if let Some(name) = snapshot.face {
         let ok = if let Some(face) = features.watchfaces.iter().find(|f| f.file_name == name) {
@@ -351,17 +337,16 @@ async fn restore(b: Band, path: PathBuf, keep_profile: bool) -> Result<String> {
         } else {
             false
         };
-        report.record(tr!("Watch face", "Kadran"), ok);
+        report.record(tr!("Watch face"), ok);
     }
     let done = report.done;
     let mut message = tr_format!(
-        "Confirmed {done} settings and additions. Existing alarms were kept.",
-        "{done} ayar ve ekleme doğrulandı. Mevcut alarmlar korundu."
+        "Confirmed {0} settings and additions. Existing alarms were kept.",
+        done
     );
     if !report.skipped.is_empty() {
         message.push_str(&tr_format!(
-            " Skipped or not confirmed · {}",
-            " Atlanan veya doğrulanamayan · {}",
+            " Skipped or not confirmed · {0}",
             report.skipped.join(", ")
         ));
     }
@@ -373,41 +358,30 @@ pub(super) fn controls(ui: &Rc<Ui>, target: &BandSync) {
     let b = target.band.clone();
     let feedback = text("");
     let status = feedback.clone();
-    button(
-        &row,
-        tr!("Save band settings", "Ayarları yedekle"),
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                run(ui, b.clone(), status.clone(), None);
-            }
-        },
-    );
+    button(&row, tr!("Save band settings"), move || {
+        if let Some(ui) = weak.upgrade() {
+            run(ui, b.clone(), status.clone(), None);
+        }
+    });
     let weak = Rc::downgrade(ui);
     let b = target.band.clone();
     let status = feedback.clone();
-    button(
-        &row,
-        tr!("Import band settings", "Ayarları içe aktar"),
-        move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let dialog = gtk::FileDialog::new();
-            dialog.set_initial_folder(Some(&gio::File::for_path(
-                glib::user_data_dir().join("huawei-band-linux"),
-            )));
-            let window = ui.window.clone();
-            let (b, status) = (b.clone(), status.clone());
-            dialog.open(Some(&window), gio::Cancellable::NONE, move |file| {
+    button(&row, tr!("Import band settings"), move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let dialog = gtk::FileDialog::new();
+        dialog.set_initial_folder(Some(&gio::File::for_path(
+            glib::user_data_dir().join("huawei-band-linux"),
+        )));
+        let window = ui.window.clone();
+        let (b, status) = (b.clone(), status.clone());
+        dialog.open(Some(&window), gio::Cancellable::NONE, move |file| {
                 let Some(path) = file.ok().and_then(|f| f.path()) else {return};
-                let description = tr_format!(
-                    "Apply supported settings and profile to {}. Missing alarms will be added. Health history will stay on this computer.",
-                    "Desteklenen ayarlar ve profil {} cihazına uygulanacak. Eksik alarmlar eklenecek. Sağlık geçmişi bu bilgisayarda kalacak.",
-                    b.name
-                );
+                let description = tr_format!("Apply supported settings and profile to {0}. Missing alarms will be added. Health history will stay on this computer.", b.name);
                 let confirm = adw::AlertDialog::new(
-                    Some(tr!("Apply saved settings?","Kayıtlı ayarlar uygulansın mı?")),
+                    Some(tr!("Apply saved settings?")),
                     Some(&description)
                 );
-                confirm.add_responses(&[("cancel",tr!("Cancel","Vazgeç")),("apply",tr!("Apply","Uygula"))]);
+                confirm.add_responses(&[("cancel",tr!("Cancel")),("apply",tr!("Apply"))]);
                 confirm.set_default_response(Some("cancel"));
                 confirm.set_close_response("cancel");
                 let window = ui.window.clone();
@@ -416,18 +390,14 @@ pub(super) fn controls(ui: &Rc<Ui>, target: &BandSync) {
                 });
                 confirm.present(Some(&window));
             });
-        },
-    );
+    });
     let activate_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let weak = Rc::downgrade(ui);
     let b = target.band.clone();
     let status = feedback.clone();
     button(
         &activate_row,
-        tr!(
-            "Activate after factory reset",
-            "Sıfırlama sonrası etkinleştir"
-        ),
+        tr!("Activate after factory reset"),
         move || {
             if let Some(ui) = weak.upgrade() {
                 prompt_activate(ui, b.clone(), status.clone());
@@ -440,38 +410,25 @@ pub(super) fn controls(ui: &Rc<Ui>, target: &BandSync) {
         .sync_create()
         .build();
     target.features.append(&activate_row);
-    target.features.append(&text(tr!(
-        "Includes synced history and last confirmed settings. Encrypted with this computer’s keyring. Use Activate after factory reset when the band is on the QR setup screen.",
-        "Eşitlenmiş geçmiş ve son onaylı ayarlar bu bilgisayarın anahtarlığıyla şifrelenir. Bileklik QR kurulum ekranındayken Sıfırlama sonrası etkinleştir düğmesini kullan."
-    )));
+    target.features.append(&text(tr!("Includes synced history and last confirmed settings. Encrypted with this computer’s keyring. Use Activate after factory reset when the band is on the QR setup screen.")));
     target.features.append(&feedback);
 }
 
 pub(super) fn prompt_activate(ui: Rc<Ui>, band: Band, feedback: gtk::Label) {
     if ui.busy.get() || ui.device_busy.get() {
-        feedback.set_text(tr!(
-            "Wait for the current operation to finish.",
-            "Devam eden işlemin bitmesini bekle."
-        ));
+        feedback.set_text(tr!("Wait for the current operation to finish."));
         return;
     }
     let dialog = adw::AlertDialog::new(
+        Some(tr!("Pair band via HiChain")),
         Some(tr!(
-            "Pair band via HiChain",
-            "Bilekliği HiChain ile eşleştir"
-        )),
-        Some(tr!(
-            "Use this to set up your band with this computer (for a new band, after a factory reset, or when switching from a phone) once it is paired in Linux Bluetooth settings. It creates a new HiChain key, sets the clock, sends the account-free declaration (no account switch), and sends a one-time acceptance of Huawei’s three device statements (user license, device information management, and software update service).",
-            "Bilekliği Linux Bluetooth ayarlarından eşleştirdikten sonra bu bilgisayarla kurmak için kullan (yeni bileklik, fabrika sıfırlaması veya telefondan geçiş sonrası). Yeni HiChain anahtarı oluşturur, saati ayarlar, hesapsız kurulum bildirimini gönderir (hesap değişikliği yapmaz) ve Huawei’nin üç cihaz beyanının (kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti) kabulünü bir kez bildirir."
+            "Use this to set up your band with this computer (for a new band, after a factory reset, or when switching from a phone) once it is paired in Linux Bluetooth settings. It creates a new HiChain key, sets the clock, sends the account-free declaration (no account switch), and sends a one-time acceptance of Huawei’s three device statements (user license, device information management, and software update service)."
         )),
     );
     dialog.add_responses(&[
-        ("cancel", tr!("Cancel", "Vazgeç")),
-        ("fresh", tr!("Pair from scratch", "Sıfırdan eşleştir")),
-        (
-            "restore",
-            tr!("Pair & restore backup…", "Eşleştir ve yedekten geri yükle…"),
-        ),
+        ("cancel", tr!("Cancel")),
+        ("fresh", tr!("Pair from scratch")),
+        ("restore", tr!("Pair & restore backup…")),
     ]);
     dialog.set_response_appearance("fresh", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("cancel"));
@@ -510,30 +467,18 @@ fn activate_with_profile(
     profile: band::UserProfile,
 ) {
     if has_band_link() {
-        feedback.set_text(tr!(
-            "The band is already connected.",
-            "Bileklik zaten bağlı."
-        ));
+        feedback.set_text(tr!("The band is already connected."));
         return;
     }
     if ui.busy.get() || ui.device_busy.replace(true) {
-        feedback.set_text(tr!(
-            "Wait for the current operation to finish.",
-            "Devam eden işlemin bitmesini bekle."
-        ));
+        feedback.set_text(tr!("Wait for the current operation to finish."));
         return;
     }
     let has_backup = backup.is_some();
     feedback.set_text(if has_backup {
-        tr!(
-            "Activating band and restoring backup… Confirm the prompts on your band.",
-            "Bileklik etkinleştiriliyor ve yedek geri yükleniyor… Bileklik ekranındaki onayları kabul et."
-        )
+        tr!("Activating band and restoring backup… Confirm the prompts on your band.")
     } else {
-        tr!(
-            "Activating band… Confirm the prompts on your band.",
-            "Bileklik etkinleştiriliyor… Bileklik ekranındaki onayları kabul et."
-        )
+        tr!("Activating band… Confirm the prompts on your band.")
     });
     glib::spawn_future_local(async move {
         let outcome = gio::spawn_blocking(move || -> Result<String> {
@@ -544,18 +489,12 @@ fn activate_with_profile(
                 runtime.block_on(band::activate_after_reset(b.clone(), true, true, None))?;
             runtime
                 .block_on(pairing::send(b.clone(), profile))
-                .context(tr!(
-                    "Band activated. Retry the profile from settings.",
-                    "Bileklik etkinleştirildi. Ayarlardan profili tekrar gönder."
-                ))?;
+                .context(tr!("Band activated. Retry the profile from settings."))?;
             let battery = status
                 .battery
-                .map(|v| tr_format!("{v}%", "%{v}"))
-                .unwrap_or_else(|| tr!("unavailable", "okunamadı").into());
-            let mut summary = tr_format!(
-                "Band activated (Battery {battery}).",
-                "Bileklik etkinleştirildi (Pil {battery})."
-            );
+                .map(|v| tr_format!("{0}%", v))
+                .unwrap_or_else(|| tr!("unavailable").into());
+            let mut summary = tr_format!("Band activated (Battery {0}).", battery);
             if let Some(path) = backup {
                 let restored = runtime.block_on(restore(b, path, true))?;
                 summary.push('\n');
@@ -569,24 +508,15 @@ fn activate_with_profile(
             Ok(Ok(msg)) => (true, msg),
             Ok(Err(err)) => (
                 false,
-                tr_format!(
-                    "Activation incomplete. {err:#}",
-                    "Etkinleştirme tamamlanamadı. {err:#}"
-                ),
+                tr_format!("Activation incomplete. {0}", format!("{:#}", err)),
             ),
-            Err(_) => (
-                false,
-                tr!("Activation stopped.", "Etkinleştirme durdu.").into(),
-            ),
+            Err(_) => (false, tr!("Activation stopped.").into()),
         };
         feedback.set_text(&message);
         ui.status.set_text(&message);
         if ok {
-            let dialog = adw::AlertDialog::new(
-                Some(tr!("Band activated", "Bileklik etkinleştirildi")),
-                Some(&message),
-            );
-            dialog.add_response("ok", tr!("Close", "Kapat"));
+            let dialog = adw::AlertDialog::new(Some(tr!("Band activated")), Some(&message));
+            dialog.add_response("ok", tr!("Close"));
             dialog.present(Some(&ui.window));
             scan(&ui);
         }
@@ -596,20 +526,14 @@ fn activate_with_profile(
 
 fn run(ui: Rc<Ui>, b: Band, feedback: gtk::Label, source: Option<PathBuf>) {
     if ui.busy.get() || ui.device_busy.replace(true) {
-        feedback.set_text(tr!(
-            "Wait for the current operation to finish.",
-            "Devam eden işlemin bitmesini bekle."
-        ));
+        feedback.set_text(tr!("Wait for the current operation to finish."));
         return;
     }
     let restoring = source.is_some();
     feedback.set_text(if restoring {
-        tr!("Applying settings…", "Ayarlar uygulanıyor…")
+        tr!("Applying settings…")
     } else {
-        tr!(
-            "Syncing and verifying backup…",
-            "Eşitleniyor ve yedek doğrulanıyor…"
-        )
+        tr!("Syncing and verifying backup…")
     });
     glib::spawn_future_local(async move {
         let address = b.address;
@@ -618,30 +542,28 @@ fn run(ui: Rc<Ui>, b: Band, feedback: gtk::Label, source: Option<PathBuf>) {
                 .enable_all()
                 .build()?;
             if let Some(path) = source {
-                return runtime.block_on(restore(b, path,false));
+                return runtime.block_on(restore(b, path, false));
             }
             let (path, s, n) = runtime.block_on(save(b))?;
             let mut msg = tr_format!(
-                "Verified {} settings and {} alarms. Saved to {}",
-                "{} ayar alanı ve {} alarm doğrulandı. Yedek dosyası {}",
-                s.values.len(), s.alarms.len(), path.display()
+                "Verified {0} settings and {1} alarms. Saved to {2}",
+                s.values.len(),
+                s.alarms.len(),
+                path.display()
             );
             if n > 0 || s.face.is_none() {
                 msg.push_str(tr!(
-                    " Some data may be missing. Check sync and the active face before resetting.",
-                    " Eksik veri olabilir. Sıfırlamadan önce eşitlemeyi ve etkin kadranı kontrol et."
+                    " Some data may be missing. Check sync and the active face before resetting."
                 ));
             }
             Ok(msg)
-        }).await;
+        })
+        .await;
         ui.device_busy.set(false);
         let message = match outcome {
             Ok(Ok(msg)) => msg,
-            Ok(Err(err)) => tr_format!(
-                "Operation incomplete. {err:#}",
-                "İşlem tamamlanamadı. {err:#}"
-            ),
-            Err(_) => tr!("Operation stopped.", "İşlem durdu.").into(),
+            Ok(Err(err)) => tr_format!("Operation incomplete. {0}", format!("{:#}", err)),
+            Err(_) => tr!("Operation stopped.").into(),
         };
         feedback.set_text(&message);
         ui.status.set_text(&message);
@@ -652,11 +574,8 @@ fn run(ui: Rc<Ui>, b: Band, feedback: gtk::Label, source: Option<PathBuf>) {
                 .clone()
                 .filter(|t| t.band.address == address)
         {
-            let dialog = adw::AlertDialog::new(
-                Some(tr!("Band settings", "Bileklik ayarları")),
-                Some(&message),
-            );
-            dialog.add_response("ok", tr!("Close", "Kapat"));
+            let dialog = adw::AlertDialog::new(Some(tr!("Band settings")), Some(&message));
+            dialog.add_response("ok", tr!("Close"));
             dialog.present(Some(&ui.window));
             load_device_features(&ui, target);
         }

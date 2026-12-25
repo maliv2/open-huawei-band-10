@@ -17,10 +17,7 @@ pub(super) fn battery(level: Option<u8>) -> gtk::Box {
 }
 pub(super) fn update_battery(row: &gtk::Box, level: Option<u8>) {
     clear(row);
-    row.set_tooltip_text(Some(tr!(
-        "Battery at last sync",
-        "Son eşitlemedeki pil seviyesi"
-    )));
+    row.set_tooltip_text(Some(tr!("Battery at last sync")));
     let icon = gtk::DrawingArea::builder()
         .content_width(30)
         .content_height(16)
@@ -61,7 +58,7 @@ pub(super) fn update_battery(row: &gtk::Box, level: Option<u8>) {
     });
     row.append(&icon);
     let label = gtk::Label::new(Some(
-        &level.map_or_else(|| "–".into(), |p| tr_format!("{p}%", "%{p}")),
+        &level.map_or_else(|| "–".into(), |p| tr_format!("{0}%", p)),
     ));
     label.add_css_class("title-3");
     row.append(&label);
@@ -75,7 +72,7 @@ fn device(ui: &Ui) -> gtk::Button {
     column.append(&ui.battery);
     let button = gtk::Button::builder()
         .child(&column)
-        .tooltip_text(tr!("Band settings", "Bileklik ayarları"))
+        .tooltip_text(tr!("Band settings"))
         .build();
     button.add_css_class("flat");
     let stack = ui.stack.downgrade();
@@ -139,7 +136,7 @@ fn tile(
     let caption = gtk::Label::new(Some(if value.is_some() {
         note
     } else {
-        tr!("No reading", "Kayıt yok")
+        tr!("No reading")
     }));
     caption.add_css_class("dim-label");
     caption.add_css_class("caption");
@@ -150,12 +147,9 @@ fn tile(
         _ => None,
     };
     let tooltip = if measurement.is_some() {
-        tr_format!(
-            "Measure {title} · Click again to stop or cancel",
-            "{title} ölç · Durdurmak veya iptal etmek için tekrar tıkla"
-        )
+        tr_format!("Measure {0} · Click again to stop or cancel", title)
     } else {
-        tr_format!("Health history · {title}", "Sağlık geçmişi · {title}")
+        tr_format!("Health history · {0}", title)
     };
     let button = gtk::Button::builder()
         .child(&col)
@@ -184,20 +178,17 @@ fn sleep(summary: &history::TodaySummary) -> gtk::Box {
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     header.append(&Metric::Sleep.icon(24));
     let day = Local::now().date_naive();
-    let title = text(tr!("Sleep stages", "Uyku evreleri"));
+    let title = text(tr!("Sleep stages"));
     title.add_css_class("title-3");
     header.append(&title);
     let date = text(&day.format("%d.%m.%Y").to_string());
     date.add_css_class("dim-label");
     date.set_hexpand(true);
     header.append(&date);
-    let copy_label = tr!("Copy sleep summary", "Uyku özetini kopyala");
+    let copy_label = tr!("Copy sleep summary");
     let copy = gtk::Button::with_label(copy_label);
     copy.add_css_class("flat");
-    copy.set_tooltip_text(Some(tr!(
-        "Copy stages, session averages and all recorded readings with timestamps. Clipboard history may retain this health data.",
-        "Evreleri, oturum ortalamalarını ve tüm kayıtlı ölçümleri saatleriyle kopyala. Sağlık verileri pano geçmişinde kalabilir."
-    )));
+    copy.set_tooltip_text(Some(tr!("Copy stages, session averages and all recorded readings with timestamps. Clipboard history may retain this health data.")));
     copy.set_sensitive(summary.sleep_seconds > 0);
     header.append(&copy);
     card.append(&header);
@@ -205,13 +196,16 @@ fn sleep(summary: &history::TodaySummary) -> gtk::Box {
     let val = duration(summary.sleep_seconds);
     let details = &summary.sleep_details;
     let report = tr_format!(
-        "{day} · Total sleep {val} (hours:minutes, excluding awake time)\n{stages}\n\n{details}",
-        "{day} · Toplam uyku {val} (saat:dakika, uyanık süre hariç)\n{stages}\n\n{details}"
+        "{0} · Total sleep {1} (hours:minutes, excluding awake time)\n{2}\n\n{3}",
+        day,
+        val,
+        stages,
+        details
     );
     let reset = Rc::new(Cell::new(None::<glib::SourceId>));
     copy.connect_clicked(move |button| {
         button.clipboard().set_text(&report);
-        button.set_label(tr!("Copied", "Kopyalandı"));
+        button.set_label(tr!("Copied"));
         if let Some(timer) = reset.take() {
             timer.remove();
         }
@@ -247,50 +241,50 @@ pub(super) fn render(ui: &Rc<Ui>, s: &history::TodaySummary, total: i64) {
     if let Some(score) = sample(&s.stress).and_then(|v| v.parse().ok()) {
         stress = format!("{} · {stress}", stress_level_label(score));
     }
-    let heart = tr_format!("bpm · {}", "atım/dk · {}", at(&s.heart_rate));
+    let heart = tr_format!("bpm · {0}", at(&s.heart_rate));
     let tiles = [
         tile(
             ui,
             Metric::Pulse,
-            tr!("Heart rate", "Nabız"),
+            tr!("Heart rate"),
             sample(&s.heart_rate),
             &heart,
         ),
         tile(
             ui,
             Metric::Stress,
-            tr!("Stress", "Stres"),
+            tr!("Stress"),
             sample(&s.stress),
             &stress,
         ),
         tile(
             ui,
             Metric::Oxygen,
-            tr!("Blood oxygen", "Kan oksijeni"),
-            sample(&s.spo2).map(|v| tr_format!("{v}%", "%{v}")),
+            tr!("Blood oxygen"),
+            sample(&s.spo2).map(|v| tr_format!("{0}%", v)),
             &at(&s.spo2),
         ),
         tile(
             ui,
             Metric::Sleep,
-            tr!("Sleep", "Uyku"),
+            tr!("Sleep"),
             (s.sleep_seconds > 0).then(|| duration(s.sleep_seconds)),
-            tr!("hours/minutes", "saat/dakika"),
+            tr!("hours/minutes"),
         ),
         tile(
             ui,
             Metric::Steps,
-            tr!("Steps", "Adım"),
+            tr!("Steps"),
             s.steps.map(|v| v.to_string()),
-            tr!("Today", "Bugün"),
+            tr!("Today"),
         ),
         tile(
             ui,
             Metric::Calories,
             if s.estimated_energy {
-                tr!("Estimated active calories", "Tahmini aktif kalori")
+                tr!("Estimated active calories")
             } else {
-                tr!("Active calories", "Aktif kalori")
+                tr!("Active calories")
             },
             s.calories.map(|v| {
                 if s.estimated_energy {
@@ -308,8 +302,7 @@ pub(super) fn render(ui: &Rc<Ui>, s: &history::TodaySummary, total: i64) {
     ui.today_content.append(&grid);
     if s.is_empty() {
         ui.today_content.append(&text(tr!(
-            "Connect your band and select Sync all to see today's readings.",
-            "Bugünkü ölçümleri görmek için bilekliği bağla ve Tümünü eşitle’yi seç."
+            "Connect your band and select Sync all to see today's readings."
         )));
     }
     ui.today_content.append(&sleep(s));
@@ -320,17 +313,14 @@ pub(super) fn render(ui: &Rc<Ui>, s: &history::TodaySummary, total: i64) {
         row.set_vexpand(true);
         row.set_valign(gtk::Align::Center);
         row.append(&Metric::Steps.icon(20));
-        row.append(&text(&tr_format!(
-            "Step goal · {goal}",
-            "Adım hedefi · {goal}"
-        )));
+        row.append(&text(&tr_format!("Step goal · {0}", goal)));
         let bar = gtk::ProgressBar::new();
         bar.add_css_class("goal");
         bar.set_hexpand(true);
         bar.set_valign(gtk::Align::Center);
         bar.set_fraction(fraction.min(1.));
         row.append(&bar);
-        row.append(&text(&tr_format!("{pct:.0}%", "%{pct:.0}")));
+        row.append(&text(&tr_format!("{0}%", format!("{:.0}", pct))));
         ui.today_content.append(&row);
     }
     let extras = gtk::Box::new(gtk::Orientation::Horizontal, 14);
@@ -352,33 +342,22 @@ pub(super) fn render(ui: &Rc<Ui>, s: &history::TodaySummary, total: i64) {
         extras.append(&row);
     };
     if let Some(m) = s.distance_m {
-        add(
-            Metric::Distance,
-            tr!("Distance", "Mesafe"),
-            Metric::Distance.value(m),
-        );
+        add(Metric::Distance, tr!("Distance"), Metric::Distance.value(m));
     }
     if let Some((v, t)) = &s.resting_heart_rate {
         add(
             Metric::Pulse,
-            tr!("Resting heart rate", "Dinlenme nabzı"),
-            tr_format!("{v} bpm · {t}", "{v} atım/dk · {t}"),
+            tr!("Resting heart rate"),
+            tr_format!("{0} bpm · {1}", v, t),
         );
     }
     if s.workouts > 0 {
-        add(
-            Metric::Calories,
-            tr!("Workouts", "Antrenmanlar"),
-            s.workouts.to_string(),
-        );
+        add(Metric::Calories, tr!("Workouts"), s.workouts.to_string());
     }
     if extras.first_child().is_some() {
         ui.today_content.append(&extras);
     }
-    let footer = text(&tr_format!(
-        "{total} records in the local archive.",
-        "Yerel arşivde {total} kayıt var."
-    ));
+    let footer = text(&tr_format!("{0} records in the local archive.", total));
     footer.add_css_class("dim-label");
     footer.add_css_class("caption");
     footer.set_vexpand(true);
@@ -428,8 +407,7 @@ fn native_phone_controls_without_bluetooth_target() {
     }
     fn first_switch(root: &gtk::Widget) -> Option<gtk::Switch> {
         if let Some(toggle) = root.downcast_ref::<gtk::Switch>()
-            && toggle.tooltip_text().as_deref()
-                == Some(tr!("TruSleep sleep tracking", "TruSleep gelişmiş uyku"))
+            && toggle.tooltip_text().as_deref() == Some(tr!("TruSleep sleep tracking"))
         {
             return Some(toggle.clone());
         }

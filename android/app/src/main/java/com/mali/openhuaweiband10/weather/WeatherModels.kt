@@ -49,7 +49,7 @@ data class City(
 
         fun nearby(latitude: Double, longitude: Double): City = City(
             id = -1,
-            name = label("My location", "Konumum"),
+            name = label("My location"),
             latitude = (latitude * 100.0).roundToInt() / 100.0,
             longitude = (longitude * 100.0).roundToInt() / 100.0,
         )

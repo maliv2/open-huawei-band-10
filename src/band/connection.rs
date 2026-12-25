@@ -53,10 +53,7 @@ fn confirm_agreement(reply: &[u8]) -> Result<()> {
     let fields = fitness::fields(reply)?;
     ensure!(
         find_tlv(&fields, 0x7f).and_then(be_uint) == Some(100_000),
-        tr!(
-            "The band did not confirm the device setup statements.",
-            "Bileklik cihaz kurulum beyanlarını onaylamadı."
-        )
+        tr!("The band did not confirm the device setup statements.")
     );
     Ok(())
 }
@@ -88,10 +85,7 @@ fn confirm_offline(reply: &[u8]) -> Result<()> {
     ensure!(
         find_tlv(&fields, 2).and_then(be_uint) == Some(0)
             && find_tlv(&fields, 0x7f).is_none_or(|value| be_uint(value) == Some(100000)),
-        tr!(
-            "The band did not confirm account-free setup. No account switch was requested.",
-            "Bileklik hesapsız kurulumu onaylamadı. Hesap değişikliği istenmedi."
-        )
+        tr!("The band did not confirm account-free setup. No account switch was requested.")
     );
     Ok(())
 }
@@ -191,7 +185,7 @@ impl Link {
         .await?;
         ensure!(
             find_tlv(&fitness::fields(&reply)?, 0x81).is_some(),
-            tr!("Missing capability reply.", "Yetenek yanıtı eksik.")
+            tr!("Missing capability reply.")
         );
         Ok(())
     }
@@ -236,8 +230,7 @@ impl Link {
             firmware: self.firmware.clone(),
             activity,
             huawei_message: Some(tr_format!(
-                "HiChain session authenticated. {}",
-                "HiChain oturumu doğrulandı. {}",
+                "HiChain session authenticated. {0}",
                 detail.unwrap_or_default()
             )),
         })
@@ -323,16 +316,8 @@ pub(super) async fn submit(
             task,
             reply,
         }))
-        .map_err(|_| {
-            anyhow::anyhow!(tr!(
-                "Bluetooth worker unavailable.",
-                "Bluetooth işçisi kapalı."
-            ))
-        })?;
-    rx.await.context(tr!(
-        "Bluetooth operation interrupted.",
-        "Bluetooth işlemi yarıda kesildi."
-    ))?
+        .map_err(|_| anyhow::anyhow!(tr!("Bluetooth worker unavailable.")))?;
+    rx.await.context(tr!("Bluetooth operation interrupted."))?
 }
 
 // A lost response must never cause a second start. Keep outstanding stops
@@ -362,10 +347,7 @@ impl PendingStops {
                 Err(error) => last = Some(error),
             }
         }
-        Err(last.expect("at least one stop attempt")).context(tr!(
-            "Could not confirm the alert stopped. Stop it on the band. The app will retry on reconnect.",
-            "Uyarının durduğu doğrulanamadı. Bileklikten kapat. Bağlanınca tekrar denenecek."
-        ))
+        Err(last.expect("at least one stop attempt")).context(tr!("Could not confirm the alert stopped. Stop it on the band. The app will retry on reconnect."))
     }
 }
 

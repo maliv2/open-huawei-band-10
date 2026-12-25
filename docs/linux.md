@@ -12,12 +12,12 @@ You'll need a Huawei Band 10 and a computer with Bluetooth LE. This independent 
 4. **Select Sync all** on **Today**. In **Settings**, you can schedule a sync every 15, 30 or 60 minutes, change the theme or switch to Turkish. Changing the app language restarts the app and leaves the band's language unchanged.
 
 <p align="center">
-  <img src="today-en.png" width="560" alt="Today shows 12,569 steps, 7 hours 15 minutes of sleep, a sleep timeline and 78% battery">
+  <img src="images/today-en.png" width="560" alt="Today shows 12,569 steps, 7 hours 15 minutes of sleep, a sleep timeline and 78% battery">
   <br><em>Today in dark mode with the sleep timeline and daily totals. All screenshots use sample data.</em>
 </p>
 
 <p align="center">
-  <img src="panel-en.png" width="480" alt="Omarchy panel showing Band 10 battery, six daily readings and a breakdown of sleep stages">
+  <img src="images/panel-en.png" width="480" alt="Omarchy panel showing Band 10 battery, six daily readings and a breakdown of sleep stages">
   <br><em>Click the band icon at the top right of the Omarchy bar to check your sleep or start a heart rate or stress measurement.</em>
 </p>
 
@@ -34,7 +34,7 @@ Open **Workouts** and select a session. The two charts below follow the same 40-
 Zone times estimate how long you spent in each heart rate zone using minute averages and the saved thresholds for the band, or the defaults if unavailable. Missing minutes and readings below the warm-up threshold are excluded. Sync **Workouts** again to retrieve recovery times for recent sessions. When the band reports a duration, the percentage shows how much of that interval has elapsed since the workout ended.
 
 <p align="center">
-  <img src="workout-en.png" width="520" alt="Workout details for a 5.80 km run with heart rate and blood oxygen charts from 08:10 to 08:50">
+  <img src="images/workout-en.png" width="520" alt="Workout details for a 5.80 km run with heart rate and blood oxygen charts from 08:10 to 08:50">
 </p>
 
 **Missing a chart?** Workout sync retrieves summaries. Sync **Activity** within 24 hours of your workout to collect readings from the same source. **Health** and **Workouts** share a date range.
@@ -45,7 +45,7 @@ Open **Band** to edit alarms, set a step goal or adjust health tracking. Expand 
 
 | Weather | Watch faces |
 | :--- | :--- |
-| <img src="weather-en.png" width="340" alt="Expanded weather for İzmir showing 12 °C, wind and sunset"> | <img src="watchface-en.png" width="340" alt="Preview of the Gece watch face with the Install and activate button"> |
+| <img src="images/weather-en.png" width="340" alt="Expanded weather for İzmir showing 12 °C, wind and sunset"> | <img src="images/watchface-en.png" width="340" alt="Preview of the Gece watch face with the Install and activate button"> |
 | **Band → Weather → Choose city** sends your search or coordinates to [Open-Meteo](https://open-meteo.com/) for forecasts, lunar data and coastal tides. Forecasts refresh at launch, on full sync and every 30 minutes while open. | After syncing, open **Watch faces → Choose .hwt…**. Select a trusted Band 10 file (194 × 368), review the preview and choose **Install & activate**. Keep the band nearby. |
 
 **Watch faces → Watch face store → Browse** opens a directory of external sites. [4PDA](https://4pda.to/forum/index.php?showtopic=1025248&st=560) hosts community files. [GoTo.WF](https://goto.wf/band6) uses Huawei Health for installation. [Amazfit Watch Faces](https://amazfitwatchfaces.com/h-band-6/fresh) and [HHBand6](https://t.me/s/HHBand6) list older Band 6 designs. Check Band 10 compatibility before installing. Some sites require an account or payment.

@@ -22,6 +22,7 @@ jobs:
       - name: Check tracked paths, credentials, workflows and Rust advisories
         run: |
           python3 .github/scripts/check-files.py
+          python3 scripts/check-locales.py --strict
           bash .github/scripts/security.sh
       - name: Check shell scripts and run offline protocol tests
         run: |
@@ -29,6 +30,40 @@ jobs:
           python3 -B -m unittest discover -s ios/mapping -p 'test_*.py'
           python3 -B -m unittest discover -s ios/tests -p 'test_*.py'
           for test in ios/mapping/test_*.js; do node "$test"; done
+
+  locales:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate all shared locales strictly against code
+        run: python3 scripts/check-locales.py --strict
+      - name: Verify zero-code drop-in locale discovery
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          en = json.loads(Path("locales/en.json").read_text(encoding="utf-8"))
+          sample = {
+              "_meta": {
+                  "code": "nl",
+                  "name": "Nederlands",
+                  "english_name": "Dutch",
+                  "direction": "ltr",
+              },
+              "strings": {
+                  "Today": "Vandaag",
+                  "Settings": "Instellingen",
+                  "Connected · {0}%": "Verbonden · {0}%",
+              },
+          }
+          Path("locales/nl.json").write_text(json.dumps(sample, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          PY
+          python3 scripts/check-locales.py
+          rm -f locales/nl.json
 
   iphone:
     runs-on: macos-26
@@ -122,6 +157,15 @@ jobs:
           mkdir -p "$XDG_CONFIG_HOME/huawei-band-linux"
           echo tr > "$XDG_CONFIG_HOME/huawei-band-linux/language"
           cargo test --locked
+      - name: Run Rust tests (German and Arabic RTL)
+        run: |
+          for code in de ar; do
+            XDG_CONFIG_HOME=$(mktemp -d)
+            export XDG_CONFIG_HOME
+            mkdir -p "$XDG_CONFIG_HOME/huawei-band-linux"
+            echo "$code" > "$XDG_CONFIG_HOME/huawei-band-linux/language"
+            cargo test --locked i18n::tests
+          done
       - name: Test Swift Crypto, synthetic forecasts and Rust–Swift interoperability
         run: |
           swift --version
@@ -151,7 +195,7 @@ jobs:
 
   # Preserve the required branch protection check, even when a dependency fails.
   linux:
-    needs: [security, iphone, android, desktop]
+    needs: [security, locales, iphone, android, desktop]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -159,7 +203,7 @@ jobs:
       - name: Require every security, test and package job
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'length == 4 and all(.[]; .result == "success")' <<< "$RESULTS"
+        run: jq -e 'length == 5 and all(.[]; .result == "success")' <<< "$RESULTS"
 
   release:
     needs: [linux, desktop]

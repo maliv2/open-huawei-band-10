@@ -50,6 +50,9 @@ xcuserdata/
 !/omarchy/mali.band-panel/manifest.json
 !/omarchy/mali.band-panel/i18n/*.json
 
+# Shared cross-platform localization files
+!/locales/*.json
+
 # Android build outputs and local SDK path
 /android/.gradle/
 /android/.kotlin/

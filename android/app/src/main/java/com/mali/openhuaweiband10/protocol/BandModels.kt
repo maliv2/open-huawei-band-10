@@ -31,11 +31,11 @@ enum class Category {
 
     val title: String
         get() = when (this) {
-            ACTIVITY -> label("Activity · 24 hours", "Aktivite · 24 saat")
-            SLEEP -> label("Basic sleep · 48 hours", "Temel uyku · 48 saat")
-            TRUE_SLEEP -> label("TruSleep · 7 days", "TruSleep · 7 gün")
-            STRESS -> label("Stress · 7 days", "Stres · 7 gün")
-            WORKOUTS -> label("Workouts · 30 days", "Antrenmanlar · 30 gün")
+            ACTIVITY -> label("Activity · 24 hours")
+            SLEEP -> label("Basic sleep · 48 hours")
+            TRUE_SLEEP -> label("TruSleep · 7 days")
+            STRESS -> label("Stress · 7 days")
+            WORKOUTS -> label("Workouts · 30 days")
         }
 }
 
@@ -52,9 +52,9 @@ enum class MonitorAlert(val command: Int) {
 
     val title: String
         get() = when (this) {
-            HIGH_PULSE -> label("High heart rate", "Yüksek nabız")
-            LOW_PULSE -> label("Low heart rate", "Düşük nabız")
-            LOW_OXYGEN -> label("Low SpO₂", "Düşük SpO₂")
+            HIGH_PULSE -> label("High heart rate")
+            LOW_PULSE -> label("Low heart rate")
+            LOW_OXYGEN -> label("Low SpO₂")
         }
 
     val choices: List<Int>
@@ -73,12 +73,12 @@ enum class MonitorAlert(val command: Int) {
 
     fun selectionText(saved: Int?): String {
         if (saved != null && saved in choices) return display(saved)
-        return display(defaultValue) + label(" (default)", " (varsayılan)")
+        return display(defaultValue) + label(" (default)")
     }
 
     fun display(value: Int): String {
-        if (value == 0) return label("Off", "Kapalı")
-        return value.toString() + if (this == LOW_OXYGEN) "%" else label(" bpm", " atım/dk")
+        if (value == 0) return label("Off")
+        return value.toString() + if (this == LOW_OXYGEN) "%" else label(" bpm")
     }
 
     fun payload(value: Int): ByteArray {
@@ -88,14 +88,13 @@ enum class MonitorAlert(val command: Int) {
 }
 
 data class BandSetting(
-    val titleEn: String,
-    val titleTr: String,
+    val titleKey: String,
     val service: Int,
     val command: Int,
     val isHealth: Boolean = false,
 ) {
     val id: String get() = "$service/$command"
-    val title: String get() = label(titleEn, titleTr)
+    val title: String get() = label(titleKey)
 
     fun data(on: Boolean): ByteArray {
         val value: Byte = if (on) 1 else 0
@@ -113,17 +112,17 @@ data class BandSetting(
     }
 
     companion object {
-        val NOTIFICATIONS = BandSetting("Sync phone notifications", "Telefon bildirimlerini eşitle", 2, 4)
+        val NOTIFICATIONS = BandSetting("Sync phone notifications", 2, 4)
 
         val ALL: List<BandSetting> = listOf(
-            BandSetting("TruSleep", "TruSleep", 7, 22, isHealth = true),
-            BandSetting("Automatic heart rate", "Otomatik nabız", 7, 23, isHealth = true),
-            BandSetting("Automatic stress", "Otomatik stres", 32, 9, isHealth = true),
-            BandSetting("Automatic SpO₂", "Otomatik SpO₂", 7, 36, isHealth = true),
-            BandSetting("Mute when not worn", "Takılı değilken sessize al", 2, 8, isHealth = false),
-            BandSetting("Raise to wake", "Kaldırınca uyandır", 1, 9, isHealth = false),
-            BandSetting("Disconnect alert", "Bağlantı kesilme uyarısı", 11, 3, isHealth = false),
-            BandSetting("Activity reminder · 08–22", "Hareket hatırlatıcısı · 08–22", 7, 7, isHealth = false),
+            BandSetting("TruSleep", 7, 22, isHealth = true),
+            BandSetting("Automatic heart rate", 7, 23, isHealth = true),
+            BandSetting("Automatic stress", 32, 9, isHealth = true),
+            BandSetting("Automatic SpO₂", 7, 36, isHealth = true),
+            BandSetting("Mute when not worn", 2, 8, isHealth = false),
+            BandSetting("Raise to wake", 1, 9, isHealth = false),
+            BandSetting("Disconnect alert", 11, 3, isHealth = false),
+            BandSetting("Activity reminder · 08–22", 7, 7, isHealth = false),
         )
 
         val STRESS_BASELINE = floatArrayOf(
@@ -232,7 +231,7 @@ data class Face(
 ) {
     val displayName: String
         get() = title ?: if (id.firstOrNull()?.isDigit() == true) {
-            label("Unnamed watch face", "Adsız kadran")
+            label("Unnamed watch face")
         } else id
 
     val activate: ByteArray
@@ -428,11 +427,11 @@ data class Zones(
 
         val names: List<String>
             get() = listOf(
-                label("Warm-up", "Isınma"),
-                label("Fat burning", "Yağ Yakma"),
-                label("Aerobic", "Aerobik"),
-                label("Anaerobic", "Anaerobik"),
-                label("Extreme", "Ekstrem"),
+                label("Warm-up"),
+                label("Fat burning"),
+                label("Aerobic"),
+                label("Anaerobic"),
+                label("Extreme"),
             )
 
         fun forAge(age: Int): Zones {

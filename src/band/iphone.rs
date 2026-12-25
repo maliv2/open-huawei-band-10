@@ -269,10 +269,7 @@ impl Bridge {
             tokio::time::timeout(Duration::from_secs(180), rx.recv())
                 .await
                 .map_err(|_| {
-                    anyhow::anyhow!(tr!(
-                        "Connection timed out. Try again.",
-                        "Bağlantı süresi doldu. Tekrar dene."
-                    ))
+                    anyhow::anyhow!(tr!("Connection timed out. Try again."))
                 })?
         else {
             return Ok(());
@@ -287,7 +284,7 @@ impl Bridge {
         anyhow::ensure!(
             device.is_connected().await? && device.is_paired().await?,
             "{}",
-            tr!("Pair the iPhone first.", "Önce iPhone’u eşleştir.")
+            tr!("Pair the iPhone first.")
         );
         {
             let mut s = self.0.lock().unwrap();

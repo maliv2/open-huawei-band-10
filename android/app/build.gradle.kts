@@ -13,8 +13,8 @@ android {
         applicationId = "com.mali.openhuaweiband10"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.5.0"
+        versionCode = 3
+        versionName = "0.5.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -46,6 +46,23 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    sourceSets {
+        getByName("main") {
+            assets.srcDir(layout.buildDirectory.dir("generated/localesAssets"))
+        }
+    }
+}
+
+val syncSharedLocales by tasks.registering(Copy::class) {
+    from(rootProject.file("../locales")) {
+        include("*.json")
+    }
+    into(layout.buildDirectory.dir("generated/localesAssets/locales"))
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncSharedLocales)
 }
 
 dependencies {

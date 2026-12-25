@@ -31,11 +31,11 @@ enum class WorkoutLocationAccess {
 
     val title: String
         get() = when (this) {
-            UNKNOWN -> label("Not requested", "İstenmedi")
-            BLOCKED -> label("Unavailable", "İzin yok")
-            APPROXIMATE -> label("Precise Location off", "Tam Konum kapalı")
-            WHEN_IN_USE -> label("While Using the App", "Kullanırken")
-            ALWAYS -> label("Always · Precise", "Her Zaman · Tam")
+            UNKNOWN -> label("Not requested")
+            BLOCKED -> label("Unavailable")
+            APPROXIMATE -> label("Precise Location off")
+            WHEN_IN_USE -> label("While Using the App")
+            ALWAYS -> label("Always · Precise")
         }
 }
 
@@ -144,7 +144,7 @@ class RouteRecorder(
                 _running.value = false
                 onRecording?.invoke(false)
                 startMillis = null
-                _error.value = label("Allow precise location in Settings.", "Ayarlardan tam konum izni ver.")
+                _error.value = label("Allow precise location in Settings.")
                 return
             }
             if (!updating) {
@@ -172,7 +172,7 @@ class RouteRecorder(
                         registered += 1
                     }
                     if (registered == 0) {
-                        _error.value = label("Enable GPS in Android Settings.", "Android ayarlarından GPS'i aç.")
+                        _error.value = label("Enable GPS in Android Settings.")
                     } else {
                         // Seed band GPS immediately if a recent (< 30s) fix is already available
                         lastKnownLocation()?.takeIf { abs(System.currentTimeMillis() - it.time) <= 30_000L && it.accuracy <= 100f }?.let {

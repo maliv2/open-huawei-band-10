@@ -97,7 +97,7 @@ class BandForegroundService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             CHANNEL_ID,
-            label("Band connection", "Bileklik bağlantısı"),
+            label("Band connection"),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
             setShowBadge(false)
@@ -114,10 +114,10 @@ class BandForegroundService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val statusText = when {
-            recording -> label("Recording workout route…", "Antrenman rotası kaydediliyor…")
-            connected && battery != null -> label("Connected · $battery%", "Bağlı · %$battery")
-            connected -> label("Connected", "Bağlı")
-            else -> label("Ready to connect", "Bağlanmaya hazır")
+            recording -> label("Recording workout route…")
+            connected && battery != null -> label("Connected · {0}%", battery)
+            connected -> label("Connected")
+            else -> label("Ready to connect")
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_band)

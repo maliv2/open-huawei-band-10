@@ -1,6 +1,6 @@
 # Huawei Band 10 Weather, Lunar & Coastal Tide Protocol
 
-This reference describes the weather packets used by [Open Band 10 for iPhone](../ios/README.md). The sequence was checked against Huawei Health for Android (17.0.11.300), Bluetooth captures across six coastal and inland cities, and a physical Band 10 running with the iPhone app. The Linux client implements a subset. See the [roadmap](../ROADMAP.md) for remaining work.
+This reference describes the weather packets used by [Open Band 10 for iPhone](../ios/README.md). The sequence was checked against Huawei Health for Android (17.0.11.300), Bluetooth captures across six coastal and inland cities, and a physical Band 10 running with the iPhone app. The Linux client implements a subset.
 
 All values use Huawei's encrypted TLV framing (`5A` frame + AES-256-GCM envelope `7C/7D/7E`) over BLE service `0x0F` (weather) and `0x18` (GPS/location). Multi-byte integers are big-endian unless explicitly noted as little-endian IEEE-754 doubles (`18/07`). TLV lengths use big-endian 7-bit varint encoding.
 

@@ -137,14 +137,14 @@ fun WorkoutsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text(label("Workouts", "Antrenmanlar"), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(label("Workouts"), fontSize = 34.sp, fontWeight = FontWeight.Bold)
             }
 
             if (routeRunning) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = IosTeal)
-                        Text(label("Recording route", "Rota kaydediliyor"), color = IosTeal, fontWeight = FontWeight.SemiBold)
+                        Text(label("Recording route"), color = IosTeal, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -160,9 +160,9 @@ fun WorkoutsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.DirectionsWalk, contentDescription = null, tint = IosTeal, modifier = Modifier.size(44.dp))
-                        Text(label("No workouts yet", "Henüz antrenman yok"), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(label("No workouts yet"), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            label("Finish a workout on your band, then pull down to sync.", "Bileklikte antrenmanı bitirdikten sonra eşitlemek için aşağı çek."),
+                            label("Finish a workout on your band, then pull down to sync."),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
@@ -290,21 +290,21 @@ private fun WorkoutDetailScreen(
                     Text(formatDateTimeShort(row.start), fontWeight = FontWeight.Bold, color = row.workoutUiColor(), fontSize = 16.sp)
                 }
                 IosDivider()
-                DetailRow(label("Duration", "Süre"), formatHms(seconds))
+                DetailRow(label("Duration"), formatHms(seconds))
                 d[7]?.takeIf { it > 0 }?.let { m ->
                     IosDivider()
                     DetailRow(Metric.DISTANCE.title, Metric.DISTANCE.display(m))
                     if (seconds > 0) {
                         IosDivider()
                         val pace = seconds * 1000 / m
-                        DetailRow(label("Pace", "Tempo"), String.format(Locale.US, "%d:%02d / km", pace / 60, pace % 60))
+                        DetailRow(label("Pace"), String.format(Locale.US, "%d:%02d / km", pace / 60, pace % 60))
                     }
                 }
                 d[6]?.let { kcal ->
                     IosDivider()
                     DetailRow(
-                        if (row.estimated == true) label("Estimated workout calories", "Tahmini antrenman kalorisi")
-                        else label("Workout calories", "Antrenman kalorisi"),
+                        if (row.estimated == true) label("Estimated workout calories")
+                        else label("Workout calories"),
                         "$kcal kcal",
                     )
                 }
@@ -315,11 +315,11 @@ private fun WorkoutDetailScreen(
                 }
                 d[13]?.let { load ->
                     IosDivider()
-                    DetailRow(label("Load", "Yük"), load.toString())
+                    DetailRow(label("Load"), load.toString())
                 }
                 d[17]?.takeIf { it > 0 }?.let { rec ->
                     IosDivider()
-                    DetailRow(label("Recovery", "Toparlanma"), "$rec " + label("min", "dk"))
+                    DetailRow(label("Recovery"), "$rec " + label("min"))
                 }
             }
         }
@@ -329,7 +329,7 @@ private fun WorkoutDetailScreen(
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Map, contentDescription = null, tint = IosTeal, modifier = Modifier.size(18.dp))
-                    Text(label("Route and speed", "Rota ve hız"), color = IosTeal, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(label("Route and speed"), color = IosTeal, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 }
                 Spacer(Modifier.height(6.dp))
                 GroupedCard {
@@ -337,15 +337,15 @@ private fun WorkoutDetailScreen(
                         RoutePreviewCanvas(fixes = t.fixes, gaps = t.gaps)
                     }
                     IosDivider()
-                    DetailRow(label("GPS distance", "GPS mesafesi"), String.format(Locale.US, "%.2f km", t.meters / 1000.0))
+                    DetailRow(label("GPS distance"), String.format(Locale.US, "%.2f km", t.meters / 1000.0))
                     IosDivider()
-                    DetailRow(label("Recorded time", "Kayıt süresi"), formatHms(t.seconds))
+                    DetailRow(label("Recorded time"), formatHms(t.seconds))
                     IosDivider()
-                    DetailRow(label("GPS points", "GPS noktaları"), t.fixes.size.toString())
+                    DetailRow(label("GPS points"), t.fixes.size.toString())
                     IosDivider()
                     DetailRow(
-                        label("Average speed", "Ortalama hız"),
-                        String.format(Locale.US, "%.1f ", t.meters * 3.6 / t.seconds) + label("km/h", "km/sa"),
+                        label("Average speed"),
+                        String.format(Locale.US, "%.1f ", t.meters * 3.6 / t.seconds) + label("km/h"),
                     )
                 }
             }
@@ -354,7 +354,7 @@ private fun WorkoutDetailScreen(
         // Heart rate zones breakdown
         if (pulse.isNotEmpty()) {
             item {
-                SectionHeader(label("Heart rate zones", "Nabız bölgeleri"))
+                SectionHeader(label("Heart rate zones"))
                 GroupedCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val windowSec = maxOf(1, (row.workoutWindow.last - row.workoutWindow.first + 1).toInt())
@@ -388,7 +388,7 @@ private fun WorkoutDetailScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(metric.uiIcon(), contentDescription = null, tint = metric.uiColor(), modifier = Modifier.size(18.dp))
                         Text(
-                            metric.title + if (metric.cumulative) label(" per minute", " · Dakikalık") else "",
+                            metric.title + if (metric.cumulative) label(" per minute") else "",
                             color = metric.uiColor(),
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
@@ -402,13 +402,13 @@ private fun WorkoutDetailScreen(
                             IosDivider(startIndent = false)
                             if (metric.cumulative) {
                                 Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(label("Total", "Toplam"), fontSize = 14.sp)
+                                    Text(label("Total"), fontSize = 14.sp)
                                     Text(metric.summary(readings), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                                 }
                             } else {
                                 val vals = values.map { it.value }
                                 Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(label("Min / Avg / Max", "En az / Ort. / En çok"), fontSize = 14.sp)
+                                    Text(label("Min / Avg / Max"), fontSize = 14.sp)
                                     Text("${vals.min()} / ${vals.sum() / vals.size} / ${vals.max()}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                                 }
                             }

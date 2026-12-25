@@ -16,7 +16,7 @@ mod weather;
 use adw::prelude::*;
 
 fn main() -> gtk::glib::ExitCode {
-    let _ = gtk::glib::setenv("LANGUAGE", i18n::code(i18n::turkish()), true);
+    let _ = gtk::glib::setenv("LANGUAGE", i18n::current_code(), true);
     // Charts and native controls work with Cairo, which avoids loading a GPU driver.
     let _ = gtk::glib::setenv("GSK_RENDERER", "cairo", false);
     let app = adw::Application::builder()
@@ -55,13 +55,7 @@ fn main() -> gtk::glib::ExitCode {
             command.args(["bar", "open"]);
         }
         let error = command.exec();
-        eprintln!(
-            "{} {error}",
-            tr!(
-                "Restart failed. Open the app again.",
-                "Yeniden başlatılamadı. Uygulamayı tekrar aç."
-            )
-        );
+        eprintln!("{} {error}", tr!("Restart failed. Open the app again."));
         return gtk::glib::ExitCode::FAILURE;
     }
     result

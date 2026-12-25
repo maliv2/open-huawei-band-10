@@ -19,12 +19,8 @@ const PIN_V1: [u8; 16] = [
 
 pub fn random<const N: usize>() -> Result<[u8; N]> {
     let mut value = [0; N];
-    getrandom::fill(&mut value).map_err(|_| {
-        anyhow::anyhow!(tr!(
-            "Could not generate secure random data.",
-            "Güvenli rastgele değer üretilemedi."
-        ))
-    })?;
+    getrandom::fill(&mut value)
+        .map_err(|_| anyhow::anyhow!(tr!("Could not generate secure random data.")))?;
     Ok(value)
 }
 
@@ -45,10 +41,8 @@ pub fn decrypt_pin(data: &[u8], iv: &[u8], gcm: bool) -> Result<Zeroizing<Vec<u8
     let pin = if gcm {
         decrypt_gcm(
             &PIN_V1,
-            iv.get(..12).context(tr!(
-                "Missing PIN initialization vector.",
-                "PIN başlangıç değeri eksik."
-            ))?,
+            iv.get(..12)
+                .context(tr!("Missing PIN initialization vector."))?,
             &[],
             data,
         )?
@@ -57,24 +51,18 @@ pub fn decrypt_pin(data: &[u8], iv: &[u8], gcm: bool) -> Result<Zeroizing<Vec<u8
             symm::decrypt(
                 Cipher::aes_128_cbc(),
                 &PIN_V1,
-                Some(iv.get(..16).context(tr!(
-                    "Missing PIN initialization vector.",
-                    "PIN başlangıç değeri eksik."
-                ))?),
+                Some(
+                    iv.get(..16)
+                        .context(tr!("Missing PIN initialization vector."))?,
+                ),
                 data,
             )
-            .context(tr!(
-                "Could not decrypt the PIN response.",
-                "Bilekliğin PIN yanıtı çözülemedi."
-            ))?,
+            .context(tr!("Could not decrypt the PIN response."))?,
         )
     };
     ensure!(
         !pin.is_empty() && pin.len() <= 32,
-        tr!(
-            "Invalid PIN response from the band.",
-            "Bilekliğin PIN yanıtı geçersiz."
-        )
+        tr!("Invalid PIN response from the band.")
     );
     Ok(pin)
 }
@@ -104,10 +92,7 @@ pub fn encrypt_gcm(key: &[u8], iv: &[u8], aad: &[u8], plain: &[u8]) -> Result<Ve
 pub fn decrypt_gcm(key: &[u8], iv: &[u8], aad: &[u8], data: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     ensure!(
         data.len() >= 16 && matches!(iv.len(), 12 | 16),
-        tr!(
-            "Incomplete encrypted HiChain response.",
-            "HiChain şifreli yanıtı eksik."
-        )
+        tr!("Incomplete encrypted HiChain response.")
     );
     let (cipher, tag) = data.split_at(data.len() - 16);
     let algorithm = if key.len() == 16 {
@@ -116,10 +101,8 @@ pub fn decrypt_gcm(key: &[u8], iv: &[u8], aad: &[u8], data: &[u8]) -> Result<Zer
         Cipher::aes_256_gcm()
     };
     Ok(Zeroizing::new(
-        symm::decrypt_aead(algorithm, key, Some(iv), aad, cipher, tag).context(tr!(
-            "Could not verify encrypted HiChain response.",
-            "HiChain şifreli yanıtı doğrulanamadı."
-        ))?,
+        symm::decrypt_aead(algorithm, key, Some(iv), aad, cipher, tag)
+            .context(tr!("Could not verify encrypted HiChain response."))?,
     ))
 }
 
@@ -196,20 +179,14 @@ impl Exchange {
         let peer_id = field(payload, "peerAuthId")?;
         ensure!(
             peer_salt.len() == 16 && !peer_id.is_empty() && peer_id.len() <= 128,
-            tr!(
-                "Invalid HiChain device ID.",
-                "HiChain cihaz kimliği geçersiz."
-            )
+            tr!("Invalid HiChain device ID.")
         );
         let supplied = field(payload, "token")?;
         let client = self.client.as_bytes();
         let expected = hmac(&self.psk, &[&peer_salt, &self.salt, client, &peer_id])?;
         ensure!(
             supplied.len() == expected.len() && memcmp::eq(&supplied, &expected),
-            tr!(
-                "Could not verify the band's HiChain identity.",
-                "Bilekliğin HiChain kimliği doğrulanamadı."
-            )
+            tr!("Could not verify the band's HiChain identity.")
         );
         let token = hmac(&self.psk, &[&self.salt, &peer_salt, &peer_id, client])?;
         let salt = [&self.salt[..], &peer_salt].concat();
@@ -228,10 +205,7 @@ impl Exchange {
         let expected = hmac(&self.psk, &[&[0; 4]])?;
         ensure!(
             reply.len() == expected.len() && memcmp::eq(&reply, &expected),
-            tr!(
-                "Invalid HiChain status signature.",
-                "Bilekliğin HiChain durum imzası geçersiz."
-            )
+            tr!("Invalid HiChain status signature.")
         );
         Ok(())
     }
@@ -259,37 +233,23 @@ impl SessionKeys {
 }
 
 pub fn field(value: &Value, name: &str) -> Result<Vec<u8>> {
-    let encoded = value[name].as_str().context(tr!(
-        "Missing required field in HiChain response.",
-        "HiChain yanıtında beklenen alan eksik."
-    ))?;
-    hex::decode(encoded).context(tr!(
-        "Invalid data in HiChain response.",
-        "HiChain yanıtında geçersiz veri var."
-    ))
+    let encoded = value[name]
+        .as_str()
+        .context(tr!("Missing required field in HiChain response."))?;
+    hex::decode(encoded).context(tr!("Invalid data in HiChain response."))
 }
 
 pub fn parse_payload(raw: &[u8]) -> Result<Value> {
     let raw = raw.split(|byte| *byte == 0).next().unwrap_or_default();
-    let root: Value = serde_json::from_slice(raw).map_err(|_| {
-        anyhow::anyhow!(tr!(
-            "Band declined the HiChain request.",
-            "Bileklik HiChain isteğini kabul etmedi."
-        ))
-    })?;
+    let root: Value = serde_json::from_slice(raw)
+        .map_err(|_| anyhow::anyhow!(tr!("Band declined the HiChain request.")))?;
     if let Some(error) = root["errorCode"].as_i64() {
         ensure!(
             error == 0,
-            tr_format!(
-                "The band returned a HiChain error ({error}).",
-                "Bileklik HiChain hata kodu döndürdü ({error})."
-            )
+            tr_format!("The band returned a HiChain error ({0}).", error)
         );
     }
-    ensure!(
-        root.is_object(),
-        tr!("Invalid HiChain response.", "HiChain yanıtı geçersiz.")
-    );
+    ensure!(root.is_object(), tr!("Invalid HiChain response."));
     Ok(root)
 }
 

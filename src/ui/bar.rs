@@ -85,21 +85,15 @@ pub(super) fn readings(
 impl Bar {
     pub(super) fn action_label(&self, key: &str) -> Option<&'static str> {
         if self.pending.get().is_some_and(|p| p.0 == key) {
-            return Some(tr!("Queued", "Sırada"));
+            return Some(tr!("Queued"));
         }
         if self.active.get() == Some(key) {
-            return Some(tr!("Running…", "İşleniyor…"));
+            return Some(tr!("Running…"));
         }
         self.result
             .get()
             .filter(|(k, _, at)| *k == key && at.elapsed() < Duration::from_secs(3))
-            .map(|(_, ok, _)| {
-                if ok {
-                    tr!("Done", "Tamamlandı")
-                } else {
-                    tr!("Failed", "Başarısız")
-                }
-            })
+            .map(|(_, ok, _)| if ok { tr!("Done") } else { tr!("Failed") })
     }
     pub fn reset_target(&self) {
         self.battery.take();
@@ -184,10 +178,7 @@ impl Bar {
         };
         if since.elapsed() > Duration::from_secs(90) {
             self.pending.take();
-            ui.measurement.set_text(tr!(
-                "Measurement request expired.",
-                "Ölçüm isteğinin süresi doldu."
-            ));
+            ui.measurement.set_text(tr!("Measurement request expired."));
             self.result.set(Some((key, false, Instant::now())));
             self.publish();
             return;
@@ -219,8 +210,7 @@ impl Bar {
             ("stress", Some(band), Some(calibrate)) => measure_stress(ui.clone(), band, calibrate),
             _ => {
                 ui.measurement.set_text(tr!(
-                    "Live measurement unavailable. Connect the band and sync all.",
-                    "Canlı ölçüm kullanılamıyor. Bilekliği bağla ve tümünü eşitle."
+                    "Live measurement unavailable. Connect the band and sync all."
                 ));
                 self.result.set(Some((key, false, Instant::now())));
                 self.publish();
@@ -252,10 +242,8 @@ pub(super) fn request(ui: &Rc<Ui>, key: Option<&str>) {
         } else if bar.pending.get().is_none() && bar.active.get() != Some(metric) {
             bar.result.set(None);
             bar.pending.set(Some((metric, Instant::now())));
-            ui.measurement.set_text(tr!(
-                "Measurement queued. Click again to cancel.",
-                "Ölçüm sırada. İptal etmek için tekrar tıkla."
-            ));
+            ui.measurement
+                .set_text(tr!("Measurement queued. Click again to cancel."));
         }
     }
     bar.tick(ui);
@@ -293,21 +281,18 @@ mod tests {
         bar.start("heart");
         bar.finish_phone(None);
         assert_eq!(bar.readings.borrow()["heart"][0], 78);
-        assert_eq!(bar.action_label("heart"), Some(tr!("Failed", "Başarısız")));
+        assert_eq!(bar.action_label("heart"), Some(tr!("Failed")));
     }
 
     #[test]
     fn measurement_labels_are_scoped_to_the_metric_and_expire() {
         let bar = Bar::default();
         bar.active.set(Some("heart"));
-        assert_eq!(
-            bar.action_label("heart"),
-            Some(tr!("Running…", "İşleniyor…"))
-        );
+        assert_eq!(bar.action_label("heart"), Some(tr!("Running…")));
         assert_eq!(bar.action_label("stress"), None);
         bar.active.take();
         bar.result.set(Some(("heart", false, Instant::now())));
-        assert_eq!(bar.action_label("heart"), Some(tr!("Failed", "Başarısız")));
+        assert_eq!(bar.action_label("heart"), Some(tr!("Failed")));
         bar.result.set(Some((
             "heart",
             false,

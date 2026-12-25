@@ -16,21 +16,15 @@ pub(super) fn add_picker(
     add_gallery_picker(ui, target, screen, has_list);
     add_store(ui, available.then(|| target.clone()));
     let group = adw::PreferencesGroup::new();
-    let button = gtk::Button::with_label(tr!("Choose .hwt…", ".hwt seç…"));
+    let button = gtk::Button::with_label(tr!("Choose .hwt…"));
     let detail = if available {
-        tr!(
-            "Preview a local file before installing. Experimental.",
-            "Kurulumdan önce yerel dosyayı önizle. Deneysel."
-        )
+        tr!("Preview a local file before installing. Experimental.")
     } else {
-        tr!(
-            "Preview only. Sync to check the band’s screen, file format and installed faces.",
-            "Yalnızca önizleme. Ekran, dosya biçimi ve yüklü kadranları kontrol etmek için eşitle."
-        )
+        tr!("Preview only. Sync to check the band’s screen, file format and installed faces.")
     };
     action_row(
         &group,
-        tr!("Install watch face", "Kadran yükle"),
+        tr!("Install watch face"),
         detail,
         "document-open-symbolic",
         "sleep",
@@ -42,22 +36,16 @@ pub(super) fn add_picker(
 
 fn add_gallery_picker(ui: &Rc<Ui>, target: &BandSync, screen: Option<(u32, u32)>, has_list: bool) {
     let group = adw::PreferencesGroup::new();
-    let button = gtk::Button::with_label(tr!("Choose photo…", "Fotoğraf seç…"));
+    let button = gtk::Button::with_label(tr!("Choose photo…"));
     button.add_css_class("suggested-action");
     let detail = if has_list {
-        tr!(
-            "Set a custom PNG or JPEG on the band’s built-in Gallery watch face.",
-            "Bileklikteki yerleşik Galeri kadranına kendi PNG veya JPEG fotoğrafını yükle."
-        )
+        tr!("Set a custom PNG or JPEG on the band’s built-in Gallery watch face.")
     } else {
-        tr!(
-            "Preview only. Sync first to send a custom photo to the Gallery watch face.",
-            "Yalnızca önizleme. Galeri kadranına fotoğraf göndermek için önce eşitle."
-        )
+        tr!("Preview only. Sync first to send a custom photo to the Gallery watch face.")
     };
     action_row(
         &group,
-        tr!("Gallery wallpaper", "Galeri duvar kağıdı"),
+        tr!("Gallery wallpaper"),
         detail,
         "image-x-generic-symbolic",
         "steps",
@@ -70,10 +58,7 @@ fn add_gallery_picker(ui: &Rc<Ui>, target: &BandSync, screen: Option<(u32, u32)>
     button.connect_clicked(move |_| {
         let Some(ui) = weak.upgrade() else { return };
         let picker = gtk::FileDialog::new();
-        picker.set_title(tr!(
-            "Choose a wallpaper photo",
-            "Duvar kağıdı fotoğrafı seç"
-        ));
+        picker.set_title(tr!("Choose a wallpaper photo"));
         if let Some(dir) =
             glib::user_special_dir(glib::UserDirectory::Pictures).filter(|p| p.is_dir())
         {
@@ -83,7 +68,7 @@ fn add_gallery_picker(ui: &Rc<Ui>, target: &BandSync, screen: Option<(u32, u32)>
         filter.add_suffix("png");
         filter.add_suffix("jpg");
         filter.add_suffix("jpeg");
-        filter.set_name(Some(tr!("Photos (PNG, JPEG)", "Fotoğraflar (PNG, JPEG)")));
+        filter.set_name(Some(tr!("Photos (PNG, JPEG)")));
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&filter);
         picker.set_filters(Some(&filters));
@@ -100,19 +85,14 @@ fn add_gallery_picker(ui: &Rc<Ui>, target: &BandSync, screen: Option<(u32, u32)>
 fn open_photo(ui: Rc<Ui>, target: Option<BandSync>, file: gio::File, screen: (u32, u32)) {
     glib::spawn_future_local(async move {
         let result = gio::spawn_blocking(move || {
-            let path = file
-                .path()
-                .context(tr!("Choose a local photo.", "Yerel bir fotoğraf seç."))?;
+            let path = file.path().context(tr!("Choose a local photo."))?;
             SourcePhoto::open(&path)
         })
         .await;
         match result {
             Ok(Ok(source)) => confirm_photo(&ui, target, source, screen),
             Ok(Err(e)) => error(&ui, &format!("{e:#}")),
-            Err(_) => error(
-                &ui,
-                tr!("Photo reader stopped.", "Fotoğraf okuma işlemi durdu."),
-            ),
+            Err(_) => error(&ui, tr!("Photo reader stopped.")),
         }
     });
 }
@@ -156,7 +136,7 @@ fn rounded_rect_path(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r
 
 fn confirm_photo(ui: &Rc<Ui>, target: Option<BandSync>, source: SourcePhoto, screen: (u32, u32)) {
     let heading = if source.title.is_empty() {
-        tr!("Adjust photo", "Fotoğrafı ayarla")
+        tr!("Adjust photo")
     } else {
         &source.title
     };
@@ -289,13 +269,13 @@ fn confirm_photo(ui: &Rc<Ui>, target: Option<BandSync>, source: SourcePhoto, scr
     // Zoom slider + reset button
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     controls.set_halign(gtk::Align::Center);
-    let zoom_label = gtk::Label::new(Some(tr!("Zoom", "Yakınlaştır")));
+    let zoom_label = gtk::Label::new(Some(tr!("Zoom")));
     zoom_label.add_css_class("dim-label");
     let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 1.0, 4.0, 0.05);
     scale.set_value(1.0);
     scale.set_size_request(150, -1);
     scale.set_draw_value(false);
-    let reset_btn = gtk::Button::with_label(tr!("Center", "Ortala"));
+    let reset_btn = gtk::Button::with_label(tr!("Center"));
     reset_btn.add_css_class("flat");
     controls.append(&zoom_label);
     controls.append(&scale);
@@ -341,10 +321,7 @@ fn confirm_photo(ui: &Rc<Ui>, target: Option<BandSync>, source: SourcePhoto, scr
         "{} × {}  ·  {}",
         screen.0,
         screen.1,
-        tr!(
-            "Drag to pan, scroll or slide to zoom.",
-            "Sürükleyerek kaydır, kaydırma tekerleği veya çubukla yakınlaştır."
-        )
+        tr!("Drag to pan, scroll or slide to zoom.")
     )));
     hint.add_css_class("dim-label");
     hint.set_wrap(true);
@@ -353,14 +330,13 @@ fn confirm_photo(ui: &Rc<Ui>, target: Option<BandSync>, source: SourcePhoto, scr
 
     if target.is_none() {
         content.append(&text(tr!(
-            "Sync with the band first to upload a Gallery wallpaper.",
-            "Galeri duvar kağıdı yüklemek için önce bileklikle eşitle."
+            "Sync with the band first to upload a Gallery wallpaper."
         )));
     }
 
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     buttons.set_homogeneous(true);
-    let cancel_btn = gtk::Button::with_label(tr!("Cancel", "Vazgeç"));
+    let cancel_btn = gtk::Button::with_label(tr!("Cancel"));
     cancel_btn.add_css_class("pill");
     {
         let dlg = dialog.clone();
@@ -371,7 +347,7 @@ fn confirm_photo(ui: &Rc<Ui>, target: Option<BandSync>, source: SourcePhoto, scr
     buttons.append(&cancel_btn);
 
     if let Some(target) = target {
-        let upload_btn = gtk::Button::with_label(tr!("Upload wallpaper", "Duvar kağıdını yükle"));
+        let upload_btn = gtk::Button::with_label(tr!("Upload wallpaper"));
         upload_btn.add_css_class("suggested-action");
         upload_btn.add_css_class("pill");
         let weak = Rc::downgrade(ui);
@@ -387,7 +363,7 @@ fn confirm_photo(ui: &Rc<Ui>, target: Option<BandSync>, source: SourcePhoto, scr
                 match rendered {
                     Ok(Ok(photo)) => upload_photo(ui, target, photo),
                     Ok(Err(e)) => error(&ui, &format!("{e:#}")),
-                    Err(_) => error(&ui, tr!("Could not crop photo.", "Fotoğraf kırpılamadı.")),
+                    Err(_) => error(&ui, tr!("Could not crop photo.")),
                 }
             });
         });
@@ -407,25 +383,16 @@ fn upload_photo(ui: Rc<Ui>, target: BandSync, photo: Photo) {
         .as_ref()
         .is_none_or(|selected| selected.band.address != target.band.address)
     {
-        error(
-            &ui,
-            tr!("The selected band changed.", "Seçilen bileklik değişti."),
-        );
+        error(&ui, tr!("The selected band changed."));
         return;
     }
     if ui.device_busy.replace(true) {
-        error(
-            &ui,
-            tr!(
-                "Wait for the Bluetooth operation to finish.",
-                "Bluetooth işleminin bitmesini bekle."
-            ),
-        );
+        error(&ui, tr!("Wait for the Bluetooth operation to finish."));
         return;
     }
     let dialog = adw::AlertDialog::new(
-        Some(tr!("Uploading wallpaper", "Duvar kağıdı yükleniyor")),
-        Some(tr!("Keep the band nearby.", "Bilekliği yakında tut.")),
+        Some(tr!("Uploading wallpaper")),
+        Some(tr!("Keep the band nearby.")),
     );
     dialog.set_can_close(false);
     let bar = gtk::ProgressBar::new();
@@ -438,8 +405,8 @@ fn upload_photo(ui: Rc<Ui>, target: BandSync, photo: Photo) {
         let percent = value.load(Ordering::Relaxed);
         bar.set_fraction(f64::from(percent) / 100.);
         bar.set_text(match percent {
-            0 => Some(tr!("Preparing…", "Hazırlanıyor…")),
-            99.. => Some(tr!("Finishing…", "Tamamlanıyor…")),
+            0 => Some(tr!("Preparing…")),
+            99.. => Some(tr!("Finishing…")),
             _ => None,
         });
         glib::ControlFlow::Continue
@@ -457,28 +424,17 @@ fn upload_photo(ui: Rc<Ui>, target: BandSync, photo: Photo) {
         ui.device_busy.set(false);
         dialog.set_extra_child(gtk::Widget::NONE);
         dialog.set_can_close(true);
-        dialog.add_response("close", tr!("Close", "Kapat"));
+        dialog.add_response("close", tr!("Close"));
         dialog.set_close_response("close");
         let (heading, body) = match result {
             Ok(Ok(())) => (
-                tr!("Wallpaper uploaded", "Duvar kağıdı yüklendi"),
-                tr!(
-                    "Select the Gallery watch face on the band to see your photo.",
-                    "Fotoğrafını görmek için bileklikte Galeri kadranını seç."
-                )
-                .to_owned(),
+                tr!("Wallpaper uploaded"),
+                tr!("Select the Gallery watch face on the band to see your photo.").to_owned(),
             ),
-            Ok(Err(e)) => (
-                tr!("Upload incomplete", "Yükleme tamamlanamadı"),
-                format!("{e:#}"),
-            ),
+            Ok(Err(e)) => (tr!("Upload incomplete"), format!("{e:#}")),
             Err(_) => (
-                tr!("Upload stopped", "Aktarım durdu"),
-                tr!(
-                    "Check the band before retrying.",
-                    "Tekrar denemeden önce bilekliği kontrol et."
-                )
-                .to_owned(),
+                tr!("Upload stopped"),
+                tr!("Check the band before retrying.").to_owned(),
             ),
         };
         dialog.set_heading(Some(heading));
@@ -499,7 +455,7 @@ fn bind_picker(button: &gtk::Button, ui: &Rc<Ui>, target: Option<BandSync>) {
     button.connect_clicked(move |_| {
         let Some(ui) = weak.upgrade() else { return };
         let picker = gtk::FileDialog::new();
-        picker.set_title(tr!("Choose a Huawei watch face", "Huawei kadranı seç"));
+        picker.set_title(tr!("Choose a Huawei watch face"));
         if let Some(dir) =
             glib::user_special_dir(glib::UserDirectory::Downloads).filter(|p| p.is_dir())
         {
@@ -524,29 +480,21 @@ fn bind_picker(button: &gtk::Button, ui: &Rc<Ui>, target: Option<BandSync>) {
 fn open_file(ui: Rc<Ui>, target: Option<BandSync>, file: gio::File) {
     glib::spawn_future_local(async move {
         let result = gio::spawn_blocking(move || {
-            let path = file
-                .path()
-                .context(tr!("Choose a local file.", "Yerel bir dosya seç."))?;
+            let path = file.path().context(tr!("Choose a local file."))?;
             Package::open(&path)
         })
         .await;
         match result {
             Ok(Ok(package)) => confirm(&ui, target, package),
             Ok(Err(e)) => error(&ui, &format!("{e:#}")),
-            Err(_) => error(
-                &ui,
-                tr!("File reader stopped.", "Dosya okuma işlemi durdu."),
-            ),
+            Err(_) => error(&ui, tr!("File reader stopped.")),
         }
     });
 }
 
 fn error(ui: &Ui, reason: &str) {
-    let dialog = adw::AlertDialog::new(
-        Some(tr!("Could not install watch face", "Kadran yüklenemedi")),
-        Some(reason),
-    );
-    dialog.add_response("close", tr!("Close", "Kapat"));
+    let dialog = adw::AlertDialog::new(Some(tr!("Could not install watch face")), Some(reason));
+    dialog.add_response("close", tr!("Close"));
     dialog.present(Some(&ui.window));
 }
 
@@ -564,7 +512,7 @@ fn cover(image: image::RgbaImage) -> gtk::Picture {
 
 fn preview(package: &mut Package, available: bool) -> adw::AlertDialog {
     let heading = if package.title.is_empty() {
-        tr!("Watch face preview", "Kadran önizlemesi")
+        tr!("Watch face preview")
     } else {
         &package.title
     };
@@ -576,10 +524,7 @@ fn preview(package: &mut Package, available: bool) -> adw::AlertDialog {
         picture.set_halign(gtk::Align::Center);
         content.append(&picture);
     } else {
-        content.append(&text(tr!(
-            "No readable cover image.",
-            "Okunabilir kapak görseli yok."
-        )));
+        content.append(&text(tr!("No readable cover image.")));
     }
     let details = gtk::Label::new(Some(&format!(
         "194 × 368  ·  {} KiB",
@@ -589,20 +534,16 @@ fn preview(package: &mut Package, available: bool) -> adw::AlertDialog {
     content.append(&details);
     let explanation = if available {
         tr!(
-            "Experimental. Install and activate this face? Keep the band nearby. Firmware may reject the file.",
-            "Deneysel. Kadran yüklenip etkinleştirilsin mi? Bilekliği yakında tut. Bileklik yazılımı dosyayı reddedebilir."
+            "Experimental. Install and activate this face? Keep the band nearby. Firmware may reject the file."
         )
     } else {
-        tr!(
-            "Cannot verify band compatibility. Sync and try again.",
-            "Bileklik uyumluluğu doğrulanamadı. Eşitleyip tekrar dene."
-        )
+        tr!("Cannot verify band compatibility. Sync and try again.")
     };
     content.append(&text(explanation));
     dialog.set_extra_child(Some(&content));
-    dialog.add_response("cancel", tr!("Cancel", "Vazgeç"));
+    dialog.add_response("cancel", tr!("Cancel"));
     if available {
-        dialog.add_response("install", tr!("Install & activate", "Yükle ve etkinleştir"));
+        dialog.add_response("install", tr!("Install & activate"));
         dialog.set_response_appearance("install", adw::ResponseAppearance::Suggested);
     }
     dialog.set_default_response(Some("cancel"));
@@ -633,25 +574,16 @@ fn upload(ui: Rc<Ui>, target: BandSync, package: Package) {
         .as_ref()
         .is_none_or(|selected| selected.band.address != target.band.address)
     {
-        error(
-            &ui,
-            tr!("The selected band changed.", "Seçilen bileklik değişti."),
-        );
+        error(&ui, tr!("The selected band changed."));
         return;
     }
     if ui.device_busy.replace(true) {
-        error(
-            &ui,
-            tr!(
-                "Wait for the Bluetooth operation to finish.",
-                "Bluetooth işleminin bitmesini bekle."
-            ),
-        );
+        error(&ui, tr!("Wait for the Bluetooth operation to finish."));
         return;
     }
     let dialog = adw::AlertDialog::new(
-        Some(tr!("Installing watch face", "Kadran yükleniyor")),
-        Some(tr!("Keep the band nearby.", "Bilekliği yakında tut.")),
+        Some(tr!("Installing watch face")),
+        Some(tr!("Keep the band nearby.")),
     );
     dialog.set_can_close(false);
     let bar = gtk::ProgressBar::new();
@@ -664,8 +596,8 @@ fn upload(ui: Rc<Ui>, target: BandSync, package: Package) {
         let percent = value.load(Ordering::Relaxed);
         bar.set_fraction(f64::from(percent) / 100.);
         bar.set_text(match percent {
-            0 => Some(tr!("Preparing…", "Hazırlanıyor…")),
-            99.. => Some(tr!("Checking installation…", "Kurulum doğrulanıyor…")),
+            0 => Some(tr!("Preparing…")),
+            99.. => Some(tr!("Checking installation…")),
             _ => None,
         });
         glib::ControlFlow::Continue
@@ -683,24 +615,17 @@ fn upload(ui: Rc<Ui>, target: BandSync, package: Package) {
         ui.device_busy.set(false);
         dialog.set_extra_child(gtk::Widget::NONE);
         dialog.set_can_close(true);
-        dialog.add_response("close", tr!("Close", "Kapat"));
+        dialog.add_response("close", tr!("Close"));
         dialog.set_close_response("close");
         let (heading, body) = match result {
             Ok(Ok(())) => (
-                tr!("Watch face installed", "Kadran yüklendi"),
-                tr!("The new watch face is active.", "Yeni kadran etkin.").to_owned(),
+                tr!("Watch face installed"),
+                tr!("The new watch face is active.").to_owned(),
             ),
-            Ok(Err(e)) => (
-                tr!("Installation incomplete", "Kurulum tamamlanamadı"),
-                format!("{e:#}"),
-            ),
+            Ok(Err(e)) => (tr!("Installation incomplete"), format!("{e:#}")),
             Err(_) => (
-                tr!("Upload stopped", "Aktarım durdu"),
-                tr!(
-                    "Check the band before retrying.",
-                    "Tekrar denemeden önce bilekliği kontrol et."
-                )
-                .to_owned(),
+                tr!("Upload stopped"),
+                tr!("Check the band before retrying.").to_owned(),
             ),
         };
         dialog.set_heading(Some(heading));
@@ -718,16 +643,13 @@ fn upload(ui: Rc<Ui>, target: BandSync, package: Package) {
 
 pub(super) fn add_store(ui: &Rc<Ui>, target: Option<BandSync>) {
     let group = adw::PreferencesGroup::new();
-    let browse = gtk::Button::with_label(tr!("Browse", "Keşfet"));
+    let browse = gtk::Button::with_label(tr!("Browse"));
     browse.add_css_class("suggested-action");
 
     action_row(
         &group,
-        tr!("Watch face store", "Kadran mağazası"),
-        tr!(
-            "Explore web catalogs or open a downloaded .hwt file.",
-            "Web kataloglarını keşfet veya indirdiğin .hwt dosyasını aç."
-        ),
+        tr!("Watch face store"),
+        tr!("Explore web catalogs or open a downloaded .hwt file."),
         "view-grid-symbolic",
         "sleep",
         &browse,
@@ -736,7 +658,7 @@ pub(super) fn add_store(ui: &Rc<Ui>, target: Option<BandSync>) {
     let weak = Rc::downgrade(ui);
     browse.connect_clicked(move |_| {
         let Some(ui) = weak.upgrade() else { return };
-        let import = gtk::Button::with_label(tr!("Open .hwt…", ".hwt aç…"));
+        let import = gtk::Button::with_label(tr!("Open .hwt…"));
         bind_picker(&import, &ui, target.clone());
         let drop = gtk::DropTarget::new(gio::File::static_type(), gtk::gdk::DragAction::COPY);
         let receiver = Rc::downgrade(&ui);
@@ -759,58 +681,42 @@ fn web_catalogs(import: &gtk::Button) -> gtk::ScrolledWindow {
     let band = adw::PreferencesGroup::new();
     band.set_title("Huawei Band 10");
     band.set_description(Some(tr!(
-        "Links open in your browser. Some sites require an account or payment.",
-        "Bağlantılar tarayıcıda açılır. Bazı siteler üyelik veya ödeme isteyebilir."
+        "Links open in your browser. Some sites require an account or payment."
     )));
     let older = adw::PreferencesGroup::new();
-    older.set_title(tr!("Band 6 archives", "Band 6 arşivleri"));
-    older.set_description(Some(tr!(
-        "Band 10 compatibility varies by file.",
-        "Band 10 uyumluluğu dosyaya göre değişir."
-    )));
+    older.set_title(tr!("Band 6 archives"));
+    older.set_description(Some(tr!("Band 10 compatibility varies by file.")));
     for (group, name, url, summary) in [
         (
             &band,
             "4PDA",
             "https://4pda.to/forum/index.php?showtopic=1025248&st=560",
-            tr!(
-                "Community .hwt files for Band 6–10 · Russian forum",
-                "Band 6–10 için topluluk .hwt dosyaları · Rusça forum"
-            ),
+            tr!("Community .hwt files for Band 6–10 · Russian forum"),
         ),
         (
             &band,
             "GoTo.WF",
             "https://goto.wf/band6",
-            tr!(
-                "Designer collections · Install via Huawei Health",
-                "Tasarımcı koleksiyonları · Huawei Health ile kurulum"
-            ),
+            tr!("Designer collections · Install via Huawei Health"),
         ),
         (
             &older,
             "Amazfit Watch Faces",
             "https://amazfitwatchfaces.com/h-band-6/fresh",
-            tr!(
-                "Filter by analog, digital, weather or activity",
-                "Analog, dijital, hava durumu ve aktivite filtreleri"
-            ),
+            tr!("Filter by analog, digital, weather or activity"),
         ),
         (
             &older,
             "HHBand6",
             "https://t.me/s/HHBand6",
-            tr!(
-                "Preview posts and .hwt files on Telegram",
-                "Telegram’da önizlemeler ve .hwt dosyaları"
-            ),
+            tr!("Preview posts and .hwt files on Telegram"),
         ),
     ] {
         let row = adw::ActionRow::builder()
             .title(name)
             .subtitle(summary)
             .build();
-        let link = gtk::LinkButton::with_label(url, tr!("Open", "Aç"));
+        let link = gtk::LinkButton::with_label(url, tr!("Open"));
         link.set_valign(gtk::Align::Center);
         link.set_tooltip_text(Some(url));
         row.add_suffix(&link);
@@ -822,11 +728,8 @@ fn web_catalogs(import: &gtk::Button) -> gtk::ScrolledWindow {
     let files = adw::PreferencesGroup::new();
     action_row(
         &files,
-        tr!("Downloaded a watch face?", "Kadran indirdin mi?"),
-        tr!(
-            "Drop a trusted 194 × 368 .hwt file here or open it to preview.",
-            "Güvendiğin 194 × 368 .hwt dosyasını buraya sürükle veya önizlemek için aç."
-        ),
+        tr!("Downloaded a watch face?"),
+        tr!("Drop a trusted 194 × 368 .hwt file here or open it to preview."),
         "folder-download-symbolic",
         "sleep",
         import,
@@ -837,7 +740,7 @@ fn web_catalogs(import: &gtk::Button) -> gtk::ScrolledWindow {
 
 fn store(import: &gtk::Button) -> adw::Dialog {
     let dialog = adw::Dialog::builder()
-        .title(tr!("Watch face store", "Kadran mağazası"))
+        .title(tr!("Watch face store"))
         .content_width(560)
         .content_height(640)
         .build();

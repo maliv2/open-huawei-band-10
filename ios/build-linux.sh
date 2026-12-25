@@ -15,7 +15,7 @@ swiftc -swift-version 5 -Xfrontend -enable-cross-import-overlays \
     -target arm64-apple-ios16.0 -sdk "$root" -resource-dir "$tool/swift" \
     -use-ld="$sdk/toolset/bin/ld64.lld" \
     -Xlinker -platform_version -Xlinker ios -Xlinker 16.0 -Xlinker "$version" \
-    "$tool"/clang/*/lib/darwin/libclang_rt.ios.a -O ios/*.swift -o "$app/$product"
+    "$tool"/clang/*/lib/darwin/libclang_rt.ios.a -O ios/Sources/*/*.swift -o "$app/$product"
 python3 - "$app" <<'PY'
 from pathlib import Path
 import plistlib, re, sys, tomllib, zipfile
@@ -37,12 +37,20 @@ assets = Path("ios/Assets.xcassets")
 resources = [assets/"BandDevice.imageset/BandDevice.png", *sorted((assets/"AppIcon.appiconset").glob("AppIcon60x60@*.png"))]
 for path in resources:
     (app/path.name).write_bytes(path.read_bytes())
+locales_dst = app / "locales"
+locales_dst.mkdir(parents=True, exist_ok=True)
+locale_files = sorted(Path("locales").glob("*.json"))
+for path in locale_files:
+    (locales_dst / path.name).write_bytes(path.read_bytes())
 (app / "Info.plist").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
 destination = Path(f"target/OpenBand10-v{version}-unsigned.ipa")
 temporary = destination.with_suffix(".ipa.part")
 with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as ipa:
     for name in (info["CFBundleExecutable"], "Info.plist", *(path.name for path in resources)):
         ipa.write(app / name, (app / name).relative_to("target/ios"))
+    for path in locale_files:
+        rel = (locales_dst / path.name).relative_to("target/ios")
+        ipa.write(locales_dst / path.name, rel)
 with zipfile.ZipFile(temporary) as ipa:
     if ipa.testzip() is not None:
         raise RuntimeError("Invalid IPA")

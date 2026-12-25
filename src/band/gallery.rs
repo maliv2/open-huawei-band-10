@@ -56,24 +56,15 @@ impl SourcePhoto {
             ext.eq_ignore_ascii_case("png")
                 || ext.eq_ignore_ascii_case("jpg")
                 || ext.eq_ignore_ascii_case("jpeg"),
-            tr!(
-                "Choose a PNG or JPEG photo.",
-                "Bir PNG veya JPEG fotoğrafı seç."
-            )
+            tr!("Choose a PNG or JPEG photo.")
         );
         let file = File::open(path)?;
-        ensure!(
-            file.metadata()?.is_file(),
-            tr!("Choose a regular file.", "Normal bir dosya seç.")
-        );
+        ensure!(file.metadata()?.is_file(), tr!("Choose a regular file."));
         let mut bytes = Vec::new();
         file.take(32 * MIB + 1).read_to_end(&mut bytes)?;
         ensure!(
             bytes.len() as u64 <= 32 * MIB,
-            tr!(
-                "Photo size limit exceeded.",
-                "Fotoğraf boyutu sınırı aşıldı."
-            )
+            tr!("Photo size limit exceeded.")
         );
         let title = path
             .file_stem()
@@ -130,10 +121,7 @@ impl SourcePhoto {
         let (width, height) = screen;
         ensure!(
             width > 0 && height > 0 && width <= 2048 && height <= 2048,
-            tr!(
-                "Invalid watch face screen size.",
-                "Geçersiz kadran ekran boyutu."
-            )
+            tr!("Invalid watch face screen size.")
         );
         let (sx, sy, cw, ch) = self.crop_rect(screen, crop);
         let sw = self.image.width();
@@ -252,10 +240,7 @@ fn parse_album_info(plain: &[u8]) -> Result<AlbumInfo> {
     if let Some(code) = find_tlv(&fields, 0x7f).and_then(be_uint) {
         ensure!(
             code == OK || code == 0,
-            tr_format!(
-                "Band rejected Gallery watch face query ({code}).",
-                "Bileklik Galeri kadranı sorgusunu reddetti ({code})."
-            )
+            tr_format!("Band rejected Gallery watch face query ({0}).", code)
         );
     }
     let mut backgrounds = Vec::new();
@@ -497,18 +482,14 @@ impl Transport for Channel {
             }
             let _ = self.handle_event(&frame).await;
         }
-        anyhow::bail!(tr!(
-            "Bluetooth disconnected.",
-            "Bluetooth bağlantısı kesildi."
-        ))
+        anyhow::bail!(tr!("Bluetooth disconnected."))
     }
 }
 
 fn number(fields: &[(u8, &[u8])], tag: u8) -> Result<u32> {
-    find_tlv(fields, tag).and_then(be_uint).context(tr!(
-        "Invalid Gallery transfer parameters.",
-        "Geçersiz Galeri aktarım parametreleri."
-    ))
+    find_tlv(fields, tag)
+        .and_then(be_uint)
+        .context(tr!("Invalid Gallery transfer parameters."))
 }
 
 fn check_status(fields: &[(u8, &[u8])], cmd: u8) -> Result<()> {
@@ -516,23 +497,14 @@ fn check_status(fields: &[(u8, &[u8])], cmd: u8) -> Result<()> {
         let code = number(fields, 0x7f)?;
         if code != OK && code != 0 {
             let reason = match code {
-                140006 => tr!("Requested photo not found.", "İstenen fotoğraf bulunamadı."),
-                140009 => tr!("Not enough space.", "Yeterli alan yok."),
-                _ => tr!(
-                    "Band rejected the wallpaper upload.",
-                    "Bileklik duvar kağıdı yüklemesini reddetti."
-                ),
+                140006 => tr!("Requested photo not found."),
+                140009 => tr!("Not enough space."),
+                _ => tr!("Band rejected the wallpaper upload."),
             };
             anyhow::bail!("{reason} ({cmd:02X} · {code})");
         }
     }
-    ensure!(
-        cmd != 8,
-        tr!(
-            "Band cancelled the wallpaper upload.",
-            "Bileklik duvar kağıdı yüklemesini iptal etti."
-        )
-    );
+    ensure!(cmd != 8, tr!("Band cancelled the wallpaper upload."));
     Ok(())
 }
 
@@ -550,10 +522,7 @@ pub(super) async fn install(
         &[1, 0, 2, 0, 3, 0, 4, 0, 8, 0, 9, 0],
     )
     .await
-    .context(tr!(
-        "Band did not respond to Gallery watch face query.",
-        "Bileklik Galeri kadranı sorgusuna yanıt vermedi."
-    ))?;
+    .context(tr!("Band did not respond to Gallery watch face query."))?;
     let info = parse_album_info(&query_plain)?;
     let rand = hex::encode(hichain::random::<4>()?);
     let file_name = format!("bg_{rand}.png");
@@ -594,19 +563,13 @@ async fn install_with_info(
 
     let mut need_transfer: Option<u32> = None;
     let mut queued_req: Option<Vec<u8>> = None;
-    let invalid = tr!(
-        "Unexpected Gallery wallpaper response.",
-        "Beklenmeyen Galeri duvar kağıdı yanıtı."
-    );
+    let invalid = tr!("Unexpected Gallery wallpaper response.");
 
     // Wait for 0x27/0x09 response (and buffer 0x28/0x01 if it arrives early).
     while need_transfer.is_none() {
         let frame = timeout(Duration::from_secs(20), link.next_gallery_frame())
             .await
-            .context(tr!(
-                "Band did not respond to Gallery wallpaper update.",
-                "Bileklik Galeri duvar kağıdı güncellemesine yanıt vermedi."
-            ))??;
+            .context(tr!("Band did not respond to Gallery wallpaper update."))??;
         ensure!(frame.len() >= 8, invalid);
         let (svc, cmd) = (frame[4], frame[5]);
         if svc == SVC_WATCHFACE && cmd == WATCHFACE_CMD_SET_PHOTO {
@@ -637,10 +600,7 @@ async fn install_with_info(
             loop {
                 let frame = timeout(Duration::from_secs(25), link.next_gallery_frame())
                     .await
-                    .context(tr!(
-                        "Band did not request the wallpaper image.",
-                        "Bileklik duvar kağıdı görselini istemedi."
-                    ))??;
+                    .context(tr!("Band did not request the wallpaper image."))??;
                 ensure!(frame.len() >= 8, invalid);
                 if frame[4] == FILE && frame[5] == 1 {
                     break frame;
@@ -703,17 +663,11 @@ async fn transfer_file(
     let mut unit = 0;
     let mut encrypt = true;
     let mut sent = 0;
-    let invalid = tr!(
-        "Unexpected wallpaper upload response.",
-        "Beklenmeyen duvar kağıdı yükleme yanıtı."
-    );
+    let invalid = tr!("Unexpected wallpaper upload response.");
     loop {
         let frame = timeout(Duration::from_secs(30), link.next_gallery_frame())
             .await
-            .context(tr!(
-                "Band stopped responding during wallpaper upload.",
-                "Duvar kağıdı yüklenirken bileklik yanıt vermedi."
-            ))??;
+            .context(tr!("Band stopped responding during wallpaper upload."))??;
         ensure!(frame.len() >= 8, invalid);
         let (svc, cmd) = (frame[4], frame[5]);
         if svc != FILE {

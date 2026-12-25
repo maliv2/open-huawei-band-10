@@ -109,40 +109,38 @@ struct ArchiveView: View {
   @State private var message = ""
   @State private var busy = false
 
-  private var isTurkish: Bool { label("en", "tr") == "tr" }
+  private var isTurkish: Bool { Localization.currentCode == "tr" }
 
   var body: some View {
     Form {
       Section {
-        Picker(label("Date range", "Tarih aralığı"), selection: $aiRange) {
+        Picker(label("Date range"), selection: $aiRange) {
           ForEach(AIExportRange.allCases) { option in
             Text(option.title(turkish: isTurkish)).tag(option)
           }
         }
         Button(action: exportForAI) {
           Label(
-            label("Export .md for AI", "Yapay zeka için .md dışa aktar"),
+            label("Export .md for AI"),
             systemImage: "sparkles")
         }.disabled(archive.displayRows.isEmpty)
         Button(action: copyForAI) {
           Label(
-            label("Copy for AI", "Yapay zeka için kopyala"),
+            label("Copy for AI"),
             systemImage: "doc.on.doc")
         }.disabled(archive.displayRows.isEmpty)
       } header: {
-        Text(label("Export for AI", "Yapay zeka için dışa aktar"))
+        Text(label("Export for AI"))
       } footer: {
-        Text(label(
-          "Compact Markdown (< 1 MB) with a built-in prompt in the app language. Upload it directly to ChatGPT, Claude, or Gemini. Unencrypted.",
-          "Uygulama dilinde hazır prompt içeren kompakt Markdown (< 1 MB). Doğrudan ChatGPT, Claude veya Gemini’ye yükleyebilirsin. Şifresizdir."))
+        Text(label("Compact Markdown (< 1 MB) with a built-in prompt in the app language. Upload it directly to ChatGPT, Claude, or Gemini. Unencrypted."))
       }
-      Section(label("Import", "İçe aktar")) {
+      Section(label("Import")) {
         if let pending {
-          SecureField(label("File password", "Dosya şifresi"), text: $unlock)
-          Button(label("Unlock and import", "Şifreyi çöz ve içe aktar")) {
+          SecureField(label("File password"), text: $unlock)
+          Button(label("Unlock and import")) {
             read(pending.0, data: pending.1, secret: unlock)
           }.disabled(unlock.isEmpty)
-          Button(label("Cancel", "Vazgeç"), role: .cancel) {
+          Button(label("Cancel"), role: .cancel) {
             self.pending = nil
             unlock = ""
             message = ""
@@ -152,57 +150,56 @@ struct ArchiveView: View {
             message = ""
             importing = true
           } label: {
-            Label(label("Choose JSON or CSV", "JSON veya CSV seç"), systemImage: "square.and.arrow.down")
+            Label(label("Choose JSON or CSV"), systemImage: "square.and.arrow.down")
           }
         }
       }
       Section {
-        Picker(label("Format", "Biçim"), selection: $format) {
+        Picker(label("Format"), selection: $format) {
           Text("JSON").tag(HealthFile.json)
           Text("CSV").tag(HealthFile.csv)
         }.pickerStyle(.segmented)
-        Toggle(label("Protect with password", "Şifreyle koru"), isOn: $encrypt)
+        Toggle(label("Protect with password"), isOn: $encrypt)
           .onChange(of: encrypt) { _ in password = ""; confirmation = "" }
         if encrypt {
-          SecureField(label("Password", "Şifre"), text: $password).textContentType(.newPassword)
-          SecureField(label("Confirm password", "Şifreyi doğrula"), text: $confirmation)
+          SecureField(label("Password"), text: $password).textContentType(.newPassword)
+          SecureField(label("Confirm password"), text: $confirmation)
             .textContentType(.newPassword)
           if !confirmation.isEmpty && password != confirmation {
-            Text(label("Passwords do not match", "Şifreler eşleşmiyor")).foregroundStyle(.red)
+            Text(label("Passwords do not match")).foregroundStyle(.red)
           }
         }
         Button(action: export) {
-          Label(label("Export", "Dışa aktar"), systemImage: "square.and.arrow.up")
+          Label(label("Export"), systemImage: "square.and.arrow.up")
         }.disabled(archive.rows.isEmpty || (encrypt && (password.isEmpty || password != confirmation)))
       } header: {
-        Text(label("Export", "Dışa aktar"))
+        Text(label("Export"))
       } footer: {
         Text(encrypt
-          ? label("Keep your password safe. It cannot be recovered.", "Şifreni sakla. Unutursan kurtarılamaz.")
-          : label("The file contains unencrypted health data.", "Dosya şifresiz sağlık verisi içerir."))
+          ? label("Keep your password safe. It cannot be recovered.")
+          : label("The file contains unencrypted health data."))
       }
       Section {
-        Text(label("Maximum file size for imports and exports is 128 MiB.",
-          "İçe ve dışa aktarmada dosya boyutu en fazla 128 MiB olabilir."))
+        Text(label("Maximum file size for imports and exports is 128 MiB."))
           .font(.footnote).foregroundStyle(.secondary)
       }
       if busy { ProgressView() }
       if !message.isEmpty { Text(message) }
     }
     .disabled(busy)
-    .navigationTitle(label("Archive", "Arşiv"))
+    .navigationTitle(label("Archive"))
     .scrollDismissesKeyboard(.immediately)
     .fileExporter(isPresented: $exporting, document: document,
       contentType: exportContentType,
       defaultFilename: exportFilename
     ) { result in
       document = nil
-      if case .failure = result { message = label("Export failed", "Dışa aktarılamadı") }
+      if case .failure = result { message = label("Export failed") }
     }
     .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .commaSeparatedText]) { result in
       guard case .success(let url) = result,
         let type = HealthFile(rawValue: url.pathExtension.lowercased()) else {
-        message = label("Cannot open file", "Dosya açılamadı")
+        message = label("Cannot open file")
         return
       }
       read(type, url: url)
@@ -228,9 +225,9 @@ struct ArchiveView: View {
         if let bytes = result.1 { pending = (type, bytes); return }
         try await archive.merge(result.0, overwrite: false)
         pending = nil
-        message = label("Records read", "Okunan kayıt") + " · \(result.0.count)"
+        message = label("Records read") + " · \(result.0.count)"
       } catch {
-        message = label("Check the file or password", "Dosyayı veya şifreyi kontrol et")
+        message = label("Check the file or password")
       }
     }
   }
@@ -254,7 +251,7 @@ struct ArchiveView: View {
         password = ""
         confirmation = ""
         exporting = true
-      } catch { message = label("Export failed", "Dışa aktarılamadı") }
+      } catch { message = label("Export failed") }
     }
   }
 
@@ -282,9 +279,9 @@ struct ArchiveView: View {
       document = HealthDocument(report.data)
       exportContentType = UTType(filenameExtension: "md") ?? .plainText
       exportFilename = range.filename()
-      message = label("AI report", "Yapay zeka raporu")
+      message = label("AI report")
         + " · \(formatSize(report.bytes)) · \(report.days) "
-        + label("days", "gün")
+        + label("days")
       exporting = true
     }
   }
@@ -302,9 +299,9 @@ struct ArchiveView: View {
         AIHealthExport.build(rows: rows, range: range, context: context, turkish: turkish)
       }.value
       UIPasteboard.general.string = report.markdown
-      message = label("Copied", "Kopyalandı")
+      message = label("Copied")
         + " · \(formatSize(report.bytes)) · \(report.days) "
-        + label("days", "gün")
+        + label("days")
     }
   }
 }

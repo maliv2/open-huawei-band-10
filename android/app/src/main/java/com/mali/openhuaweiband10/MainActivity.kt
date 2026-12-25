@@ -241,7 +241,7 @@ private fun OpenBandRoot(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                label("Band is ringing your phone", "Bileklik telefonunu çaldırıyor"),
+                                label("Band is ringing your phone"),
                                 color = Color.White,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),
@@ -250,7 +250,7 @@ private fun OpenBandRoot(
                                 onClick = { app.band.phoneAlert(false, notifyBand = true) },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = IosRed),
                             ) {
-                                Text(label("Silence", "Sustur"), fontWeight = FontWeight.Bold)
+                                Text(label("Silence"), fontWeight = FontWeight.Bold)
                             }
                         }
                     }

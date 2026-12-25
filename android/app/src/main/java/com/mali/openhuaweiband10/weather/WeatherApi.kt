@@ -3,6 +3,7 @@ package com.mali.openhuaweiband10.weather
 import android.content.Context
 import android.location.Geocoder
 import com.mali.openhuaweiband10.protocol.BandError
+import com.mali.openhuaweiband10.storage.AppStrings
 import com.mali.openhuaweiband10.storage.label
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -49,7 +50,7 @@ object WeatherApi {
             path = "/v1/search",
             params = mapOf(
                 "name" to name,
-                "language" to label("en", "tr"),
+                "language" to AppStrings.currentCode(),
                 "count" to "8",
             )
         )

@@ -56,7 +56,7 @@ impl Timeline {
                 format_hhmm(s.end),
                 duration(s.end - s.start)
             ),
-            None => tr_format!("{now}   ·   No recording", "{now}   ·   Kayıt yok"),
+            None => tr_format!("{0}   ·   No recording", now),
         }
     }
 
@@ -277,34 +277,15 @@ fn averages(card: &gtk::Box, values: [Option<SleepAverage>; 3], report: &mut Vec
     for (i, avg) in values.into_iter().enumerate() {
         let Some(avg) = avg else { continue };
         let (v, source) = match avg {
-            SleepAverage::TruSleep(n) => (
-                n,
-                tr!("TruSleep session average", "TruSleep oturum ortalaması").to_owned(),
-            ),
-            SleepAverage::Samples(n, count) => (
-                n,
-                tr_format!(
-                    "Calculated from sleep samples · {count}",
-                    "Uyku ölçümlerinden hesaplandı · {count}"
-                ),
-            ),
+            SleepAverage::TruSleep(n) => (n, tr!("TruSleep session average").to_owned()),
+            SleepAverage::Samples(n, count) => {
+                (n, tr_format!("Calculated from sleep samples · {0}", count))
+            }
         };
         let (title, value, tone) = match i {
-            0 => (
-                tr!("Avg. heart rate", "Ortalama KAH"),
-                tr_format!("{v} bpm", "{v} atım/dk"),
-                "pulse",
-            ),
-            1 => (
-                tr!("Avg. sleep HRV", "Ortalama uyku HRV"),
-                format!("{v} ms"),
-                "sleep",
-            ),
-            _ => (
-                tr!("Avg. SpO₂", "Ortalama SpO₂"),
-                tr_format!("{v}%", "%{v}"),
-                "oxygen",
-            ),
+            0 => (tr!("Avg. heart rate"), tr_format!("{0} bpm", v), "pulse"),
+            1 => (tr!("Avg. sleep HRV"), format!("{v} ms"), "sleep"),
+            _ => (tr!("Avg. SpO₂"), tr_format!("{0}%", v), "oxygen"),
         };
         let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
         col.set_tooltip_text(Some(&source));
@@ -323,7 +304,7 @@ fn averages(card: &gtk::Box, values: [Option<SleepAverage>; 3], report: &mut Vec
 
 pub(super) fn content(card: &gtk::Box, summary: &history::TodaySummary) -> String {
     let Some(plot) = Timeline::new(&summary.timeline) else {
-        let empty = gtk::Label::new(Some(tr!("No sleep recorded yet", "Henüz uyku kaydı yok")));
+        let empty = gtk::Label::new(Some(tr!("No sleep recorded yet")));
         empty.set_vexpand(true);
         card.append(&empty);
         return String::new();
@@ -338,8 +319,7 @@ pub(super) fn content(card: &gtk::Box, summary: &history::TodaySummary) -> Strin
     };
     let (first, last) = plot.sleep_bounds();
     let range = tr_format!(
-        "Sleep onset  {}    ·    Sleep end  {}",
-        "Uyku başlangıcı  {}    ·    Uyku bitişi  {}",
+        "Sleep onset  {0}    ·    Sleep end  {1}",
         stamp(first),
         stamp(last)
     );

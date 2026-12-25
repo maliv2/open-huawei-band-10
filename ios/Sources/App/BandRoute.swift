@@ -5,13 +5,6 @@ import MediaPlayer
 import SwiftUI
 import UIKit
 
-func label(_ en: String, _ tr: String) -> String {
-  let choice = UserDefaults.standard.string(forKey: "language") ?? "system"
-  return
-    (choice == "tr"
-    || (choice == "system" && Locale.preferredLanguages.first?.hasPrefix("tr") == true)) ? tr : en
-}
-
 @MainActor
 final class RefreshDelegate: NSObject, UIApplicationDelegate {
   static let band = DirectBand()
@@ -76,21 +69,21 @@ struct BandRoute: App {
       TabView(selection: $selected) {
         NavigationStack {
           Today(band: band, archive: band.archive, selected: $selected)
-        }.tabItem { Label(label("Today", "Bugün"), systemImage: "house.fill") }.tag(0)
+        }.tabItem { Label(label("Today"), systemImage: "house.fill") }.tag(0)
         NavigationStack {
           History(archive: band.archive, band: band)
-        }.tabItem { Label(label("Health", "Sağlık"), systemImage: "heart.fill") }.tag(1)
+        }.tabItem { Label(label("Health"), systemImage: "heart.fill") }.tag(1)
         NavigationStack {
           List {
             WorkoutList(recorder: recorder, archive: band.archive, band: band)
           }.refreshable { await band.refresh() }.navigationTitle(
-            label("Workouts", "Antrenmanlar"))
-        }.tabItem { Label(label("Workouts", "Antrenmanlar"), systemImage: "figure.run") }.tag(2)
+            label("Workouts"))
+        }.tabItem { Label(label("Workouts"), systemImage: "figure.run") }.tag(2)
         NavigationStack(path: $shortcuts) {
           Form {
             Section {
               NavigationLink { PCView(session: pc, band: band, recorder: recorder) } label: {
-                Label(label("Computer", "Bilgisayar"), systemImage: "desktopcomputer")
+                Label(label("Computer"), systemImage: "desktopcomputer")
               }
               if pc.active { Text(pc.note).font(.footnote) }
             }
@@ -101,19 +94,19 @@ struct BandRoute: App {
             case .faces: FacesScreen(band: band)
             case .alarms: AlarmScreen(band: band)
             }
-          }.refreshable { await band.refresh() }.navigationTitle(label("Band", "Bileklik"))
-        }.tabItem { Label(label("Band", "Bileklik"), systemImage: "applewatch") }.tag(3)
+          }.refreshable { await band.refresh() }.navigationTitle(label("Band"))
+        }.tabItem { Label(label("Band"), systemImage: "applewatch") }.tag(3)
         NavigationStack { ArchiveView(archive: band.archive) }
-          .tabItem { Label(label("Archive", "Arşiv"), systemImage: "archivebox.fill") }.tag(4)
+          .tabItem { Label(label("Archive"), systemImage: "archivebox.fill") }.tag(4)
       }.id(language)
         .overlay(alignment: .top) {
           if band.ringing {
             HStack {
-              Text(label("Band is ringing your phone", "Bileklik telefonunu çaldırıyor"))
+              Text(label("Band is ringing your phone"))
                 .font(.subheadline.bold())
                 .foregroundStyle(.white)
               Spacer()
-              Button(label("Silence", "Sustur")) { band.phoneAlert(false, notifyBand: true) }
+              Button(label("Silence")) { band.phoneAlert(false, notifyBand: true) }
                 .buttonStyle(.borderedProminent)
                 .tint(.white)
                 .foregroundStyle(.red)
@@ -161,24 +154,21 @@ struct RoutePreferences: View {
   @EnvironmentObject var recorder: Recorder
   @State private var deleting = false
   var body: some View {
-    Section(label("Workout recording", "Antrenman kaydı")) {
-      LabeledContent(label("Location access", "Konum izni"), value: recorder.access.title)
+    Section(label("Workout recording")) {
+      LabeledContent(label("Location access"), value: recorder.access.title)
       if recorder.access != .always {
-        Text(label(
-          "Choose Always and Precise Location to let the band start GPS while locked or in another app. Route recording stops when the band ends GPS or disconnects.",
-          "Ekran kilitliyken veya başka bir uygulamadayken bileklikten GPS başlatmak için Her Zaman ve Tam Konum’u seç. Bileklik GPS’i sonlandırdığında veya bağlantı kesildiğinde rota kaydı durur."
-        )).font(.footnote).foregroundStyle(.secondary)
+        Text(label("Choose Always and Precise Location to let the band start GPS while locked or in another app. Route recording stops when the band ends GPS or disconnects.")).font(.footnote).foregroundStyle(.secondary)
         switch recorder.access.action(upgradeRequested: recorder.upgradeRequested) {
         case .requestWhenInUse:
-          Button(label("Allow location while using the app", "Kullanırken konuma izin ver")) {
+          Button(label("Allow location while using the app")) {
             recorder.requestAccess()
           }
         case .requestAlways:
-          Button(label("Request Always access", "Her Zaman izni iste")) {
+          Button(label("Request Always access")) {
             recorder.requestAccess()
           }
         case .settings:
-          Button(label("Open iOS Settings", "iOS Ayarlarını aç")) {
+          Button(label("Open iOS Settings")) {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
           }
         case .none: EmptyView()
@@ -186,14 +176,14 @@ struct RoutePreferences: View {
       }
       if !recorder.error.isEmpty { Text(recorder.error).foregroundStyle(.red) }
       if recorder.count > 0 {
-        Button(label("Delete recorded routes", "Kayıtlı rotaları sil"), role: .destructive) {
+        Button(label("Delete recorded routes"), role: .destructive) {
           deleting = true
         }.disabled(recorder.running)
           .confirmationDialog(
-            label("Delete all GPS points?", "Tüm GPS noktaları silinsin mi?"),
+            label("Delete all GPS points?"),
             isPresented: $deleting, titleVisibility: .visible
           ) {
-            Button(label("Delete", "Sil"), role: .destructive) {
+            Button(label("Delete"), role: .destructive) {
               if !recorder.running { recorder.clear() }
             }
           }
@@ -205,11 +195,11 @@ struct RoutePreferences: View {
 private extension WorkoutLocationAccess {
   var title: String {
     switch self {
-    case .unknown: return label("Not requested", "İstenmedi")
-    case .blocked: return label("Unavailable", "İzin yok")
-    case .approximate: return label("Precise Location off", "Tam Konum kapalı")
-    case .whenInUse: return label("While Using the App", "Kullanırken")
-    case .always: return label("Always · Precise", "Her Zaman · Tam")
+    case .unknown: return label("Not requested")
+    case .blocked: return label("Unavailable")
+    case .approximate: return label("Precise Location off")
+    case .whenInUse: return label("While Using the App")
+    case .always: return label("Always · Precise")
     }
   }
 }
@@ -403,7 +393,7 @@ final class Recorder: NSObject, ObservableObject, @preconcurrency CLLocationMana
         start = nil
         running = false
         stopUpdates()
-        error = label("Enable Precise Location in Settings.", "Ayarlardan Tam Konum’u aç.")
+        error = label("Enable Precise Location in Settings.")
         return
       }
       guard !updating else { return }
@@ -414,7 +404,7 @@ final class Recorder: NSObject, ObservableObject, @preconcurrency CLLocationMana
       stopUpdates()
       start = nil
       running = false
-      error = label("Allow precise location in Settings.", "Ayarlardan tam konum izni ver.")
+      error = label("Allow precise location in Settings.")
     }
   }
 
@@ -492,29 +482,26 @@ private struct PairingProfile: View {
     NavigationStack {
       Form {
         Section {
-          TextField(label("Height (cm)", "Boy (cm)"), text: $height).keyboardType(.numberPad)
-          TextField(label("Weight (kg)", "Kilo (kg)"), text: $weight).keyboardType(.numberPad)
-          DatePicker(label("Birth date", "Doğum tarihi"), selection: $birth, in: ...Date(), displayedComponents: .date)
-          Picker(label("Gender", "Cinsiyet"), selection: $gender) {
-            Text(label("Choose", "Seç")).tag(UInt8(0))
-            Text(label("Male", "Erkek")).tag(UInt8(1))
-            Text(label("Female", "Kadın")).tag(UInt8(2))
+          TextField(label("Height (cm)"), text: $height).keyboardType(.numberPad)
+          TextField(label("Weight (kg)"), text: $weight).keyboardType(.numberPad)
+          DatePicker(label("Birth date"), selection: $birth, in: ...Date(), displayedComponents: .date)
+          Picker(label("Gender"), selection: $gender) {
+            Text(label("Choose")).tag(UInt8(0))
+            Text(label("Male")).tag(UInt8(1))
+            Text(label("Female")).tag(UInt8(2))
           }
         } footer: {
-          Text(label("Enter 100–230 cm, 30–200 kg and age 5–120. Pairing completes account-free setup right away (clock sync and acceptance of Huawei’s user license, device information management and software update service statements) and sends your profile for calorie estimates. Your profile is saved in this iPhone’s Keychain.",
-                     "Boy 100–230 cm, kilo 30–200 kg, yaş 5–120. Eşleştirme aynı oturumda hesapsız kurulumu tamamlar (saat eşitleme ile Huawei kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti beyanlarının kabulü) ve kalori hesabı için profilini gönderir. Profilin iPhone’un Anahtar Zinciri’nde saklanır."))
+          Text(label("Enter 100–230 cm, 30–200 kg and age 5–120. Pairing completes account-free setup right away (clock sync and acceptance of Huawei’s user license, device information management and software update service statements) and sends your profile for calorie estimates. Your profile is saved in this iPhone’s Keychain."))
         }
         Text(reset
-          ? label("Pair again only after a band reset. Health history is kept and the saved key changes after wrist confirmation.",
-                  "Yalnızca bilekliği sıfırladıysan yeniden eşleştir. Sağlık geçmişin korunur ve kayıtlı anahtar bileğinde onayladıktan sonra değişir.")
-          : label("A new pairing may replace your existing Linux or phone pairing. Confirm on your wrist only if you want to switch.",
-                  "Yeni eşleşme mevcut Linux veya telefon eşleşmesinin yerini alabilir. Yalnızca geçiş yapmak istiyorsan bileğinden onayla."))
+          ? label("Pair again only after a band reset. Health history is kept and the saved key changes after wrist confirmation.")
+          : label("A new pairing may replace your existing Linux or phone pairing. Confirm on your wrist only if you want to switch."))
         let profile = BandProfile.pairing(height: height, weight: weight, birth: birth, gender: gender)
-        Button(label("Pair and set up", "Eşleştir ve kur")) {
+        Button(label("Pair and set up")) {
           if let profile { submit(profile) }
         }.disabled(profile == nil)
-        Button(label("Cancel", "Vazgeç"), role: .cancel, action: cancel)
-      }.navigationTitle(label("Personal profile", "Kişisel profil"))
+        Button(label("Cancel"), role: .cancel, action: cancel)
+      }.navigationTitle(label("Personal profile"))
     }.interactiveDismissDisabled()
   }
 }
@@ -557,32 +544,24 @@ struct DirectSection: View {
             }
           }
           if band.needsSetup {
-            Button(label("Complete account-free setup", "Hesapsız kurulumu tamamla")) {
+            Button(label("Complete account-free setup")) {
               showActivation = true
             }.disabled(band.configuring || recording || band.working || band.locating)
           }
           Text(
             band.notificationsAllowed
-              ? label(
-                "System notification sharing allowed",
-                "Sistem bildirimlerini paylaşma izni verildi"
-              )
-              : label(
-                "Allow notification sharing in Bluetooth settings",
-                "Bluetooth ayarlarından bildirim paylaşımına izin ver")
+              ? label("System notification sharing allowed")
+              : label("Allow notification sharing in Bluetooth settings")
           )
           .font(.footnote)
           if band.volumeWarning {
             Text(
-              label(
-                "Volume change not confirmed. Check the audio output on your iPhone.",
-                "Ses değişikliği doğrulanamadı. iPhone’daki ses çıkışını kontrol et."
-              ) + (band.volumeDiagnostic.isEmpty ? "" : " (\(band.volumeDiagnostic))")
+              label("Volume change not confirmed. Check the audio output on your iPhone.") + (band.volumeDiagnostic.isEmpty ? "" : " (\(band.volumeDiagnostic))")
             )
             .font(.footnote).foregroundStyle(.secondary)
           }
         } else if !band.busy {
-          Toggle(label("Reconnect automatically", "Otomatik yeniden bağlan"), isOn: $band.reconnect)
+          Toggle(label("Reconnect automatically"), isOn: $band.reconnect)
         }
         if !band.status.isEmpty {
           Label(band.status, systemImage: band.confirmed ? "checkmark.circle.fill" : "info.circle")
@@ -602,14 +581,14 @@ struct DirectSection: View {
           }
         }
         if band.busy {
-          Button(label("Disconnect", "Bağlantıyı kes"), role: .destructive) { band.disconnect() }
+          Button(label("Disconnect"), role: .destructive) { band.disconnect() }
         } else {
           if band.offerRePair {
             Button {
               rePairOpen = true
             } label: {
               Label(
-                label("Pair reset band", "Sıfırlanmış bilekliği eşleştir"),
+                label("Pair reset band"),
                 systemImage: "arrow.triangle.2.circlepath")
             }
           }
@@ -617,33 +596,27 @@ struct DirectSection: View {
             band.scan()
           } label: {
             Label(
-              label("Find Band 10", "Band 10’u ara"),
+              label("Find Band 10"),
               systemImage: "applewatch.radiowaves.left.and.right")
           }
         }
       } header: {
-        Text(label("Direct connection", "Doğrudan bağlantı"))
+        Text(label("Direct connection"))
       } footer: {
         if !band.busy {
           Text(
-            label(
-              "Calls, system notifications and music control are enabled automatically with iOS Bluetooth and media permissions.",
-              "Aramalar, sistem bildirimleri ve müzik kontrolü iOS Bluetooth ve medya izinleriyle otomatik olarak etkinleştirilir."
-            ))
+            label("Calls, system notifications and music control are enabled automatically with iOS Bluetooth and media permissions."))
         }
       }
     }
     .alert(
-      label("Complete setup?", "Kurulum tamamlansın mı?"), isPresented: $showActivation
+      label("Complete setup?"), isPresented: $showActivation
     ) {
-      Button(label("Cancel", "Vazgeç"), role: .cancel) {}
-      Button(label("Accept and set up", "Kabul et ve kur")) { band.activate() }
+      Button(label("Cancel"), role: .cancel) {}
+      Button(label("Accept and set up")) { band.activate() }
     } message: {
       Text(
-        label(
-          "Sync the clock and declare account-free use. This sends acceptance of Huawei’s user license, device information management and software update service statements to the band. Only continue if you agree. No account switch or reset.",
-          "Saat eşitlenir ve hesapsız kullanım bildirilir. Huawei kullanıcı lisansı, cihaz bilgisi yönetimi ve yazılım güncelleme hizmeti beyanlarını kabul ettiğin bilekliğe iletilir. Yalnızca kabul ediyorsan devam et. Hesap değişmez, bileklik sıfırlanmaz."
-        ))
+        label("Sync the clock and declare account-free use. This sends acceptance of Huawei’s user license, device information management and software update service statements to the band. Only continue if you agree. No account switch or reset."))
     }
     .sheet(item: pairingSheet) { mode in
       let initial =

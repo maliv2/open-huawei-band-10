@@ -307,7 +307,7 @@ struct Face: Identifiable, Equatable {
   var title: String?
   var displayName: String {
     if let title { return title }
-    return id.first?.isNumber == true ? label("Unnamed watch face", "Adsız kadran") : id
+    return id.first?.isNumber == true ? label("Unnamed watch face") : id
   }
 
   // 27/06 returns names keyed by file identifier, independently of inventory order.
@@ -520,7 +520,7 @@ struct City: Codable, Identifiable {
   }
 
   static func nearby(latitude: Double, longitude: Double) -> City {
-    City(id: -1, name: label("My location", "Konumum"), country: nil, admin1: nil,
+    City(id: -1, name: label("My location"), country: nil, admin1: nil,
          latitude: (latitude * 100).rounded() / 100, longitude: (longitude * 100).rounded() / 100)
   }
 

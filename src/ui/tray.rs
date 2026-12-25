@@ -87,10 +87,10 @@ impl ksni::Tray for Indicator {
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         [
-            (tr!("Band panel", "Bileklik paneli"), Action::Panel),
-            (tr!("Open app", "Uygulamayı aç"), Action::Open),
-            (tr!("Sync all", "Tümünü eşitle"), Action::Sync),
-            (tr!("Quit", "Çıkış"), Action::Quit),
+            (tr!("Band panel"), Action::Panel),
+            (tr!("Open app"), Action::Open),
+            (tr!("Sync all"), Action::Sync),
+            (tr!("Quit"), Action::Quit),
         ]
         .into_iter()
         .map(|(label, action)| {
@@ -123,10 +123,7 @@ fn online(ui: &Ui, available: bool) {
         .set_hide_on_close(available || ui.bar.enabled.get());
     if !available {
         ui.window.present();
-        ui.status.set_text(tr!(
-            "System tray unavailable. Enable AppIndicator or StatusNotifierItem support and retry in Settings.",
-            "Sistem tepsisi kullanılamıyor. AppIndicator veya StatusNotifierItem desteğini açıp Ayarlar’dan tekrar dene."
-        ));
+        ui.status.set_text(tr!("System tray unavailable. Enable AppIndicator or StatusNotifierItem support and retry in Settings."));
     }
 }
 
@@ -186,14 +183,14 @@ fn panel(ui: &Rc<Ui>) {
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 10);
     let header = adw::HeaderBar::new();
     let open = gtk::Button::from_icon_name("window-new-symbolic");
-    open.set_tooltip_text(Some(tr!("Open app", "Uygulamayı aç")));
+    open.set_tooltip_text(Some(tr!("Open app")));
     let main = ui.window.clone();
     open.connect_clicked(move |_| main.present());
     header.pack_start(&open);
     header.set_show_start_title_buttons(false);
     header.set_show_end_title_buttons(false);
     let close = gtk::Button::from_icon_name("window-close-symbolic");
-    close.set_tooltip_text(Some(tr!("Close", "Kapat")));
+    close.set_tooltip_text(Some(tr!("Close")));
     let weak = window.downgrade();
     close.connect_clicked(move |_| {
         if let Some(window) = weak.upgrade() {
@@ -214,12 +211,12 @@ fn panel(ui: &Rc<Ui>) {
         .build();
     let mut readings = Vec::new();
     for (index, (key, label, unit)) in [
-        ("heart", tr!("Heart rate", "Nabız"), " bpm"),
-        ("stress", tr!("Stress", "Stres"), ""),
+        ("heart", tr!("Heart rate"), " bpm"),
+        ("stress", tr!("Stress"), ""),
         ("oxygen", "SpO₂", "%"),
-        ("sleep", tr!("Sleep", "Uyku"), ""),
-        ("steps", tr!("Steps", "Adım"), ""),
-        ("calories", tr!("Active energy", "Aktif enerji"), " kcal"),
+        ("sleep", tr!("Sleep"), ""),
+        ("steps", tr!("Steps"), ""),
+        ("calories", tr!("Active energy"), " kcal"),
     ]
     .into_iter()
     .enumerate()
@@ -250,9 +247,9 @@ fn panel(ui: &Rc<Ui>) {
             return glib::ControlFlow::Break;
         };
         let connection = if ui.bar.phone_connected.get() || band::connected() {
-            tr!("Connected", "Bağlı")
+            tr!("Connected")
         } else {
-            tr!("Disconnected", "Bağlı değil")
+            tr!("Disconnected")
         };
         let battery = ui
             .bar
@@ -347,7 +344,7 @@ impl PanelControl {
             Panel::Off
         };
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let label = text(tr!("Desktop panel", "Masaüstü paneli"));
+        let label = text(tr!("Desktop panel"));
         label.set_selectable(false);
         label.set_hexpand(true);
         let switch = gtk::Switch::builder()
@@ -355,10 +352,7 @@ impl PanelControl {
             .valign(gtk::Align::Center)
             .build();
         label.set_mnemonic_widget(Some(&switch));
-        let location = gtk::DropDown::from_strings(&[
-            tr!("Omarchy bar", "Omarchy çubuğu"),
-            tr!("System tray", "Sistem tepsisi"),
-        ]);
+        let location = gtk::DropDown::from_strings(&[tr!("Omarchy bar"), tr!("System tray")]);
         let selectable = omarchy() || initial == Panel::Omarchy;
         location.set_selected(u32::from(!selectable || initial == Panel::Tray));
         location.set_visible(selectable);
@@ -521,10 +515,7 @@ fn remember(ui: &Ui, enabled: bool) {
     if settings::save(&settings).is_ok() {
         ui.settings.replace(settings);
     } else {
-        ui.status.set_text(tr!(
-            "Could not save panel preference.",
-            "Panel tercihi kaydedilemedi."
-        ));
+        ui.status.set_text(tr!("Could not save panel preference."));
     }
 }
 
@@ -532,33 +523,25 @@ fn choose(ui: &Rc<Ui>) {
     let offer = omarchy();
     let (title, body) = if offer {
         (
+            tr!("Add the band to the Omarchy bar?"),
             tr!(
-                "Add the band to the Omarchy bar?",
-                "Üst çubuğa bileklik paneli eklensin mi?"
-            ),
-            tr!(
-                "The Omarchy widget starts the app in the background. You can also use a system tray icon while the app is running.",
-                "Omarchy paneli uygulamayı arka planda başlatır. İstersen yalnızca uygulama çalışırken görünen sistem tepsisi simgesini seçebilirsin."
+                "The Omarchy widget starts the app in the background. You can also use a system tray icon while the app is running."
             ),
         )
     } else {
         (
+            tr!("Show the band in the system tray?"),
             tr!(
-                "Show the band in the system tray?",
-                "Bileklik sistem tepsisinde görünsün mü?"
-            ),
-            tr!(
-                "Open the compact panel from the icon. Closing the main window keeps the app running. Ctrl+Q quits. Change this in Settings.",
-                "Simgeden küçük paneli açabilirsin. Ana pencereyi kapatınca uygulama çalışmaya devam eder. Ctrl+Q ile çıkabilirsin. Tercihini Ayarlar’dan değiştirebilirsin."
+                "Open the compact panel from the icon. Closing the main window keeps the app running. Ctrl+Q quits. Change this in Settings."
             ),
         )
     };
     let dialog = adw::AlertDialog::new(Some(title), Some(body));
     dialog.set_close_response("cancel");
-    dialog.add_response("off", tr!("No icon", "Simge gösterme"));
-    dialog.add_response("tray", tr!("System tray", "Sistem tepsisi"));
+    dialog.add_response("off", tr!("No icon"));
+    dialog.add_response("tray", tr!("System tray"));
     if offer {
-        dialog.add_response("native", tr!("Omarchy bar", "Omarchy çubuğu"));
+        dialog.add_response("native", tr!("Omarchy bar"));
     }
     let suggested = if offer { "native" } else { "tray" };
     dialog.set_response_appearance(suggested, adw::ResponseAppearance::Suggested);
@@ -602,12 +585,10 @@ fn install(ui: &Rc<Ui>) {
             stop(&ui);
             bar::command(&ui, None);
             remember(&ui, false);
-            ui.status
-                .set_text(tr!("Omarchy panel installed.", "Omarchy paneli kuruldu."));
+            ui.status.set_text(tr!("Omarchy panel installed."));
         } else {
             ui.status.set_text(tr!(
-                "Could not install the Omarchy panel. Try System tray in Settings.",
-                "Omarchy paneli kurulamadı. Ayarlar’dan sistem tepsisini deneyebilirsin."
+                "Could not install the Omarchy panel. Try System tray in Settings."
             ));
         }
     });
