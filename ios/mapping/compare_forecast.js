@@ -16,11 +16,11 @@ const swift=`
 import Foundation
 typealias Bytes = [UInt8]
 enum BandError: Error { case packet, unsupported }
-func label(_ en:String,_ tr:String)->String { en }
-${section('BandWire.swift','enum Wire {','  // Matches iOS link-parameter')}
+func label(_ key:String)->String { key }
+${section('Sources/Bluetooth/BandWire.swift','enum Wire {','  // Matches iOS link-parameter')}
 }
-${section('Health.swift','struct City:', 'struct MarineReport:')}
-${section('Health.swift','enum Lunar {','struct LiveReading {')}
+${section('Sources/Health/Health.swift','struct City:', 'struct MarineReport:')}
+${section('Sources/Health/Health.swift','enum Lunar {','struct LiveReading {')}
 let city = City(id: 0, name: "Saint-Malo", country: nil, admin1: nil, latitude: 48.65, longitude: -2.02)
 let day: UInt32 = 1797462000
 let dates = (0..<8).map { day + UInt32($0)*86400 }
